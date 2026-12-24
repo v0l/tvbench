@@ -105,6 +105,7 @@ pub mod radio_screen;
 #[cfg(test)]
 mod rearm_registry;
 pub mod remote_boot;
+pub mod remote_cli;
 pub mod result_titles;
 pub mod scan_cards;
 pub mod scenes;

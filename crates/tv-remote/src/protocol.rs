@@ -2,6 +2,11 @@ use serde::{Deserialize, Serialize};
 
 pub const PORT: u16 = 8095;
 pub const CODE_DIGITS: usize = 6;
+pub const PAIR_KEY: &str = "pair";
+
+pub fn pair_link(url: &str, code: &str) -> String {
+    format!("{}/#{PAIR_KEY}={code}", url.trim_end_matches('/'))
+}
 pub const MAX_FAILURES: u32 = 5;
 pub const MAX_QUEUE: usize = 256;
 pub const MAX_TEXT: usize = 256;

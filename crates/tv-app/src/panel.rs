@@ -40,6 +40,9 @@ pub trait Panel {
     fn hits(&self) -> &Hits;
     fn focus_at(&mut self, row: usize);
     fn rows(&self) -> Vec<PanelRow>;
+    fn scan_code_rect(&self) -> Option<glass_bench_core::geom::Rect> {
+        None
+    }
     fn selected(&self) -> usize;
     fn keyboard(&self) -> Option<&glass_bench_core::keyboard::Keyboard> {
         None

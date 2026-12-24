@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Api, ApiError, type Fetch, cleanCode, saveToken, savedToken } from "./api";
+import { Api, ApiError, type Fetch, cleanCode, codeInLink, saveToken, savedToken } from "./api";
 
 type Call = { path: string; init: RequestInit };
 
@@ -12,6 +12,17 @@ function fake(status: number, body: unknown, calls: Call[] = []): Fetch {
 
 test("cleanCode keeps six digits", () => {
   expect(cleanCode("12 34-56 78")).toBe("123456");
+});
+
+test("a link scanned from the TV carries the pairing code", () => {
+  expect(codeInLink("#pair=482913")).toBe("482913");
+  expect(codeInLink("#pair=482%20913")).toBe("482913");
+});
+
+test("a link with no code or a short one gives no code", () => {
+  for (const hash of ["", "#", "#pair=", "#pair=4829", "#other=482913"]) {
+    expect(codeInLink(hash)).toBeNull();
+  }
 });
 
 test("pair posts the code and keeps the token for later calls", async () => {

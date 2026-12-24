@@ -82,9 +82,9 @@ fn every_screen_holds_awkward_library_data_at_every_window_size() {
 }
 
 #[test]
-fn the_phone_remote_row_is_on_screen_in_settings_at_every_window_size() {
+fn the_phone_remote_row_opens_a_page_with_the_code_on_screen_at_every_window_size() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    for (w, h) in SIZES {
+    for (w, h) in SIZES.into_iter().chain(PHONE_SIZES) {
         let mut app = App::stress();
         app.attach_remote(RemoteLink {
             service: std::sync::Arc::new(Service::new(os_rng(), None)),
@@ -95,15 +95,58 @@ fn the_phone_remote_row_is_on_screen_in_settings_at_every_window_size() {
         enter(&mut app, &scene).unwrap();
         app.go_to_settings_row(tv_app::view_settings::Pref::Remote);
         let (boxes, _) = settled(&mut app, &mut st, w, h);
-        let on_screen = |label: &str| {
-            boxes
-                .iter()
-                .any(|b| b.0.starts_with(label) && b.2 >= 0.0 && b.2 + b.4 <= h)
+        let row_shown = boxes
+            .iter()
+            .any(|b| b.0.starts_with("Phone remote") && b.2 >= 0.0 && b.2 + b.4 <= h);
+        assert!(row_shown, "{w}x{h}: no Phone remote row");
+
+        app.press(glass_bench_core::focus::Key::Select);
+        assert!(app.panel_open(), "{w}x{h}: the row does not open the page");
+        let (boxes, _) = settled(&mut app, &mut st, w, h);
+        let inside = |x: f32, y: f32, bw: f32, bh: f32| {
+            x >= 0.0 && y >= 0.0 && x + bw <= w + 0.5 && y + bh <= h + 0.5
         };
-        assert!(on_screen("Phone remote"), "{w}x{h}: no Phone remote row");
-        assert!(on_screen("Code "), "{w}x{h}: no code shown");
+        for label in [
+            "Code ",
+            "http://192.168.100.200:8095",
+            "Forget paired phones",
+        ] {
+            let found = boxes.iter().find(|b| b.0.starts_with(label));
+            let Some(b) = found else {
+                panic!(
+                    "{w}x{h}: {label:?} is not on the page: {:?}",
+                    boxes.iter().map(|b| b.0.clone()).collect::<Vec<_>>()
+                );
+            };
+            assert!(
+                inside(b.1, b.2, b.3, b.4),
+                "{w}x{h}: {label:?} is cut off at {:?}",
+                (b.1, b.2, b.3, b.4)
+            );
+        }
+        let Some(qr) = app.panel_scan_code_rect() else {
+            panic!("{w}x{h}: no code to scan is drawn");
+        };
+        assert!(
+            qr.w >= QR_SCANNABLE_SIDE && (qr.w - qr.h).abs() < 0.5,
+            "{w}x{h}: the code is {}x{}, too small to scan from a sofa",
+            qr.w,
+            qr.h
+        );
+        assert!(
+            inside(qr.x, qr.y, qr.w, qr.h),
+            "{w}x{h}: the code is cut off at {qr:?}"
+        );
+        for b in boxes.iter().filter(|b| !b.0.trim().is_empty()) {
+            let overlaps =
+                b.1 < qr.x + qr.w && b.1 + b.3 > qr.x && b.2 < qr.y + qr.h && b.2 + b.4 > qr.y;
+            assert!(!overlaps, "{w}x{h}: {:?} is drawn over the code", b.0);
+        }
     }
 }
+
+const QR_SCANNABLE_SIDE: f32 = 180.0;
+const PHONE_SIZES: [(f32, f32); 2] = [(390.0, 844.0), (412.0, 900.0)];
 
 #[test]
 fn the_fix_match_button_stays_inside_the_window_at_every_window_size() {

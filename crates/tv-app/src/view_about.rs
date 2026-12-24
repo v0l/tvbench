@@ -15,11 +15,46 @@ const GAP: f32 = 56.0;
 const LINE_PITCH: f32 = 34.0;
 const LINE_SIZE: f32 = 26.0;
 const SCROLL_STEP: f32 = 3.0;
+const TEXT_UNDER_CODE: f32 = 420.0;
+const NO_REMOTE: &str = "The phone remote is not running on this device";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemotePairing {
+    pub code: String,
+    pub url: String,
+    pub link: String,
+    pub paired: usize,
+}
+
+impl RemotePairing {
+    pub fn read(link: &crate::app::RemoteLink) -> RemotePairing {
+        let code = link.service.code();
+        RemotePairing {
+            link: tv_remote::protocol::pair_link(&link.url, &code),
+            url: link.url.clone(),
+            paired: link.service.paired_count(),
+            code,
+        }
+    }
+
+    pub fn shown(&self) -> String {
+        format!("Code {}\n{}", self.code, self.url)
+    }
+
+    pub fn paired_text(&self) -> String {
+        match self.paired {
+            0 => "No phone is paired".to_string(),
+            1 => "1 phone is paired".to_string(),
+            n => format!("{n} phones are paired"),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Donate,
     Source,
+    Remote,
     Licences,
     #[cfg(feature = "os")]
     Ssh,
@@ -27,13 +62,15 @@ pub enum Page {
 
 impl Page {
     fn is_text(self) -> bool {
-        !matches!(self, Page::Donate | Page::Source)
+        !matches!(self, Page::Donate | Page::Source | Page::Remote)
     }
 }
 
 pub struct AboutView {
     pub page: Page,
     qr: Option<QrModules>,
+    qr_at: Option<Rect>,
+    remote: Option<RemotePairing>,
     document: String,
     lines: Vec<String>,
     wrapped_cols: usize,
@@ -48,6 +85,7 @@ impl AboutView {
         let qr = match page {
             Page::Donate => QrModules::new(&about::donate_uri()),
             Page::Source => QrModules::new(REPO_URL),
+            Page::Remote => None,
             Page::Licences => None,
             #[cfg(feature = "os")]
             Page::Ssh => None,
@@ -55,6 +93,8 @@ impl AboutView {
         AboutView {
             page,
             qr,
+            qr_at: None,
+            remote: None,
             document: match page {
                 Page::Licences => about::licence_document(),
                 _ => String::new(),
@@ -72,6 +112,7 @@ impl AboutView {
         match self.page {
             Page::Donate => "Donate with Bitcoin",
             Page::Source => "Source code",
+            Page::Remote => "Phone remote",
             Page::Licences => "Licences",
             #[cfg(feature = "os")]
             Page::Ssh => "SSH connection",
@@ -82,6 +123,7 @@ impl AboutView {
         match self.page {
             Page::Donate => "Scan the code with a Bitcoin wallet, or copy the address",
             Page::Source => "Scan the code to open the repository on your phone",
+            Page::Remote => "Scan the code with your phone, on the same network as this screen",
             Page::Licences => "tvbench is free software, here are its terms and the parts it uses",
             #[cfg(feature = "os")]
             Page::Ssh => "How to reach this box over your network",
@@ -92,6 +134,11 @@ impl AboutView {
         match self.page {
             Page::Donate => about::donate_uri(),
             Page::Source => REPO_URL.to_string(),
+            Page::Remote => self
+                .remote
+                .as_ref()
+                .map(|r| r.link.clone())
+                .unwrap_or_default(),
             Page::Licences => String::new(),
             #[cfg(feature = "os")]
             Page::Ssh => String::new(),
@@ -110,17 +157,48 @@ impl AboutView {
         self.qr.as_ref()
     }
 
-    fn shown_text(&self) -> &'static str {
+    pub fn with_remote(mut self, link: Option<&crate::app::RemoteLink>) -> AboutView {
+        if self.page == Page::Remote {
+            self.follow_remote(link);
+        }
+        self
+    }
+
+    fn follow_remote(&mut self, link: Option<&crate::app::RemoteLink>) {
+        let now = link.map(RemotePairing::read);
+        if self.remote != now {
+            self.qr = now.as_ref().and_then(|r| QrModules::new(&r.link));
+            self.remote = now;
+        }
+    }
+
+    fn shown_text(&self) -> String {
         match self.page {
-            Page::Donate => DONATE_ADDRESS,
-            _ => REPO_URL,
+            Page::Donate => DONATE_ADDRESS.to_string(),
+            Page::Remote => match &self.remote {
+                Some(r) => r.shown(),
+                None => NO_REMOTE.to_string(),
+            },
+            _ => REPO_URL.to_string(),
         }
     }
 
     fn action_label(&self) -> &'static str {
         match self.page {
             Page::Donate => "Copy address",
+            Page::Remote => "Forget paired phones",
             _ => "Open link",
+        }
+    }
+
+    fn caption(&self) -> String {
+        match self.page {
+            Page::Donate => "Bitcoin address".to_string(),
+            Page::Remote => match &self.remote {
+                Some(r) => format!("Or open the address and type the code. {}", r.paired_text()),
+                None => "Not available".to_string(),
+            },
+            _ => "Repository".to_string(),
         }
     }
 
@@ -154,10 +232,17 @@ impl AboutView {
 }
 
 impl Panel for AboutView {
-    fn press(&mut self, key: Key, _env: &Env) -> PanelOutcome {
+    fn press(&mut self, key: Key, env: &Env) -> PanelOutcome {
         match (self.page, key) {
             (Page::Donate, Key::Select) => PanelOutcome::Copy(DONATE_ADDRESS.to_string()),
             (Page::Source, Key::Select) => PanelOutcome::OpenUrl(REPO_URL.to_string()),
+            (Page::Remote, Key::Select) => {
+                if let Some(link) = &env.remote {
+                    link.service.forget_all();
+                    log::info!("phone remote: paired phones forgotten");
+                }
+                PanelOutcome::None
+            }
             (page, Key::Down) if page.is_text() => {
                 self.top += SCROLL_STEP;
                 PanelOutcome::None
@@ -170,7 +255,10 @@ impl Panel for AboutView {
         }
     }
 
-    fn step(&mut self, dt: f32, _env: &Env) {
+    fn step(&mut self, dt: f32, env: &Env) {
+        if self.page == Page::Remote {
+            self.follow_remote(env.remote.as_ref());
+        }
         self.hits.step_rows(dt);
         self.panes.step(dt);
     }
@@ -215,27 +303,30 @@ impl Panel for AboutView {
             }
             _ => {
                 let room = (lay.h - top - 70.0).max(120.0);
-                let mut side = 0.0;
-                if let Some(qr) = &self.qr {
-                    let r = paint_qr(p, qr, (lay.col_x(), top), QR_SIDE.min(room), lay.scale);
-                    side = r.w;
-                }
-                let tx = lay.col_x() + side + GAP;
-                let tw = (w - side - GAP).max(200.0);
-                let caption = if self.page == Page::Donate {
-                    "Bitcoin address"
+                let stacked = lay.stacked();
+                let code_side = if stacked {
+                    w.min(room - TEXT_UNDER_CODE)
                 } else {
-                    "Repository"
+                    QR_SIDE.min(room)
                 };
+                let mut side = 0.0;
+                self.qr_at = None;
+                if let Some(qr) = &self.qr {
+                    let r = paint_qr(p, qr, (lay.col_x(), top), code_side, lay.scale);
+                    side = r.w;
+                    self.qr_at = Some(r);
+                }
+                let text_at = if stacked {
+                    let under = top + side + GAP * 0.5;
+                    Rect::new(lay.col_x(), under, w, (lay.h - under - 70.0).max(120.0))
+                } else {
+                    let tx = lay.col_x() + side + GAP;
+                    Rect::new(tx, top, (w - side - GAP).max(200.0), room)
+                };
+                let caption = self.caption();
                 let (shown_text, action) = (self.shown_text(), self.action_label());
-                self.panes.code(
-                    p,
-                    &mut self.hits,
-                    Rect::new(tx, top, tw, room),
-                    caption,
-                    shown_text,
-                    action,
-                );
+                self.panes
+                    .code(p, &mut self.hits, text_at, &caption, &shown_text, action);
             }
         }
     }
@@ -258,7 +349,8 @@ impl Panel for AboutView {
                 .collect(),
             _ => vec![PanelRow {
                 title: self.action_label().to_string(),
-                detail: self.shown_text().to_string(),
+                detail: self.shown_text(),
+                value: self.payload(),
                 ..PanelRow::default()
             }],
         }
@@ -266,5 +358,9 @@ impl Panel for AboutView {
 
     fn selected(&self) -> usize {
         0
+    }
+
+    fn scan_code_rect(&self) -> Option<Rect> {
+        self.qr_at
     }
 }

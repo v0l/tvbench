@@ -61,11 +61,12 @@ pub fn app_usage() -> String {
     #[cfg(not(feature = "desktop"))]
     let share = "";
     format!(
-        "usage: tvbench [--version | --help]\n       tvbench --bench [--bench-headless] [--bench-item ITEM] [--bench-secs N] [--bench-scenario NAME] [--bench-out DIR]\n       {}\n       {}\n       {}{ssh}{share}\n       {}",
+        "usage: tvbench [--version | --help]\n       tvbench --bench [--bench-headless] [--bench-item ITEM] [--bench-secs N] [--bench-scenario NAME] [--bench-out DIR]\n       {}\n       {}\n       {}\n       {}{ssh}{share}\n       {}",
         USAGE.replace("usage: ", "").replace('\n', "\n       "),
         crate::source_cli::USAGE
             .replace("usage: ", "")
             .replace('\n', "\n       "),
+        crate::remote_cli::USAGE.replace("usage: ", ""),
         PLAY_USAGE.replace("usage: ", "").replace('\n', "\n       "),
         "With no arguments tvbench starts the app."
     )

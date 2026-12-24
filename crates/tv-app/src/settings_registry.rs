@@ -274,7 +274,7 @@ pub static REGISTRY: [Category; 7] = [
         help: "Phone remote, TV control over HDMI, Wi-Fi and address",
         hub: false,
         sections: &[
-            section("Remote", &[row_if(Pref::Remote, Kind::Action, remote)]),
+            section("Remote", &[row_if(Pref::Remote, Kind::Open, remote)]),
             section(
                 "TV control",
                 &[

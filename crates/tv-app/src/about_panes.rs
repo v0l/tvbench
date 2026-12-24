@@ -33,8 +33,10 @@ impl AboutPanes {
     ) {
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.col().gap(Space::Md).align(Align::Stretch);
-            t.label(caption).role(Role::Hint).dim().wrap_lines(1);
-            t.label(text).role(Role::Title).wrap_lines(3);
+            t.label(caption).role(Role::Hint).dim().wrap_lines(2);
+            for line in text.lines() {
+                t.label(line).role(Role::Title).wrap_lines(3);
+            }
             t.list_row(ACTION).h(76.0).pad_xy(Space::Lg, Space::None);
             t.label(action).role(Role::Title).wrap_lines(1);
             t.end();

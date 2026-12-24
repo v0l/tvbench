@@ -749,6 +749,17 @@ impl App {
         self.panel.as_ref().map(|p| p.rows()).unwrap_or_default()
     }
 
+    pub fn panel_scan_code_rect(&self) -> Option<glass_bench_core::geom::Rect> {
+        let r = self.panel.as_ref().and_then(|p| p.scan_code_rect())?;
+        let k = self.env.layout.scale;
+        Some(glass_bench_core::geom::Rect::new(
+            r.x * k,
+            r.y * k,
+            r.w * k,
+            r.h * k,
+        ))
+    }
+
     pub fn panel_selected(&self) -> usize {
         self.panel.as_ref().map(|p| p.selected()).unwrap_or(0)
     }
@@ -1355,7 +1366,8 @@ impl App {
             Outcome::OpenPower => self.open_power_menu(),
             Outcome::OpenAbout(page) => {
                 log::info!("panel about {page:?} opened");
-                let view = crate::view_about::AboutView::new(page);
+                let view =
+                    crate::view_about::AboutView::new(page).with_remote(self.env.remote.as_ref());
                 #[cfg(feature = "os")]
                 let view = view.with_ssh(self.env.ssh.as_ref());
                 self.panel = Some(Box::new(view));

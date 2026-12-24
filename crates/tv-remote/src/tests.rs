@@ -43,6 +43,22 @@ fn paired(s: &Service) -> String {
 }
 
 #[test]
+fn the_link_for_a_phone_carries_the_code_where_the_page_reads_it() {
+    let s = svc();
+    let link = crate::protocol::pair_link("http://192.168.1.20:8095", &s.code());
+    assert_eq!(link, format!("http://192.168.1.20:8095/#pair={}", s.code()));
+    assert_eq!(
+        crate::protocol::pair_link("http://192.168.1.20:8095/", "482913"),
+        "http://192.168.1.20:8095/#pair=482913"
+    );
+    let page = String::from_utf8_lossy(crate::web::asset("/assets/app.js").unwrap().1);
+    assert!(
+        page.contains(&format!("\"{}\"", crate::protocol::PAIR_KEY)),
+        "the built page does not read the pair key from the link"
+    );
+}
+
+#[test]
 fn code_is_six_digits() {
     let s = svc();
     assert_eq!(s.code().len(), CODE_DIGITS);

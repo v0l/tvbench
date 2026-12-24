@@ -40,8 +40,17 @@ export function saveToken(token: string | null, store: Pick<Storage, "setItem" |
   else store.removeItem(TOKEN_KEY);
 }
 
+export const CODE_DIGITS = 6;
+export const PAIR_KEY = "pair";
+
 export function cleanCode(raw: string): string {
-  return raw.replace(/\D/g, "").slice(0, 6);
+  return raw.replace(/\D/g, "").slice(0, CODE_DIGITS);
+}
+
+export function codeInLink(hash: string): string | null {
+  const raw = new URLSearchParams(hash.replace(/^#/, "")).get(PAIR_KEY);
+  const code = cleanCode(raw ?? "");
+  return code.length === CODE_DIGITS ? code : null;
 }
 
 async function call<T>(f: Fetch, path: string, init: RequestInit, token?: string | null): Promise<T> {

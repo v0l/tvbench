@@ -1,6 +1,6 @@
 import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { Api, ApiError, cleanCode, saveToken, savedToken, type Command, type RemoteKey, type Status } from "./api";
+import { Api, ApiError, CODE_DIGITS, cleanCode, codeInLink, saveToken, savedToken, type Command, type RemoteKey, type Status } from "./api";
 
 const api = new Api(savedToken());
 
@@ -35,27 +35,42 @@ function Pair({ onPaired }: { onPaired: () => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const submit = async (e: Event) => {
+  const pairWith = useCallback(
+    async (entered: string) => {
+      setBusy(true);
+      setError("");
+      try {
+        saveToken(await api.pair(entered));
+        onPaired();
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "Something went wrong");
+        setCode("");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [onPaired],
+  );
+
+  useEffect(() => {
+    const scanned = codeInLink(location.hash);
+    if (!scanned) return;
+    history.replaceState(null, "", location.pathname);
+    setCode(scanned);
+    void pairWith(scanned);
+  }, [pairWith]);
+
+  const submit = (e: Event) => {
     e.preventDefault();
-    if (code.length < 6 || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      saveToken(await api.pair(code));
-      onPaired();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong");
-      setCode("");
-    } finally {
-      setBusy(false);
-    }
+    if (code.length < CODE_DIGITS || busy) return;
+    void pairWith(code);
   };
 
   return (
     <main class="pair">
       <p class="brand">tvbench</p>
       <h1>Pair this phone</h1>
-      <p class="lede">Type the six digit code shown on your TV.</p>
+      <p class="lede">Scan the code on your TV, or type its six digits here.</p>
       <form onSubmit={submit}>
         <input
           class="code"
@@ -69,7 +84,7 @@ function Pair({ onPaired }: { onPaired: () => void }) {
           onInput={(e) => setCode(cleanCode((e.target as HTMLInputElement).value))}
         />
         <p class="error" role="alert">{error}</p>
-        <button class="primary" type="submit" disabled={code.length < 6 || busy}>
+        <button class="primary" type="submit" disabled={code.length < CODE_DIGITS || busy}>
           {busy ? "Pairing" : "Pair"}
         </button>
       </form>

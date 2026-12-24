@@ -632,6 +632,7 @@ fn the_about_panel_goes_back_by_every_route() {
     for page in [
         tv_app::view_about::Page::Donate,
         tv_app::view_about::Page::Source,
+        tv_app::view_about::Page::Remote,
         tv_app::view_about::Page::Licences,
     ] {
         for way in WAYS {

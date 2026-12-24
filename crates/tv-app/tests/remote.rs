@@ -139,6 +139,7 @@ mod socket {
     use std::net::TcpStream;
     use std::sync::Arc;
 
+    use glass_bench_core::focus::Key;
     use tv_app::app::{App, RemoteLink};
     use tv_app::remote_boot::{bind_address, start};
     use tv_app::stage::Stage;
@@ -165,7 +166,14 @@ mod socket {
         (status, body)
     }
 
-    fn shown_code(app: &mut App, st: &mut Stage) -> String {
+    fn qr_link(app: &App) -> String {
+        app.panel_rows()
+            .first()
+            .map(|r| r.value.clone())
+            .unwrap_or_default()
+    }
+
+    fn code_on_the_remote_page(app: &mut App, st: &mut Stage) -> String {
         for _ in 0..6 {
             app.settle(0.5);
             st.begin_frame(1.0 / 60.0);
@@ -175,7 +183,73 @@ mod socket {
         st.r.measured_text_boxes(&p)
             .into_iter()
             .find_map(|b| b.0.strip_prefix("Code ").map(String::from))
-            .expect("settings row shows the pairing code")
+            .expect("the phone remote page shows the pairing code")
+    }
+
+    #[test]
+    fn the_settings_row_opens_a_page_whose_qr_code_pairs_a_phone_by_itself() {
+        let mut st =
+            Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+        let remote = Remote::start("127.0.0.1:0", None).unwrap();
+        let mut a = App::new();
+        a.wait_loaded();
+        let url = format!("http://192.168.1.20:{}", remote.port);
+        a.attach_remote(RemoteLink {
+            service: remote.service.clone(),
+            url: url.clone(),
+        });
+        a.open_tab(tv_app::nav::Destination::Settings.index());
+        a.go_to_settings_row(tv_app::view_settings::Pref::Remote);
+        assert!(!a.panel_open());
+        a.press(Key::Select);
+        assert!(a.panel_open(), "Select on the row opens the page");
+        let code = remote.service.code();
+        assert_eq!(code_on_the_remote_page(&mut a, &mut st), code);
+        let link = format!("{url}/#pair={code}");
+        assert_eq!(
+            qr_link(&a),
+            link,
+            "the code on screen encodes the link with the pairing code"
+        );
+        assert!(glass_bench_ui::QrModules::new(&link).is_some());
+        let painted = a.paint(&mut st, 1920.0, 1080.0);
+        let boxes = st.r.measured_text_boxes(&painted);
+        assert!(
+            boxes.iter().any(|b| b.0 == url),
+            "the address is shown to type by hand"
+        );
+
+        let (status, _) = http(
+            remote.port,
+            "POST",
+            "/api/pair",
+            None,
+            &format!(r#"{{"code":"{code}"}}"#),
+        );
+        assert_eq!(status, 200);
+        let fresh = remote.service.code();
+        assert_ne!(fresh, code);
+        assert_eq!(
+            code_on_the_remote_page(&mut a, &mut st),
+            fresh,
+            "a used code is replaced on screen"
+        );
+        assert_eq!(qr_link(&a), format!("{url}/#pair={fresh}"));
+        let painted = a.paint(&mut st, 1920.0, 1080.0);
+        let boxes = st.r.measured_text_boxes(&painted);
+        assert!(
+            boxes.iter().any(|b| b.0.contains("1 phone is paired")),
+            "{:?}",
+            boxes.iter().map(|b| b.0.clone()).collect::<Vec<_>>()
+        );
+
+        a.press(Key::Select);
+        assert_eq!(
+            remote.service.paired_count(),
+            0,
+            "Select forgets the phones"
+        );
+        assert!(a.panel_open());
     }
 
     #[test]
@@ -192,8 +266,10 @@ mod socket {
         });
         a.open_tab(tv_app::nav::Destination::Settings.index());
         a.go_to_settings_row(tv_app::view_settings::Pref::Remote);
-        let code = shown_code(&mut a, &mut st);
+        a.press(Key::Select);
+        let code = code_on_the_remote_page(&mut a, &mut st);
         assert_eq!(code, remote.service.code());
+        a.press(Key::Back);
 
         assert_eq!(
             http(port, "POST", "/api/pair", None, r#"{"code":"1"}"#).0,

@@ -394,14 +394,17 @@ impl SettingsView {
                 s("Pulls content in from the screen edge"),
             ),
             Pref::Remote => {
-                let (code, url, n) = match &env.remote {
-                    Some(r) => (r.service.code(), r.url.clone(), r.service.paired_count()),
-                    None => (String::new(), String::new(), 0),
-                };
+                let pairing = env
+                    .remote
+                    .as_ref()
+                    .map(crate::view_about::RemotePairing::read);
                 (
                     s("Phone remote"),
-                    format!("Code {code}"),
-                    format!("Open {url} on your phone ({n} paired, press OK to forget them)"),
+                    pairing
+                        .as_ref()
+                        .map(|r| r.paired_text())
+                        .unwrap_or_default(),
+                    s("Shows a code to scan with your phone"),
                 )
             }
             Pref::Audio(row) => (s(row.label()), env.audio.value(row), env.audio.hint(row)),

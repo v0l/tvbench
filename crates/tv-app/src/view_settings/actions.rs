@@ -264,6 +264,7 @@ impl SettingsView {
             Pref::Logs => Outcome::OpenLogs,
             Pref::Donate => Outcome::OpenAbout(crate::view_about::Page::Donate),
             Pref::SourceCode => Outcome::OpenAbout(crate::view_about::Page::Source),
+            Pref::Remote => Outcome::OpenAbout(crate::view_about::Page::Remote),
             Pref::Licences => Outcome::OpenAbout(crate::view_about::Page::Licences),
             #[cfg(feature = "os")]
             Pref::SshDetails => Outcome::OpenAbout(crate::view_about::Page::Ssh),
@@ -338,13 +339,6 @@ impl SettingsView {
                 } else {
                     Outcome::Toast("CEC service not running".into())
                 }
-            }
-            Pref::Remote => {
-                if let Some(r) = &env.remote {
-                    r.service.forget_all();
-                    return Outcome::Toast("Paired phones forgotten".into());
-                }
-                Outcome::None
             }
             _ => Outcome::None,
         }

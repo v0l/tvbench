@@ -53,6 +53,26 @@ fn main() -> anyhow::Result<()> {
             }
         };
     }
+    if tv_app::remote_cli::is_remote(&args) {
+        tv_app::logging::init_console();
+        let sandbox =
+            std::env::temp_dir().join(format!("tvbench-remote-check-{}", std::process::id()));
+        let outcome = tv_app::remote_cli::run(&args, &sandbox);
+        let _ = std::fs::remove_dir_all(&sandbox);
+        return match outcome {
+            Ok((out, ok)) => {
+                print!("{out}");
+                if !ok {
+                    std::process::exit(1);
+                }
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(2);
+            }
+        };
+    }
     if tv_app::source_cli::is_source(&args) {
         tv_app::logging::init_console();
         let (registry, failures) = tv_app::data::registry_from_config_dir();

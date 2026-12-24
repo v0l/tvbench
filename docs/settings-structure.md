@@ -86,7 +86,7 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | Reduced motion | `ReducedMotion` | Video | Accessibility | none | Toggle | always | `reduced_motion`, bool |
 | High contrast | `HighContrast` | Video | Accessibility | none | Toggle | always | `high_contrast`, bool |
 | Key hints | `KeyHints` | Remote | Accessibility | none | Toggle | always | `key_hints`, bool |
-| Phone remote | `Remote` | Remote | Remote and network | Remote | Action: Forget phones | remote | not stored |
+| Phone remote | `Remote` | Remote | Remote and network | Remote | Open: code to scan | remote | not stored |
 | HDMI control (CEC) | `CecWake` | Remote | Remote and network | TV control | Action: Wake the TV | `os` | not stored |
 | HDMI input | `CecActive` | Remote | Remote and network | TV control | Action: Switch the TV here | `os` | not stored |
 | Wi-Fi and address | `Network` | Network | Remote and network | Network | Open | `os` | not stored |
