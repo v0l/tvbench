@@ -4,7 +4,7 @@ use tv_core::media::{MediaId, MediaItem};
 
 use crate::app::Env;
 use crate::jobs::Job;
-use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
+use crate::panel::{Panel, PanelOutcome, PanelRow};
 use crate::playback_options::{Planner, options_job, rows, summary};
 use crate::stage::Stage;
 use glass_bench_core::router::Hits;
@@ -93,15 +93,9 @@ impl Panel for PlaybackOptionsView {
     }
 
     fn paint(&mut self, _st: &mut Stage, p: &mut Painter, env: &Env) {
-        show_backdrop(p, env);
-        let rows = self.rows();
-        let sub = self.sub();
-        self.list.paint(
-            p,
-            &mut self.hits,
-            env,
-            &crate::panel_list::ListLook::of(TITLE, &sub, &rows, self.sel),
-        );
+        let (rows, sub) = (self.rows(), self.sub());
+        self.list
+            .show(p, &mut self.hits, env, (TITLE, &sub), &rows, self.sel);
     }
 
     fn hits(&self) -> &Hits {

@@ -159,6 +159,8 @@ pub mod view_scan;
 pub mod view_search;
 pub mod view_settings;
 pub mod view_setup;
+#[cfg(feature = "share")]
+pub mod view_share;
 pub mod view_sources;
 pub mod view_tuner;
 pub mod wake;

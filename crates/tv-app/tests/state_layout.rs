@@ -546,6 +546,16 @@ fn metadata_dir() -> std::path::PathBuf {
     d
 }
 
+fn share() -> App {
+    let mut app = stress_app();
+    app.open_share(tv_app::view_share::Discovery::Known(Vec::new()));
+    tv_wait::until("the share page to listen", || {
+        app.step(1.0 / 60.0);
+        app.share_address().is_some()
+    });
+    app
+}
+
 fn playback_options() -> App {
     let options = (0..9)
         .map(|i| lumina_video_core::playback_plan::PlanOption {
@@ -932,6 +942,7 @@ fn entries() -> Vec<Entry> {
         e("metadata", false, Scroll::Never, metadata),
         e("fixmatch", false, Scroll::Never, fixmatch),
         e("playback_options", false, Scroll::Never, playback_options),
+        e("share", false, Scroll::Never, share),
         e("channels", false, list, channels),
         e("live", false, list, live),
         e("live_half_row", false, list, live_half_row_under_the_header),
@@ -1084,7 +1095,7 @@ fn metadata_screens_keep_text_apart_in_every_state() {
 
 #[test]
 fn match_and_playback_option_screens_keep_text_apart_in_every_state() {
-    run(&["fixmatch", "playback_options"]);
+    run(&["fixmatch", "playback_options", "share"]);
 }
 
 #[test]
@@ -1517,7 +1528,10 @@ fn the_tmdb_logo_sits_beside_the_tmdb_notice_at_every_size() {
     let mut st = stage();
     let logo = st.tmdb_logo().expect("logo decodes");
     let ratio = logo.size.0 as f32 / logo.size.1 as f32;
-    assert!((ratio - 273.42 / 35.52).abs() < 0.1, "stretched artwork {ratio}");
+    assert!(
+        (ratio - 273.42 / 35.52).abs() < 0.1,
+        "stretched artwork {ratio}"
+    );
     for (w, h) in SHAPES {
         let mut app = metadata();
         frame(&mut app, &mut st, w, h);
@@ -1584,6 +1598,8 @@ fn metadata_screens_write_stills() {
         write_still(&mut st, &mut app, w, h, "fixmatch");
         let mut app = playback_options();
         write_still(&mut st, &mut app, w, h, "playback_options");
+        let mut app = share();
+        write_still(&mut st, &mut app, w, h, "share");
         let mut app = tuner();
         app.press(Key::Down);
         write_still(&mut st, &mut app, w, h, "tuner");

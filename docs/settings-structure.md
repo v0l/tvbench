@@ -8,7 +8,7 @@ Grouped by what a person is looking for, not by the module that owns the code. S
 
 | Category | Sections | What a person comes here for |
 |---|---|---|
-| Sources | Your sources, Live TV, Programme guide, Posters and details | add or fix a server, folder or tuner, the channel screens, the guide, metadata services |
+| Sources | Your sources, Live TV, Programme guide, Posters and details, Other devices | add or fix a server, folder or tuner, the channel screens, the guide, metadata services, copying sources between devices |
 | Picture | Rendering, Video, Screen | how the picture looks and fits the TV |
 | Sound | Output, Level, Receiver | where the sound goes and how loud |
 | Subtitles | Text, Placement and timing | how subtitles look and when they show |
@@ -60,6 +60,7 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | Guide quiet hours | `GuideQuiet` | Live TV | Sources | Programme guide | Choice: Off, 18 to 23, 22 to 07 | tuner | `guide_quiet`, index 0 to 2 |
 | Guide only when idle | `GuideIdle` | Live TV | Sources | Programme guide | Toggle | tuner | `guide_only_idle`, bool |
 | Metadata services | `Metadata` | Metadata | Sources | Posters and details | Open | always | not stored |
+| Share sources | `ShareSources` | Sources | Sources | Other devices | Open | builds with sharing (desktop, webOS) | the paired devices, in `share/` in the config directory |
 | Quality | `Quality` | Video | Picture | Rendering | Choice: Auto, High, Medium, Low | always | `quality`: `auto`, `high`, `medium`, `low` |
 | Render scale | `RenderScale` | Video | Picture | Rendering | Choice: Auto, 100, 75, 50 percent | always | `render_scale`: null for Auto, or 1.0, 0.75, 0.5 |
 | Deinterlacing | `Deinterlace` | Playback | Picture | Video | Choice: Off, Auto, Always | always | `deinterlace`, field `mode` |

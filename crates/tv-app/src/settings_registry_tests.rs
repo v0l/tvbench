@@ -84,6 +84,8 @@ fn expected(p: Pref) -> (CategoryId, &'static str) {
         Pref::LiveTv | Pref::TunerStatus | Pref::TunerScan => (Sources, "Live TV"),
         Pref::GuideBackground | Pref::GuideQuiet | Pref::GuideIdle => (Sources, "Programme guide"),
         Pref::Metadata => (Sources, "Posters and details"),
+        #[cfg(feature = "share")]
+        Pref::ShareSources => (Sources, "Other devices"),
         Pref::Quality | Pref::RenderScale => (Picture, "Rendering"),
         Pref::Deinterlace | Pref::DeinterlaceQuality => (Picture, "Video"),
         #[cfg(feature = "os")]
@@ -143,17 +145,25 @@ fn every_pref_sits_in_the_category_and_section_a_person_would_look_in() {
 fn rows_appear_only_when_their_condition_holds() {
     let none = Context::default();
     let sources = visible_rows(CategoryId::Sources, &none);
-    assert_eq!(sources, vec![Pref::Metadata]);
+    let shared = cfg!(feature = "share") as usize;
+    let mut always_there = vec![Pref::Metadata];
+    #[cfg(feature = "share")]
+    always_there.push(Pref::ShareSources);
+    assert_eq!(sources, always_there);
     assert!(visible_categories(&none).contains(&CategoryId::Sources));
     assert!(!visible_rows(CategoryId::RemoteNetwork, &none).contains(&Pref::Remote));
     let all = everything_on();
-    assert_eq!(visible_rows(CategoryId::Sources, &all).len(), 7);
+    assert_eq!(visible_rows(CategoryId::Sources, &all).len(), 7 + shared);
     assert_eq!(visible_categories(&all).len(), REGISTRY.len());
     let titles: Vec<_> = visible_sections(CategoryId::Sources, &none)
         .iter()
         .map(|(t, _)| *t)
         .collect();
-    assert_eq!(titles, vec!["Posters and details"]);
+    let mut sections = vec!["Posters and details"];
+    if shared == 1 {
+        sections.push("Other devices");
+    }
+    assert_eq!(titles, sections);
 }
 
 #[test]

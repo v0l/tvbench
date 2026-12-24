@@ -22,6 +22,8 @@ mod lumina_live;
 mod lumina_player;
 #[path = "../playback_suite.rs"]
 mod playback_suite;
+#[path = "../share_sources.rs"]
+mod share_sources;
 #[path = "../player_key_path.rs"]
 mod player_key_path;
 #[path = "../real_decode_attempts.rs"]

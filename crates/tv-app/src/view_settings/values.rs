@@ -135,6 +135,12 @@ impl SettingsView {
                 s("Open"),
                 s("Where the log file is, how much it records, and its last lines"),
             ),
+            #[cfg(feature = "share")]
+            Pref::ShareSources => (
+                s("Share sources"),
+                s("Open"),
+                s("Send this device's sources to another of your devices, or take theirs"),
+            ),
             Pref::ClearCache => (
                 s("Clear cache"),
                 s("Select to clear"),

@@ -70,6 +70,16 @@ pub trait Panel {
     fn modal(&self) -> bool {
         false
     }
+    fn sources_changed(&mut self) -> bool {
+        false
+    }
+    #[cfg(feature = "share")]
+    fn found_as(&self) -> Option<sharebench::discovery::Found> {
+        None
+    }
+    fn question(&self) -> Option<String> {
+        None
+    }
 }
 
 pub fn show_backdrop(p: &mut Painter, env: &Env) {

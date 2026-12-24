@@ -1,6 +1,6 @@
 use std::io;
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -18,11 +18,23 @@ const ID_PREFIX: usize = 6;
 
 pub type Say = Arc<dyn Fn(String) + Send + Sync>;
 pub type Ask = Arc<dyn Fn(String) -> bool + Send + Sync>;
+pub type Taken = Arc<dyn Fn(&[String]) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Terminal {
     pub say: Say,
     pub ask: Ask,
+    pub taken: Taken,
+}
+
+impl Terminal {
+    pub fn new(say: Say, ask: Ask) -> Terminal {
+        Terminal {
+            say,
+            ask,
+            taken: Arc::new(|_| {}),
+        }
+    }
 }
 
 pub fn is_share(args: &[String]) -> bool {
@@ -78,7 +90,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     })
 }
 
-fn machine_name() -> String {
+pub fn machine_name() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .ok()
         .map(|n| n.trim().to_string())
@@ -112,7 +124,7 @@ fn row(incoming: &Incoming) -> String {
 }
 
 struct Sharing {
-    config: PathBuf,
+    book: Book,
     terminal: Terminal,
     one_at_a_time: Mutex<()>,
 }
@@ -120,7 +132,7 @@ struct Sharing {
 impl Sharing {
     fn take(&self, peer: &Peer, bytes: &[u8]) -> Result<(), String> {
         let bundle = Bundle::from_bytes(bytes)?;
-        let mut book = book(&self.config)?;
+        let mut book = self.book.clone();
         let rows = book.preview(&bundle)?;
         let new = rows.iter().filter(|r| !r.already_here).count();
         (self.terminal.say)(format!(
@@ -140,6 +152,7 @@ impl Sharing {
         }
         let added = book.take(&bundle)?;
         (self.terminal.say)(format!("Added {}", added.join(", ")));
+        (self.terminal.taken)(&added);
         Ok(())
     }
 }
@@ -172,23 +185,38 @@ impl Handler for Sharing {
 }
 
 fn node(config: &Path, name: &str, terminal: Terminal) -> Result<Node, String> {
-    let data = config.join("share");
+    node_for(&config.join("share"), book(config)?, name, terminal)
+}
+
+pub(crate) fn node_for(
+    data: &Path,
+    book: Book,
+    name: &str,
+    terminal: Terminal,
+) -> Result<Node, String> {
     let sharing = Sharing {
-        config: config.to_path_buf(),
+        book,
         terminal,
         one_at_a_time: Mutex::default(),
     };
-    Node::open(&data, name, Arc::new(sharing)).map_err(|e| e.to_string())
+    Node::open(data, name, Arc::new(sharing)).map_err(|e| e.to_string())
 }
 
-async fn receive(
+pub(crate) async fn receive(
     config: &Path,
     name: &str,
     listen: SocketAddr,
     terminal: Terminal,
 ) -> Result<(Node, Listening), String> {
-    let node = node(config, name, terminal)?;
-    match std::fs::remove_dir_all(config.join("share/partial")) {
+    listen_on(node(config, name, terminal)?, &config.join("share"), listen).await
+}
+
+pub(crate) async fn listen_on(
+    node: Node,
+    data: &Path,
+    listen: SocketAddr,
+) -> Result<(Node, Listening), String> {
+    match std::fs::remove_dir_all(data.join("partial")) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.to_string()),
         _ => {}
     }
@@ -196,11 +224,14 @@ async fn receive(
     Ok((node, listening))
 }
 
+pub fn look_on_the_network() -> Result<Vec<Found>, String> {
+    discovery::browse(BROWSE, |_| false).map_err(|e| e.to_string())
+}
+
 async fn visible() -> Result<Vec<Found>, String> {
-    tokio::task::spawn_blocking(|| discovery::browse(BROWSE, |_| false))
+    tokio::task::spawn_blocking(look_on_the_network)
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
 }
 
 fn matches(wanted: &str, found: &Found) -> bool {
@@ -220,18 +251,27 @@ async fn find(wanted: &str) -> Result<(Vec<SocketAddr>, Option<String>), String>
     }
 }
 
-async fn pair(node: &Node, addrs: &[SocketAddr]) -> Result<String, String> {
+pub(crate) async fn pair(node: &Node, addrs: &[SocketAddr]) -> Result<String, String> {
     let peer = node.pair(addrs).await.map_err(|e| e.to_string())?;
     Ok(format!("Paired with {:?}\n", peer.name))
 }
 
-async fn send(
+pub(crate) async fn send(
     node: &Node,
     config: &Path,
     addrs: &[SocketAddr],
     expected: Option<&str>,
 ) -> Result<String, String> {
-    let bundle = book(config)?.bundle()?;
+    send_from(node, &book(config)?, addrs, expected).await
+}
+
+pub(crate) async fn send_from(
+    node: &Node,
+    book: &Book,
+    addrs: &[SocketAddr],
+    expected: Option<&str>,
+) -> Result<String, String> {
+    let bundle = book.bundle()?;
     let item = Item::bytes(KIND, KIND, bundle.to_bytes()?);
     node.send(addrs, expected, &item)
         .await
@@ -288,6 +328,7 @@ pub fn run(args: &[String], config: &Path, terminal: Terminal) -> Result<String,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
     use tv_core::registry::{Config, CredentialStore, ProviderEntry};
 
     const CANARY: &str = "canary-s3cret";
@@ -295,14 +336,14 @@ mod tests {
     fn terminal(yes: bool) -> (Terminal, Arc<Mutex<Vec<String>>>) {
         let heard = Arc::new(Mutex::new(Vec::new()));
         let (said, asked) = (heard.clone(), heard.clone());
-        let terminal = Terminal {
-            say: Arc::new(move |line| said.lock().unwrap().push(line)),
-            ask: Arc::new(move |question: String| {
+        let terminal = Terminal::new(
+            Arc::new(move |line| said.lock().unwrap().push(line)),
+            Arc::new(move |question: String| {
                 let pairing = question.starts_with("Pair with");
                 asked.lock().unwrap().push(question);
                 pairing || yes
             }),
-        };
+        );
         (terminal, heard)
     }
 

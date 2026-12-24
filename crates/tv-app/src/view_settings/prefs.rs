@@ -41,6 +41,8 @@ pub enum Pref {
     Licences,
     Benchmark,
     Logs,
+    #[cfg(feature = "share")]
+    ShareSources,
     ClearCache,
     #[cfg(feature = "os")]
     CecWake,
@@ -106,6 +108,8 @@ impl Pref {
             Pref::Licences => "Licences",
             Pref::Benchmark => "Benchmark",
             Pref::Logs => "Logs",
+            #[cfg(feature = "share")]
+            Pref::ShareSources => "Share sources",
             Pref::ClearCache => "Clear cache",
             #[cfg(feature = "os")]
             Pref::CecWake => "HDMI control (CEC)",
@@ -157,6 +161,8 @@ impl Pref {
             Pref::Licences,
             Pref::Benchmark,
             Pref::Logs,
+            #[cfg(feature = "share")]
+            Pref::ShareSources,
             Pref::ClearCache,
             Pref::Deinterlace,
             Pref::DeinterlaceQuality,

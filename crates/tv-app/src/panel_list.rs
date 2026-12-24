@@ -96,6 +96,19 @@ impl PanelList {
         PanelList::default()
     }
 
+    pub fn show(
+        &mut self,
+        p: &mut Painter,
+        hits: &mut Hits,
+        env: &Env,
+        (title, sub): (&str, &str),
+        rows: &[PanelRow],
+        selected: usize,
+    ) {
+        crate::panel::show_backdrop(p, env);
+        self.paint(p, hits, env, &ListLook::of(title, sub, rows, selected));
+    }
+
     pub fn step(&mut self, hits: &Hits, dt: f32) {
         hits.step_rows(dt);
         self.pane.step(dt);

@@ -760,6 +760,10 @@ impl App {
         ))
     }
 
+    pub fn panel_question(&self) -> Option<String> {
+        self.panel.as_ref()?.question()
+    }
+
     pub fn panel_selected(&self) -> usize {
         self.panel.as_ref().map(|p| p.selected()).unwrap_or(0)
     }
@@ -809,6 +813,29 @@ impl App {
 
     pub fn open_logs(&mut self) {
         self.apply(Outcome::OpenLogs);
+    }
+
+    #[cfg(feature = "share")]
+    pub fn open_share(&mut self, discovery: crate::view_share::Discovery) {
+        let data = match self.book.dir() {
+            Some(dir) => dir.join("share"),
+            None => {
+                static OPENED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                std::env::temp_dir().join(format!(
+                    "tvbench-share-{}-{}",
+                    std::process::id(),
+                    OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                ))
+            }
+        };
+        self.panel = Some(Box::new(crate::view_share::ShareView::new(
+            crate::view_share::Setup {
+                book: self.book.clone(),
+                data,
+                name: crate::share_cli::machine_name(),
+                discovery,
+            },
+        )));
     }
 
     pub fn open_about(&mut self, page: crate::view_about::Page) {
@@ -957,9 +984,22 @@ impl App {
     }
 
     pub fn use_config_dir_for_sources(&mut self) {
-        let dir = crate::config::config_dir();
+        self.use_sources_in(crate::config::config_dir());
+    }
+
+    pub fn use_sources_in(&mut self, dir: std::path::PathBuf) {
         let creds = tv_core::store::credentials_at(&dir);
         self.book = tv_core::sources::Book::on_disk(dir, creds);
+    }
+
+    #[cfg(feature = "share")]
+    pub fn share_found_as(&self) -> Option<sharebench::discovery::Found> {
+        self.panel.as_ref()?.found_as()
+    }
+
+    #[cfg(feature = "share")]
+    pub fn share_address(&self) -> Option<std::net::SocketAddr> {
+        self.share_found_as()?.addrs.first().copied()
     }
 
     pub fn network(&self) -> Option<&crate::view_network::NetworkView> {
@@ -1374,6 +1414,8 @@ impl App {
                 log::info!("panel logs opened");
                 self.panel = Some(Box::new(crate::view_logs::LogsView::new()));
             }
+            #[cfg(feature = "share")]
+            Outcome::OpenShare => self.open_share(crate::view_share::Discovery::Network),
             #[cfg(feature = "os")]
             Outcome::OpenPower => self.open_power_menu(),
             Outcome::OpenAbout(page) => {
@@ -2436,6 +2478,9 @@ impl App {
         self.sync_programme_ready();
         if let Some(p) = &mut self.panel {
             p.step(dt, &self.env);
+            if p.sources_changed() {
+                self.sources_changed(Some("Sources added"));
+            }
         }
         if self.playback.is_active() {
             self.playback.want_signal(&self.env.data, dt as f64);

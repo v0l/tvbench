@@ -150,6 +150,17 @@ fn logs() -> App {
     a
 }
 
+fn share() -> App {
+    let mut a = tab(Destination::Settings);
+    a.open_share(tv_app::view_share::Discovery::Known(Vec::new()));
+    let mut st = stage();
+    tv_wait::until("the share page to list its rows", || {
+        frames(&mut a, &mut st, 1);
+        a.share_address().is_some() && cells(&a).len() >= 2
+    });
+    a
+}
+
 fn about() -> App {
     let mut a = stress();
     a.open_about(tv_app::view_about::Page::Licences);
@@ -413,6 +424,11 @@ const TABLE: &[Entry] = &[
         view: "view_about",
         how: "Settings, About licences panel",
         open: about,
+    },
+    Entry {
+        view: "view_share",
+        how: "Settings, Share sources page",
+        open: share,
     },
     Entry {
         view: "view_playback_options",
@@ -691,6 +707,7 @@ fn is_flow_view(view: &str) -> bool {
             | "view_scan"
             | "view_fixmatch"
             | "view_playback_options"
+            | "view_share"
     )
 }
 

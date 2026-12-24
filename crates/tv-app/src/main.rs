@@ -94,15 +94,15 @@ fn main() -> anyhow::Result<()> {
     if tv_app::share_cli::is_share(&args) {
         tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();
-        let terminal = tv_app::share_cli::Terminal {
-            say: std::sync::Arc::new(|line| println!("{line}")),
-            ask: std::sync::Arc::new(|question| {
+        let terminal = tv_app::share_cli::Terminal::new(
+            std::sync::Arc::new(|line| println!("{line}")),
+            std::sync::Arc::new(|question| {
                 println!("{question} [y/N]");
                 let mut answer = String::new();
                 std::io::stdin().read_line(&mut answer).is_ok()
                     && matches!(answer.trim(), "y" | "yes")
             }),
-        };
+        );
         return match tv_app::share_cli::run(&args, &dir, terminal) {
             Ok(out) => {
                 print!("{out}");

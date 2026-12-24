@@ -263,6 +263,8 @@ impl SettingsView {
             #[cfg(feature = "os")]
             Pref::PowerMenu => Outcome::OpenPower,
             Pref::Logs => Outcome::OpenLogs,
+            #[cfg(feature = "share")]
+            Pref::ShareSources => Outcome::OpenShare,
             Pref::Donate => Outcome::OpenAbout(crate::view_about::Page::Donate),
             Pref::SourceCode => Outcome::OpenAbout(crate::view_about::Page::Source),
             Pref::Remote => Outcome::OpenAbout(crate::view_about::Page::Remote),
