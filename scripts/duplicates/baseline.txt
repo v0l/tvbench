@@ -1,4 +1,3 @@
-clone	crates/tv-app/src/setup_net.rs	crates/tv-core/src/netengine.rs	12
 clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/jellyfin.rs	12
 clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/local_folder.rs	15
 clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/paging.rs	13

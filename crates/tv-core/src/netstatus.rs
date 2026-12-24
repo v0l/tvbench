@@ -5,6 +5,9 @@ use crate::netctl::{Reply, Request};
 use crate::netengine::split_fields;
 use crate::network::{NetworkState, NetworkStatus};
 
+pub const SCAN_SETTLE: Duration = Duration::from_secs(5);
+pub const NMCLI_SCAN_LIMIT: Duration = Duration::from_secs(15);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Ethernet,

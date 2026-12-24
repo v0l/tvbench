@@ -438,7 +438,7 @@ mod tests {
         r.put(REQUEST_FILE, b"11 wifi-rescan\n");
         h.step(at(0));
         assert!(!r.dir.join(REQUEST_FILE).exists());
-        assert_eq!(r.mutating_calls(), ["device wifi rescan"]);
+        assert_eq!(r.mutating_calls(), ["radio wifi on", "device wifi rescan"]);
         let reply = r.reply().unwrap();
         assert_eq!((reply.id, reply.event), (11, Event::Done));
     }

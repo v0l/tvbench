@@ -53,6 +53,10 @@ fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
 
+pub fn argv_radio_on() -> Vec<String> {
+    args(&["radio", "wifi", "on"])
+}
+
 pub fn argv_rescan() -> Vec<String> {
     args(&["device", "wifi", "rescan"])
 }
@@ -324,14 +328,7 @@ impl<N: Nmcli> Engine<N> {
 
     pub fn handle(&mut self, now: Duration, id: u64, req: &Request, secret: Option<&str>) -> Reply {
         match req {
-            Request::WifiRescan => {
-                let out = self.nmcli.run(&argv_rescan());
-                if out.ok {
-                    Reply::new(id, Event::Done, "Scanning")
-                } else {
-                    Reply::new(id, Event::Failed, &explain_failure(&out.stderr))
-                }
-            }
+            Request::WifiRescan => self.rescan(id),
             Request::WifiConnect { ssid, hidden } => self.connect(id, ssid, *hidden, secret),
             Request::WifiForget(name) => self.forget(id, name),
             Request::WifiDisconnect => self.disconnect(id),
@@ -365,6 +362,20 @@ impl<N: Nmcli> Engine<N> {
                 Some((f.first()?.clone(), f.get(1)?.clone()))
             })
             .collect()
+    }
+
+    fn rescan(&mut self, id: u64) -> Reply {
+        let radio = self.nmcli.run(&argv_radio_on());
+        if !radio.ok {
+            return Reply::new(id, Event::Failed, "Wi-Fi could not be turned on");
+        }
+        let out = self.nmcli.run(&argv_rescan());
+        let scan_is_coming = out.stderr.contains("Scanning not allowed");
+        if out.ok || scan_is_coming {
+            Reply::new(id, Event::Done, "Scanning")
+        } else {
+            Reply::new(id, Event::Failed, "The Wi-Fi scan could not start")
+        }
     }
 
     fn connect(&mut self, id: u64, ssid: &str, hidden: bool, secret: Option<&str>) -> Reply {
@@ -706,11 +717,34 @@ mod tests {
     }
 
     #[test]
-    fn rescan_runs_exactly_one_fixed_command() {
+    fn a_rescan_turns_the_radio_on_first_because_raspberry_pi_os_ships_it_off() {
         let mut e = Engine::new(FakeNmcli::new());
         let r = e.handle(at(0), 1, &Request::WifiRescan, None);
         assert_eq!(r.event, Event::Done);
-        assert_eq!(e.nmcli().calls, vec![s(&["device", "wifi", "rescan"])]);
+        assert_eq!(
+            e.nmcli().calls,
+            vec![
+                s(&["radio", "wifi", "on"]),
+                s(&["device", "wifi", "rescan"])
+            ]
+        );
+    }
+
+    #[test]
+    fn failures_get_plain_wording() {
+        for (stderr, words) in [
+            (
+                "Error: Connection activation failed: Secrets were required, but not provided.",
+                "The password was not accepted",
+            ),
+            (
+                "Error: No network with SSID 'x' found.",
+                "That network is no longer in range",
+            ),
+            ("boom", "The box could not join that network"),
+        ] {
+            assert_eq!(explain_failure(stderr), words);
+        }
     }
 
     #[test]

@@ -92,7 +92,7 @@ psk=my password
 country=IE
 ```
 
-`tvbench-wifi.service` runs only when that file exists, creates a NetworkManager connection and brings it up. First boot setup also scans and joins wifi with the remote and on screen keyboard through `nmcli`. Saved connections live on the data partition.
+`tvbench-wifi.service` runs only when that file exists, creates a NetworkManager connection and brings it up. First boot setup also scans and joins wifi with the remote and on screen keyboard through the root helper `tvbench-net` (see [network.md](network.md)). Saved connections live on the data partition.
 
 Extra launcher environment variables go in `tvbench.env` on the boot partition, one `NAME=value` per line.
 

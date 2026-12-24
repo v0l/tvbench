@@ -2,6 +2,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 pub const REVERT_AFTER: Duration = Duration::from_secs(20);
+pub const REPLY_LIMIT: Duration = Duration::from_secs(45);
 pub const REQUEST_FILE: &str = "net-request";
 pub const SECRET_FILE: &str = "net-secret";
 pub const REPLY_FILE: &str = "net-reply";

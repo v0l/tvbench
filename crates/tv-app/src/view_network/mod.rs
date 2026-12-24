@@ -29,9 +29,7 @@ use glass_bench_core::router::Hits;
 
 const ROW_PITCH: f32 = 104.0;
 use crate::theme::Hue;
-const WAIT_LIMIT: f32 = 45.0;
 const LOAD_LIMIT: f32 = 25.0;
-const RESCAN_DELAY: f32 = 3.0;
 const FIELD_LABELS: [&str; 5] = ["Address", "Prefix or netmask", "Gateway", "DNS 1", "DNS 2"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -384,7 +382,7 @@ impl NetworkView {
         }
         if let Some(w) = &mut self.waiting {
             w.age += dt;
-            if w.age > WAIT_LIMIT {
+            if w.age > tv_core::netctl::REPLY_LIMIT.as_secs_f32() {
                 let what = w.what.clone();
                 self.waiting = None;
                 self.message = Some((
