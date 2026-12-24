@@ -53,12 +53,12 @@ pub fn app_usage() -> String {
     } else {
         ""
     };
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "share")]
     let share = format!(
         "\n       {}",
         crate::share_cli::USAGE.replace("usage: ", "")
     );
-    #[cfg(not(feature = "desktop"))]
+    #[cfg(not(feature = "share"))]
     let share = "";
     format!(
         "usage: tvbench [--version | --help]\n       tvbench --bench [--bench-headless] [--bench-item ITEM] [--bench-secs N] [--bench-scenario NAME] [--bench-out DIR]\n       {}\n       {}\n       {}\n       {}{ssh}{share}\n       {}",

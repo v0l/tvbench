@@ -121,12 +121,13 @@ required-features = ["webos"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:sharebench", "dep:tokio", "dep:winit", "dep:arboard", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "wgpu/vulkan"]
+share = ["dep:sharebench", "dep:tokio"]
+desktop = ["share", "dep:winit", "dep:arboard", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "wgpu/vulkan"]
 os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
 direct-drm = ["desktop", "os", "wgpu/drm"]
 ios = ["dep:winit"]
 android = ["dep:winit", "winit/android-game-activity", "wgpu/vulkan", "wgpu/gles"]
-webos = ["wgpu/gles", "lumina-video-core/ffmpeg", "lumina-video-core/device-audio", "lumina-video-core/tv-pipeline"]
+webos = ["share", "wgpu/gles", "lumina-video-core/ffmpeg", "lumina-video-core/device-audio", "lumina-video-core/tv-pipeline"]
 
 [dependencies]
 tv-core = { path = "../tv-core" }

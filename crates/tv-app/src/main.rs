@@ -90,7 +90,7 @@ fn main() -> anyhow::Result<()> {
             }
         };
     }
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "share")]
     if tv_app::share_cli::is_share(&args) {
         tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();

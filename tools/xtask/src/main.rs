@@ -152,23 +152,29 @@ fn sysroot_identity(root: &Path) -> Res<String> {
     Ok(names.join(","))
 }
 
+fn sysroot_compiler_flags(sysroot: &Path, multi: &str) -> String {
+    format!(
+        "--sysroot={r} -isystem {r}/usr/include/{multi} -isystem {r}/usr/include -U_TIME_BITS -U_FILE_OFFSET_BITS -B{r}/usr/lib/{multi} -L{r}/lib/{multi} -Wl,-rpath-link,{r}/lib/{multi}",
+        r = sysroot.display(),
+    )
+}
+
 fn sysroot_compiler(dir: &Path, cc: &str, sysroot: &Path, multi: &str) -> Res<()> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let real = std::env::var_os("PATH")
         .and_then(|p| {
             std::env::split_paths(&p)
                 .map(|d| d.join(cc))
-                .find(|f| f.is_file())
+                .find(|f| f.is_file() && f.parent() != Some(dir))
         })
         .ok_or_else(|| format!("{cc} is not on PATH"))?;
     let wrapper = dir.join(cc);
     fs::write(
         &wrapper,
         format!(
-            "#!/bin/sh\nexec {} --sysroot={r} -U_TIME_BITS -U_FILE_OFFSET_BITS -B{r}/usr/lib/{multi} -L{r}/lib/{multi} -Wl,-rpath-link,{r}/lib/{multi} \"$@\"\n",
+            "#!/bin/sh\nexec {} {} \"$@\"\n",
             real.display(),
-            r = sysroot.display(),
-            multi = multi,
+            sysroot_compiler_flags(sysroot, multi),
         ),
     )
     .map_err(|e| e.to_string())?;
@@ -880,6 +886,26 @@ mod tests {
             multiarch("armv7-unknown-linux-gnueabihf"),
             "armv7-linux-gnueabihf"
         );
+    }
+
+    #[test]
+    fn the_sysroot_compiler_reads_the_targets_headers_before_the_hosts() {
+        let flags = sysroot_compiler_flags(Path::new("/sys/root"), "arm-linux-gnueabi");
+        let words: Vec<&str> = flags.split(' ').collect();
+        let system: Vec<&str> = words
+            .windows(2)
+            .filter(|w| w[0] == "-isystem")
+            .map(|w| w[1])
+            .collect();
+        assert_eq!(
+            system,
+            [
+                "/sys/root/usr/include/arm-linux-gnueabi",
+                "/sys/root/usr/include"
+            ],
+            "without these the cross compiler's own newer libc headers win and C code links against symbols the target lacks"
+        );
+        assert!(words.contains(&"--sysroot=/sys/root"));
     }
 
     #[test]
