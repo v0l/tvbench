@@ -173,7 +173,9 @@ fn moving_the_pointer_over_the_rows_never_scrolls_any_screen() {
         let cells = lower_cells(&a, H);
         assert!(!cells.is_empty(), "{name}: no row below the anchor line");
         for (r, c) in cells.iter().cycle().take(30) {
-            let p = a.slot_center(*r, *c).unwrap();
+            let p = a
+                .slot_center(*r, *c)
+                .unwrap_or_else(|| panic!("{name}: cell {r},{c} is no longer drawn"));
             move_to(&mut a, p);
             frames(&mut a, &mut st, W, H, 8);
             if let Err(e) = unmoved(&before, &a) {

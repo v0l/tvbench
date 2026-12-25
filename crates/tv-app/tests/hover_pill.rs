@@ -187,7 +187,9 @@ fn mean_luma(st: &mut Stage, a: &mut App, w: f32, h: f32, cell: (usize, usize)) 
     st.r.render(&p).unwrap();
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     let s = tv_app::layout::Layout::new(w, h, 0).scale;
-    let r = a.slot_rect(cell.0, cell.1).expect("cell drawn");
+    let r = a
+        .slot_rect(cell.0, cell.1)
+        .unwrap_or_else(|| panic!("cell {cell:?} not drawn, cells {:?}", a.focus_cells()));
     let (x0, x1) = (
         (r.x * s).max(0.0) as usize,
         ((r.right() * s) as usize).min(fw as usize),
@@ -385,7 +387,9 @@ fn probe(st: &mut Stage, a: &mut App, w: f32, h: f32, cell: (usize, usize)) -> (
     st.r.render(&p).unwrap();
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     let s = tv_app::layout::Layout::new(w, h, 0).scale;
-    let r = a.slot_rect(cell.0, cell.1).expect("cell drawn");
+    let r = a
+        .slot_rect(cell.0, cell.1)
+        .unwrap_or_else(|| panic!("cell {cell:?} not drawn, cells {:?}", a.focus_cells()));
     let inner = Rect::new(r.x * s, r.y * s, r.w * s, r.h * s);
     let outer = inner.inflate(36.0 * s);
     let (mut ring, mut glow, mut n) = (0usize, 0.0_f32, 0.0_f32);
