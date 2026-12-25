@@ -576,6 +576,12 @@ fn audio(i: &Inputs) -> Section {
     }
     let out = i.reading.audio_out.as_ref();
     rows.push(row("Output", or_unknown(out.map(|o| o.display()))));
+    if let Some(hz) = out.and_then(|o| o.sample_rate) {
+        rows.push(row(
+            "Output rate",
+            format!("{} kHz", trim_fps(hz as f32 / 1000.0)),
+        ));
+    }
     rows.push(row(
         "Passthrough",
         match out.map(|o| o.passthrough) {
@@ -801,6 +807,7 @@ mod tests {
             codec: "Dolby Digital Plus".into(),
             channels,
             atmos: false,
+            sample_rate: None,
         }
     }
 
@@ -1166,6 +1173,7 @@ mod tests {
                 codec: "Dolby Digital Plus".into(),
                 channels: if passthrough { 6 } else { 2 },
                 atmos,
+                sample_rate: None,
             });
             presented.audio_plan = lumina_video_core::player_api::AudioPlanReading {
                 playing: Some("Dolby Digital Plus 5.1, passthrough, lossy bitstream".into()),

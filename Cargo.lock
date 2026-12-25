@@ -3875,7 +3875,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=ece950116ccc272e86f2de5911b11a7a22f5711a#ece950116ccc272e86f2de5911b11a7a22f5711a"
+source = "git+https://github.com/v0l/lumina-video.git?rev=2d0741b7a61a9c32372d521e36e99010f8c220fb#2d0741b7a61a9c32372d521e36e99010f8c220fb"
 dependencies = [
  "android-activity",
  "ash",
@@ -6493,8 +6493,10 @@ dependencies = [
  "glass_bench",
  "glass_bench_core",
  "glass_bench_render",
+ "jni 0.21.1",
  "log",
  "lumina-video-core",
+ "ndk-context",
  "tv-app",
  "tv-core",
  "tv-store",

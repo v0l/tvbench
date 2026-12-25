@@ -1,184 +1,24 @@
 use std::path::Path;
 
-use lumina_video_core::audio_outlook::{AudioAbility, TrackFacts};
-use lumina_video_core::audio_policy::OutputPreference;
 use lumina_video_core::capabilities::GpuSelection;
 use lumina_video_core::player_builder::{
     PlayerBuilder, PlayerRoute, PresentedLayer, audio_ability,
 };
 use lumina_video_core::probe::{
-    AudioSwitch, CheckOptions, ProbeOptions, RefreshPolicy, Report, caps, check, measure_audio,
-    options_json, plan, read_rate,
+    CheckOptions, ProbeOptions, RefreshPolicy, Report, caps, check, measure_audio, options_json,
+    plan, read_rate,
 };
 use tv_core::audio::outputs::{AudioOutputs, ProcOutputs};
-use tv_core::badges::AudioInfo;
 
 use crate::audio_control::AudioControl;
-
-pub const USAGE: &str = crate::cli::PLAY_USAGE;
-
-#[derive(Debug, PartialEq)]
-pub struct Request {
-    pub action: Action,
-    pub json: bool,
-    pub seconds: f64,
-    pub null_audio: bool,
-    pub software: bool,
-    pub mask_16bit: bool,
-    pub pause_for: Option<f64>,
-    pub start_secs: u64,
-    pub switch_audio: Option<AudioSwitch>,
-}
+use crate::play_request::{
+    Action, Source, details_page, parse, print, resolve_source, stored_preference,
+};
 
 pub type LayerSource<'a> = &'a dyn Fn() -> Result<Option<PresentedLayer>, String>;
 
-#[derive(Debug, PartialEq)]
-pub enum Action {
-    Caps,
-    Tv,
-    MeasureAudio,
-    Plan(String),
-    Check(String),
-    Read(String),
-}
-
-pub fn parse(args: &[String]) -> Result<Request, String> {
-    let mut it = args.iter();
-    let verb = it.next().map(String::as_str).ok_or(USAGE)?;
-    let mut source: Option<String> = None;
-    let mut r = Request {
-        action: Action::Caps,
-        json: false,
-        seconds: 3.0,
-        null_audio: false,
-        software: false,
-        mask_16bit: false,
-        pause_for: None,
-        start_secs: 0,
-        switch_audio: None,
-    };
-    let mut switch_after = None;
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--json" => r.json = true,
-            "--null-audio" => r.null_audio = true,
-            "--software" => r.software = true,
-            "--mask-16bit" => r.mask_16bit = true,
-            "--pause-for" => {
-                r.pause_for = Some(
-                    it.next()
-                        .and_then(|v| v.parse::<f64>().ok())
-                        .filter(|s| *s > 0.0)
-                        .ok_or("--pause-for needs a positive number")?,
-                )
-            }
-            "--switch-audio" => {
-                let track = it
-                    .next()
-                    .and_then(|v| match v.as_str() {
-                        "next" => Some(None),
-                        id => id.parse::<i64>().ok().map(Some),
-                    })
-                    .ok_or("--switch-audio needs next or a track number")?;
-                r.switch_audio = Some(AudioSwitch {
-                    after_secs: 0.0,
-                    track,
-                });
-            }
-            "--switch-after" => {
-                switch_after = Some(
-                    it.next()
-                        .and_then(|v| v.parse::<f64>().ok())
-                        .filter(|s| *s > 0.0)
-                        .ok_or("--switch-after needs a positive number")?,
-                )
-            }
-            "--start" => {
-                r.start_secs = it
-                    .next()
-                    .and_then(|v| v.parse::<u64>().ok())
-                    .ok_or("--start needs a position in whole seconds")?
-            }
-            "--seconds" => {
-                r.seconds = it
-                    .next()
-                    .and_then(|v| v.parse::<f64>().ok())
-                    .filter(|s| *s > 0.0)
-                    .ok_or("--seconds needs a positive number")?
-            }
-            other if other.starts_with("--") => {
-                return Err(format!("unknown option {other}\n{USAGE}"));
-            }
-            other => {
-                if source.replace(other.to_string()).is_some() {
-                    return Err(USAGE.into());
-                }
-            }
-        }
-    }
-    match (r.switch_audio.as_mut(), switch_after) {
-        (Some(s), after) => {
-            s.after_secs = after.unwrap_or(r.seconds / 2.0);
-            if s.after_secs >= r.seconds {
-                return Err("--switch-after must be shorter than --seconds".into());
-            }
-        }
-        (None, Some(_)) => return Err("--switch-after needs --switch-audio".into()),
-        (None, None) => {}
-    }
-    r.action = match (verb, source) {
-        ("caps", None) => Action::Caps,
-        ("tv", None) => Action::Tv,
-        ("measure-audio", None) => Action::MeasureAudio,
-        ("plan", Some(s)) => Action::Plan(s),
-        ("check", Some(s)) => Action::Check(s),
-        ("read", Some(s)) => Action::Read(s),
-        _ => return Err(USAGE.into()),
-    };
-    Ok(r)
-}
-
 pub fn is_play(args: &[String]) -> bool {
     args.first().is_some_and(|a| a == "play")
-}
-
-fn is_media_path(source: &str) -> bool {
-    source.contains("://") || source.starts_with('/') || source.starts_with("./")
-}
-
-#[derive(Debug, PartialEq)]
-pub struct Source {
-    pub url: String,
-    pub start_secs: u32,
-    pub listed: Option<Vec<AudioInfo>>,
-}
-
-impl Source {
-    fn file(url: &str) -> Source {
-        Source {
-            url: url.to_string(),
-            start_secs: 0,
-            listed: None,
-        }
-    }
-}
-
-pub fn resolve_source(source: &str) -> Result<Source, String> {
-    if is_media_path(source) {
-        return Ok(Source::file(source));
-    }
-    let mut app = crate::app::App::from_config();
-    app.wait_loaded_within(std::time::Duration::from_secs(20));
-    let stream = item_stream(&app, source)?;
-    let listed = tv_core::media::MediaId::parse(source).and_then(|id| {
-        let ctx = tv_core::provider::Ctx::default();
-        app.env.data.details_blocking(&ctx, &id).ok()
-    });
-    Ok(Source {
-        url: stream.url,
-        start_secs: stream.resume_secs,
-        listed: listed.map(|d| d.item.media.audio),
-    })
 }
 
 fn plan_report(
@@ -212,40 +52,6 @@ fn plan_report(
         probe.preference,
     );
     Ok(report)
-}
-
-pub fn details_page(
-    ability: &AudioAbility,
-    tracks: &[TrackFacts],
-    listed: Option<&[AudioInfo]>,
-    preference: OutputPreference,
-) -> serde_json::Value {
-    let read: Vec<AudioInfo> = tracks.iter().map(crate::audio_outlook::info_of).collect();
-    let audio = listed.unwrap_or(&read);
-    let facts: Vec<TrackFacts> = audio.iter().map(crate::audio_outlook::facts_of).collect();
-    let name = |a: &AudioInfo| {
-        a.choice()
-            .map_or_else(|| a.codec.clone().unwrap_or_default(), |c| c.text())
-    };
-    serde_json::json!({
-        "tracks_from": if listed.is_some() { "the source" } else { "the file" },
-        "tracks": audio.iter().map(name).collect::<Vec<_>>(),
-        "plays": match ability.outlook(&facts, preference) {
-            Ok(o) => o.out.display(),
-            Err(why) => why,
-        },
-        "note": crate::audio_outlook::note(ability, audio, preference),
-    })
-}
-
-pub fn item_stream(app: &crate::app::App, source: &str) -> Result<tv_core::media::Stream, String> {
-    let id = tv_core::media::MediaId::parse(source)
-        .ok_or_else(|| format!("{source} is not a file, a URL or a provider:id item"))?;
-    let ctx = tv_core::provider::Ctx::default();
-    app.env
-        .data
-        .first_stream_blocking(&ctx, &id)
-        .map_err(|e| format!("{source}: no stream: {e:?}"))
 }
 
 pub fn refresh_policy(
@@ -330,12 +136,7 @@ pub fn app_probe_options(
 }
 
 fn probe_options(dir: &Path, mask_16bit: bool) -> ProbeOptions {
-    let preference = tv_core::store::config_store(dir)
-        .ok()
-        .and_then(|s| {
-            OutputPreference::from_label(&s.setting(&tv_store::settings::AUDIO_OUTPUT_PREFERENCE))
-        })
-        .unwrap_or_default();
+    let preference = stored_preference(dir);
     ProbeOptions {
         selection: GpuSelection {
             pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(),
@@ -353,6 +154,13 @@ fn probe_options(dir: &Path, mask_16bit: bool) -> ProbeOptions {
 
 pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, String> {
     let request = parse(&args[1..])?;
+    if request.then_prefer.is_some() {
+        return Err("--then-prefer works on Android only".into());
+    }
+    let preferred = |probe: ProbeOptions| ProbeOptions {
+        preference: request.prefer.unwrap_or(probe.preference),
+        ..probe
+    };
     let report_for = |source: &str| -> Result<(Source, ProbeOptions, Option<u32>), String> {
         let source = resolve_source(source)?;
         let audio = audio_route(
@@ -370,9 +178,9 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
                 .start_secs
                 .max(u32::try_from(request.start_secs).unwrap_or(u32::MAX)),
         );
-        Ok((source, probe, audio.speaker_limit()))
+        Ok((source, preferred(probe), audio.speaker_limit()))
     };
-    let probe = probe_options(dir, request.mask_16bit);
+    let probe = preferred(probe_options(dir, request.mask_16bit));
     let report: Report = match &request.action {
         Action::Caps => caps(&probe),
         Action::Tv => tv_report(),
@@ -430,14 +238,6 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
         }
     };
     print(&report, request.json)
-}
-
-fn print(report: &Report, json: bool) -> Result<String, String> {
-    Ok(if json {
-        serde_json::to_string_pretty(&report.json).map_err(|e| e.to_string())? + "\n"
-    } else {
-        report.text()
-    })
 }
 
 const WINDOW_CHECK_SIZE: (u32, u32) = (640, 360);
@@ -577,6 +377,9 @@ pub fn tv_report_of(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::play_request::{Request, item_stream};
+    use lumina_video_core::audio_policy::OutputPreference;
+    use lumina_video_core::probe::AudioSwitch;
 
     fn a(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
@@ -630,6 +433,25 @@ mod tests {
         assert_eq!((r.start_secs, r.seconds), (1200, 6.0));
         assert!(parse(&a(&["read", "/x.mkv", "--start", "soon"])).is_err());
         assert!(parse(&a(&["read"])).is_err());
+        let r = parse(&a(&[
+            "check",
+            "/x.mkv",
+            "--prefer",
+            "pcm",
+            "--then-prefer",
+            "passthrough",
+        ]))
+        .unwrap();
+        assert_eq!(
+            (r.prefer, r.then_prefer),
+            (
+                Some(OutputPreference::PreferPcm),
+                Some(OutputPreference::PreferPassthrough)
+            )
+        );
+        assert!(parse(&a(&["caps", "--prefer", "loud"])).is_err());
+        let plain: Request = parse(&a(&["caps"])).unwrap();
+        assert_eq!((plain.prefer, plain.then_prefer), (None, None));
     }
 
     fn c4_reading() -> (

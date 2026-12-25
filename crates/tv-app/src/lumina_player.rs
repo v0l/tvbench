@@ -1116,6 +1116,9 @@ impl Player for LuminaPlayer {
         if let Some(s) = self.session.as_mut() {
             s.set_audio_preference(preference);
         }
+        if let Some(core) = self.core.as_mut() {
+            core.set_audio_preference(preference);
+        }
     }
 
     fn set_colour(&mut self, colour: Option<tv_core::colour::ColourInfo>) {
@@ -1185,7 +1188,7 @@ impl Player for LuminaPlayer {
         }
         {
             out.decoder = self.core.as_ref().and_then(|c| c.decoder_pick());
-            out.audio_out = self.clock.as_ref().and_then(|c| c.pcm_out());
+            out.audio_out = self.core.as_ref().and_then(|c| c.audio_out());
         }
         let s = self.shared.lock().unwrap();
         out.facts = s.facts.clone();

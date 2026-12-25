@@ -1,6 +1,7 @@
 #![cfg(target_os = "android")]
 #![allow(unsafe_code)]
 
+mod play;
 #[path = "../../tv-app/src/window.rs"]
 #[allow(dead_code)]
 mod window;

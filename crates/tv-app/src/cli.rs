@@ -41,7 +41,7 @@ pub fn run(
     }
 }
 
-pub const PLAY_USAGE: &str = "usage: tvbench play caps [--json]\n       tvbench play tv [--json]\n       tvbench play measure-audio [--seconds N] [--json]\n       tvbench play plan SOURCE [--start N] [--json]\n       tvbench play read SOURCE [--start N] [--seconds N] [--json]\n       tvbench play check SOURCE [--start N] [--seconds N] [--null-audio] [--software] [--mask-16bit] [--pause-for N] [--switch-audio next|TRACK [--switch-after N]] [--json]\n       SOURCE is a file, a URL or a provider:id item";
+pub const PLAY_USAGE: &str = "usage: tvbench play caps [--prefer auto|pcm|passthrough] [--json]\n       tvbench play tv [--json]\n       tvbench play measure-audio [--seconds N] [--json]\n       tvbench play plan SOURCE [--start N] [--prefer auto|pcm|passthrough] [--json]\n       tvbench play read SOURCE [--start N] [--seconds N] [--json]\n       tvbench play check SOURCE [--start N] [--seconds N] [--null-audio] [--software] [--mask-16bit] [--pause-for N] [--switch-audio next|TRACK [--switch-after N]] [--prefer auto|pcm|passthrough] [--then-prefer auto|pcm|passthrough] [--json]\n       SOURCE is a file, a URL or a provider:id item\n       on Android: adb shell content call --uri content://io.v0l.tvbench.play --method check --arg 'SOURCE --seconds 8' (or caps, plan)";
 
 pub fn is_help(args: &[String]) -> bool {
     matches!(args, [a] if a == "--help" || a == "-h")

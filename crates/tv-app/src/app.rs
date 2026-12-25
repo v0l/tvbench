@@ -2120,6 +2120,7 @@ impl App {
                 codec: "TrueHD".into(),
                 channels: 2,
                 atmos: false,
+                sample_rate: Some(48_000),
             }),
             ..Default::default()
         };
