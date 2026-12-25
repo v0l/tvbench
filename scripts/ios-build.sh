@@ -30,6 +30,8 @@ esac
 
 [ "$(uname -s)" = Darwin ] || { echo "ios-build: needs macOS with Xcode" >&2; exit 1; }
 command -v xcrun >/dev/null || { echo "ios-build: xcrun not found, install Xcode" >&2; exit 1; }
+IPHONEOS_DEPLOYMENT_TARGET=$(plutil -extract MinimumOSVersion raw ios/Info.plist)
+export IPHONEOS_DEPLOYMENT_TARGET
 rustup target add "$target" >/dev/null 2>&1 || true
 
 start=$(date +%s)
