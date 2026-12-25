@@ -1099,11 +1099,13 @@ fn match_and_playback_option_screens_keep_text_apart_in_every_state() {
 }
 
 #[test]
-fn settings_column_and_first_categories_keep_text_apart_in_every_state() {
-    run_on(
-        &["settings_column", "settings_sources", "settings_picture"],
-        &layout_shapes(),
-    );
+fn settings_column_and_sources_keep_text_apart_in_every_state() {
+    run(&["settings_column", "settings_sources"]);
+}
+
+#[test]
+fn settings_picture_keeps_text_apart_in_every_state() {
+    run(&["settings_picture"]);
 }
 
 #[test]

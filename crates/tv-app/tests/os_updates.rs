@@ -254,7 +254,26 @@ fn texts_follow_the_status_file() {
 }
 
 #[test]
-fn the_update_rows_fit_at_every_size_and_stills_are_written() {
+fn the_check_row_fits_at_every_size() {
+    update_row_fits_at_every_size(Pref::OsCheck);
+}
+
+#[test]
+fn the_install_row_fits_at_every_size_and_stills_are_written() {
+    update_row_fits_at_every_size(Pref::OsInstall);
+}
+
+#[test]
+fn the_security_row_fits_at_every_size() {
+    update_row_fits_at_every_size(Pref::OsSecurity);
+}
+
+#[test]
+fn the_last_result_row_fits_at_every_size() {
+    update_row_fits_at_every_size(Pref::OsResult);
+}
+
+fn update_row_fits_at_every_size(row: Pref) {
     let rig = Rig::new();
     let shots = std::path::Path::new("../../target/shots");
     std::fs::create_dir_all(shots).unwrap();
@@ -280,54 +299,47 @@ fn the_update_rows_fit_at_every_size_and_stills_are_written() {
     let mut failures = Vec::new();
     for (w, h) in sizes {
         for (tag, status) in [("plain", checked()), ("long", long.clone())] {
-            for row in [
-                Pref::OsCheck,
-                Pref::OsInstall,
-                Pref::OsSecurity,
-                Pref::OsResult,
-            ] {
-                let mut a = rig.app(&status);
-                a.go_to_settings_row(row);
-                if row == Pref::OsInstall {
-                    a.press(Key::Select);
+            let mut a = rig.app(&status);
+            a.go_to_settings_row(row);
+            if row == Pref::OsInstall {
+                a.press(Key::Select);
+            }
+            for _ in 0..24 {
+                a.settle(0.3);
+                st.begin_frame(1.0 / 60.0);
+                let _ = a.paint(&mut st, w, h);
+            }
+            let p = a.paint(&mut st, w, h);
+            let boxes = st.r.measured_text_boxes(&p);
+            let boxes: Vec<_> = boxes
+                .into_iter()
+                .filter(|b| b.0 != "System and updates")
+                .collect();
+            for v in violations(&boxes, w, h, 0.0) {
+                failures.push(format!("{w}x{h} {tag} {row:?}: {v}"));
+            }
+            let cut = st.r.truncated_texts(&p);
+            for t in cut.iter().filter(|t| {
+                (t.contains("update") || t.contains("Update")) && t.chars().count() < 30
+            }) {
+                if row != Pref::OsInstall && row != Pref::OsResult {
+                    failures.push(format!("{w}x{h} {tag} {row:?}: truncated {t:?}"));
                 }
-                for _ in 0..24 {
-                    a.settle(0.3);
-                    st.begin_frame(1.0 / 60.0);
-                    let _ = a.paint(&mut st, w, h);
-                }
-                let p = a.paint(&mut st, w, h);
-                let boxes = st.r.measured_text_boxes(&p);
-                let boxes: Vec<_> = boxes
-                    .into_iter()
-                    .filter(|b| b.0 != "System and updates")
-                    .collect();
-                for v in violations(&boxes, w, h, 0.0) {
-                    failures.push(format!("{w}x{h} {tag} {row:?}: {v}"));
-                }
-                let cut = st.r.truncated_texts(&p);
-                for t in cut.iter().filter(|t| {
-                    (t.contains("update") || t.contains("Update")) && t.chars().count() < 30
-                }) {
-                    if row != Pref::OsInstall && row != Pref::OsResult {
-                        failures.push(format!("{w}x{h} {tag} {row:?}: truncated {t:?}"));
-                    }
-                }
-                let label = match row {
-                    Pref::OsCheck => "Check for updates",
-                    Pref::OsInstall => "Install updates",
-                    Pref::OsSecurity => "Install security updates automatically",
-                    _ => "Last update result",
-                };
-                if !boxes.iter().any(|b| b.0 == label) {
-                    failures.push(format!("{w}x{h} {tag} {row:?}: label {label} not drawn"));
-                }
-                if tag == "long" && row == Pref::OsInstall {
-                    st.r.render(&p).unwrap();
-                    let (fw, fh, rgba) = st.r.read_rgba().unwrap();
-                    let path = shots.join(format!("os_updates_{w}x{h}.png"));
-                    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
-                }
+            }
+            let label = match row {
+                Pref::OsCheck => "Check for updates",
+                Pref::OsInstall => "Install updates",
+                Pref::OsSecurity => "Install security updates automatically",
+                _ => "Last update result",
+            };
+            if !boxes.iter().any(|b| b.0 == label) {
+                failures.push(format!("{w}x{h} {tag} {row:?}: label {label} not drawn"));
+            }
+            if tag == "long" && row == Pref::OsInstall {
+                st.r.render(&p).unwrap();
+                let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+                let path = shots.join(format!("os_updates_{w}x{h}.png"));
+                glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
             }
         }
     }

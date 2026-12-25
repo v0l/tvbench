@@ -13,7 +13,7 @@ use tv_app::settings_registry::{Kind, kind_of, visible_categories, visible_rows}
 use tv_app::stage::Stage;
 
 const SIZES: [(f32, f32); 2] = [(1920.0, 1080.0), (390.0, 844.0)];
-const PARTS: usize = 4;
+const PARTS: usize = 8;
 const SETTLE_FRAMES: usize = 8;
 
 struct Walk {
@@ -168,6 +168,26 @@ fn every_lit_control_is_visible_on_the_third_scenes() {
 #[test]
 fn every_lit_control_is_visible_on_the_fourth_scenes() {
     walk_scenes(3);
+}
+
+#[test]
+fn every_lit_control_is_visible_on_the_fifth_scenes() {
+    walk_scenes(4);
+}
+
+#[test]
+fn every_lit_control_is_visible_on_the_sixth_scenes() {
+    walk_scenes(5);
+}
+
+#[test]
+fn every_lit_control_is_visible_on_the_seventh_scenes() {
+    walk_scenes(6);
+}
+
+#[test]
+fn every_lit_control_is_visible_on_the_eighth_scenes() {
+    walk_scenes(7);
 }
 
 #[test]
