@@ -83,6 +83,19 @@ fn tile_sizes_come_from_the_drawn_width() {
 }
 
 #[test]
+fn art_memory_is_what_the_device_and_the_app_group_leave_free() {
+    assert_eq!(art_size::memory_for_art(900 << 20, None), 900 << 20);
+    assert_eq!(
+        art_size::memory_for_art(900 << 20, Some(200 << 20)),
+        200 << 20
+    );
+    assert_eq!(
+        art_size::memory_for_art(100 << 20, Some(200 << 20)),
+        100 << 20
+    );
+}
+
+#[test]
 fn memory_budget_differs_by_platform_and_fits_a_4k_hero() {
     let desktop = Limits::new(GPU_MAX_DIM, DESKTOP_MEM);
     let tv = Limits::new(GPU_MAX_DIM, art_size::WEBOS_MEM_AVAILABLE);

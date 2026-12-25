@@ -40,10 +40,15 @@ pub struct Limits {
     pub budget_bytes: u64,
 }
 
+pub fn memory_for_art(available: u64, group_free: Option<u64>) -> u64 {
+    group_free.map_or(available, |free| available.min(free))
+}
+
 pub fn mem_available_bytes() -> Option<u64> {
     let mut system = sysinfo::System::new().ok()?;
     system.refresh_memory();
-    Some(system.available_memory()).filter(|bytes| *bytes > 0)
+    let group_free = system.cgroup_limits().map(|g| g.free_memory);
+    Some(memory_for_art(system.available_memory(), group_free)).filter(|bytes| *bytes > 0)
 }
 
 impl Limits {
@@ -55,13 +60,10 @@ impl Limits {
     }
 
     pub fn detect(max_dim: u32) -> Limits {
-        let reported = mem_available_bytes().unwrap_or(WEBOS_MEM_AVAILABLE);
-        let mem = if cfg!(feature = "webos") {
-            reported.min(WEBOS_MEM_AVAILABLE)
-        } else {
-            reported
-        };
-        Limits::new(max_dim, mem)
+        Limits::new(
+            max_dim,
+            mem_available_bytes().unwrap_or(WEBOS_MEM_AVAILABLE),
+        )
     }
 
     pub fn group_bytes(w: u32) -> u64 {
