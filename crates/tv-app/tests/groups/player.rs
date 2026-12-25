@@ -1,5 +1,6 @@
 #![allow(clippy::duplicate_mod)]
 #[path = "../audio_outlook.rs"]
+#[cfg(target_os = "linux")]
 mod audio_outlook;
 #[path = "../bench_run.rs"]
 mod bench_run;
