@@ -206,6 +206,8 @@ fn every_settings_row_and_page_is_built_on_every_platform() {
         "audio_control.rs",
         "platform.rs",
         "report_cli.rs",
+        "play_cli.rs",
+        "play_request.rs",
         "share_cli.rs",
         "view_share.rs",
     ] {

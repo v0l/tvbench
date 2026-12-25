@@ -4,12 +4,12 @@ mod window;
 #[path = "webos_window.rs"]
 mod window;
 
-#[cfg(all(target_os = "linux", feature = "desktop"))]
+#[cfg(any(feature = "desktop", feature = "ios"))]
 fn check_layer() -> Result<Option<lumina_video_core::player_builder::PresentedLayer>, String> {
     Ok(None)
 }
 
-#[cfg(all(target_os = "linux", feature = "webos", not(feature = "desktop")))]
+#[cfg(not(any(feature = "desktop", feature = "ios")))]
 use window::check_layer;
 
 #[cfg(all(target_os = "linux", feature = "desktop", feature = "os"))]
@@ -51,7 +51,6 @@ fn main() -> anyhow::Result<()> {
         println!("{}", tv_app::cli::app_usage());
         return Ok(());
     }
-    #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
     if tv_app::play_cli::is_play(&args) {
         tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();
