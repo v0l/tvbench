@@ -1,13 +1,13 @@
 # tvbench
 
-An ad free media centre for your TV. One home screen for your own films, shows, live TV and radio, with no ads, no account and no tracking.
+An ad free media centre. One home screen for your own films, shows, live TV and radio, with no ads, no account and no tracking.
 
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![ci](https://github.com/v0l/tvbench/actions/workflows/ci.yml/badge.svg)](https://github.com/v0l/tvbench/actions/workflows/ci.yml)
 
 ![Home screen with a hero and a continue watching row](docs/media/home.webp)
 
-tvbench runs on LG webOS TVs, on a Raspberry Pi 5 and on a Linux desktop. It is one Rust program that draws every frame on the GPU, so it stays quick on small hardware, and it is driven with the arrow keys of any remote.
+tvbench is one app for every screen: Linux desktops, TV boxes such as a Raspberry Pi 5, Android and Android TV, and LG TVs. It is one Rust program that draws every frame on the GPU, so it stays quick on small hardware, and it is driven with a remote, a keyboard, a mouse or touch.
 
 ## Sources
 
@@ -24,11 +24,11 @@ Nothing is built in: no playlists, no portals, no torrent or debrid sources.
 
 ## What you get
 
-**Details and playback.** Artwork, summary, resume, seasons and episodes. "Playback options" shows how this TV will play the file and why: the decoder, the audio route, and every option that was refused with the reason.
+**Details and playback.** Artwork, summary, resume, seasons and episodes. "Playback options" shows how this device will play the file and why: the decoder, the audio route, and every option that was refused with the reason.
 
 ![Details of a film with its buttons](docs/media/details.webp)
 
-**Player.** Audio tracks, subtitles, chapters, speed and a scrub bar. On webOS, Dolby Digital and Dolby Digital Plus are passed to your receiver untouched.
+**Player.** Audio tracks, subtitles, chapters, speed and a scrub bar. Dolby Digital, Dolby Digital Plus with Atmos and DTS are passed to your receiver untouched where the output takes them.
 
 ![Player with the audio track menu open](docs/media/player.webp)
 
@@ -42,8 +42,6 @@ Nothing is built in: no playlists, no portals, no torrent or debrid sources.
 
 ## Install
 
-**LG webOS TV.** Install the `.ipk` from the [latest release](https://github.com/v0l/tvbench/releases/latest) with [Homebrew Channel](https://www.webosbrew.org) or developer mode. The app then updates itself from new releases, and asks first.
-
 **Debian and Ubuntu** (amd64 and arm64, including Raspberry Pi OS):
 
 ```
@@ -55,6 +53,10 @@ sudo apt update && sudo apt install tvbench
 **Arch Linux.** `tvbench-bin` from the AUR.
 
 **Android and Android TV (experimental).** Install `tvbench-<version>-android-universal.apk` from the latest release; it covers 64 and 32 bit ARM devices. `scripts/android-build.sh` builds it.
+
+**A dedicated TV box.** On Debian 13 or Raspberry Pi OS, `sudo apt install tvbench-os` instead of `tvbench`: it boots straight to the home screen with no desktop.
+
+**LG TVs (webOS 7 or later).** Install the `.ipk` from the [latest release](https://github.com/v0l/tvbench/releases/latest) with [Homebrew Channel](https://www.webosbrew.org) or developer mode. The app then updates itself from new releases, and asks first.
 
 **Anything else on Linux.** The tarball for your architecture from the latest release.
 
@@ -70,7 +72,7 @@ Arrow keys move, Enter selects, Escape goes back. `scripts/build <target>` build
 
 ## State of things
 
-This is a 0.1 release. What has run on real hardware, and what has only run in tests, is listed feature by feature in [docs/status.md](docs/status.md). Dolby Vision, Atmos and DTS passthrough are not done yet.
+This is a 0.1 release. What has run on real hardware, and what has only run in tests, is listed feature by feature in [docs/status.md](docs/status.md). TrueHD and DTS-HD passthrough are not done yet.
 
 ## Not here and never will be
 
