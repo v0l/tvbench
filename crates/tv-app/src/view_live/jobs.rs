@@ -262,7 +262,8 @@ impl LiveView {
     pub(super) fn maybe_auto_refresh(&mut self, dt: f32, env: &Env) {
         self.idle += dt;
         self.auto_clock += std::time::Duration::from_secs_f32(dt.max(0.0));
-        if self.watching
+        if !self.reads_its_lineup
+            || self.watching
             || self.loading
             || self.refresh_job.is_some()
             || !self.auto.is_ready(self.auto_clock)

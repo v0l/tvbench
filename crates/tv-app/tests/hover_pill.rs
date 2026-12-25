@@ -71,6 +71,24 @@ fn a_hovered_row_draws_lighter_than_the_keyboard_focus_pill_and_brighter_than_re
 }
 
 #[test]
+fn a_given_guide_is_never_refreshed_from_the_provider_however_long_it_sits_idle() {
+    let mut st = stage();
+    let mut a = live_app();
+    frames(&mut a, &mut st, 1280.0, 720.0, 1);
+    let drawn = a.focus_cells();
+    for frame in 0..60 * 60 {
+        a.step(1.0 / 60.0);
+        assert!(
+            !a.live_view().unwrap().is_refreshing(),
+            "a refresh started after {} s",
+            frame / 60
+        );
+    }
+    frames(&mut a, &mut st, 1280.0, 720.0, 1);
+    assert_eq!(a.focus_cells(), drawn);
+}
+
+#[test]
 fn the_hover_fill_is_derived_from_the_rest_value() {
     let rest = 0.08;
     let hover = ui::hover_fill(rest);

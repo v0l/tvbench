@@ -97,6 +97,7 @@ pub struct LiveView {
     pub panel: Option<Panel>,
     view_changed: Option<bool>,
     seen_generation: u64,
+    reads_its_lineup: bool,
     guide_line: String,
     guide_busy: bool,
     empty_text: (String, String),
@@ -114,6 +115,7 @@ impl LiveView {
         v.seen_generation = env.guide_view.generation;
         v.lineup_job = Some(env.data.lineup_job());
         v.loading = true;
+        v.reads_its_lineup = true;
         v
     }
 
@@ -182,6 +184,7 @@ impl LiveView {
             panel: None,
             view_changed: None,
             seen_generation: 0,
+            reads_its_lineup: false,
             guide_line: String::new(),
             guide_busy: false,
             empty_text: (String::new(), String::new()),
