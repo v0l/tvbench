@@ -90,11 +90,21 @@ fn parse(args: &[String]) -> Result<Args, String> {
     })
 }
 
+pub const DEVICE_NAME_ENV: &str = "TVBENCH_DEVICE_NAME";
+
 pub fn machine_name() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/hostname")
-        .ok()
+    name_from(
+        std::env::var(DEVICE_NAME_ENV).ok(),
+        std::fs::read_to_string("/proc/sys/kernel/hostname").ok(),
+    )
+}
+
+fn name_from(given: Option<String>, hostname: Option<String>) -> String {
+    [given, hostname]
+        .into_iter()
+        .flatten()
         .map(|n| n.trim().to_string())
-        .filter(|n| !n.is_empty())
+        .find(|n| !n.is_empty() && n != "localhost")
         .unwrap_or_else(|| "tvbench".into())
 }
 
@@ -434,6 +444,19 @@ mod tests {
         let mut found = Vec::new();
         files_with_canary(&dir.join("share"), &mut found);
         assert_eq!(found, Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn a_device_is_named_by_what_its_system_calls_it_never_localhost() {
+        let s = |v: &str| Some(v.to_string());
+        assert_eq!(
+            name_from(s("Pixel 9 Pro XL"), s("localhost")),
+            "Pixel 9 Pro XL"
+        );
+        assert_eq!(name_from(None, s("ripper\n")), "ripper");
+        assert_eq!(name_from(s("  "), s("LGwebOSTV")), "LGwebOSTV");
+        assert_eq!(name_from(None, s("localhost")), "tvbench");
+        assert_eq!(name_from(None, None), "tvbench");
     }
 
     #[test]
