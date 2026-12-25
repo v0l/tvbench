@@ -404,11 +404,7 @@ impl Panel for ShareView {
     }
 
     fn selected(&self) -> usize {
-        if self.unseen_question() {
-            0
-        } else {
-            self.sel
-        }
+        if self.unseen_question() { 0 } else { self.sel }
     }
 
     fn sources_changed(&mut self) -> bool {

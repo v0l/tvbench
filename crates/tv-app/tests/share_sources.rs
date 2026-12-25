@@ -75,13 +75,19 @@ fn send_from_the_desk(
     })
 }
 
-fn answer_when_asked(a: &mut App, about: &str, key_to_row: &[Key]) -> String {
+fn wait_for_question(a: &mut App, about: &str) -> String {
     let mut asked = String::new();
     tv_wait::until(&format!("the TV to ask about {about}"), || {
         a.step(1.0 / 60.0);
         asked = a.panel_question().unwrap_or_default();
         asked.contains(about)
     });
+    a.step(1.0 / 60.0);
+    asked
+}
+
+fn answer_when_asked(a: &mut App, about: &str, key_to_row: &[Key]) -> String {
+    let asked = wait_for_question(a, about);
     assert_eq!(titles(a), [YES, NO], "{asked}");
     for key in key_to_row {
         a.press(*key);
@@ -139,12 +145,7 @@ fn a_no_on_the_tv_adds_nothing_and_back_answers_no() {
         let (mut a, at) = tv(home.path());
         let sending = send_from_the_desk(desk.path(), at);
         answer_when_asked(&mut a, "Pair with", &[]);
-        let mut asked = String::new();
-        tv_wait::until("the TV to ask about the sources", || {
-            a.step(1.0 / 60.0);
-            asked = a.panel_question().unwrap_or_default();
-            asked.starts_with("Add ")
-        });
+        wait_for_question(&mut a, "Add ");
         if refuse_with_back {
             a.press(Key::Back);
             assert!(
@@ -194,15 +195,18 @@ fn choosing_another_device_on_the_page_pairs_with_it_and_sends_the_sources() {
     sender.press(Key::Select);
 
     let mut codes = Vec::new();
-    tv_wait::until("both devices to show the pairing code before another frame", || {
-        codes = [&sender, &receiver]
-            .iter()
-            .filter_map(|a| a.panel_question())
-            .filter(|q| q.starts_with("Pair with"))
-            .filter_map(|q| q.rsplit(' ').next().map(String::from))
-            .collect();
-        codes.len() == 2
-    });
+    tv_wait::until(
+        "both devices to show the pairing code before another frame",
+        || {
+            codes = [&sender, &receiver]
+                .iter()
+                .filter_map(|a| a.panel_question())
+                .filter(|q| q.starts_with("Pair with"))
+                .filter_map(|q| q.rsplit(' ').next().map(String::from))
+                .collect();
+            codes.len() == 2
+        },
+    );
     assert_eq!(codes[0], codes[1], "both show the same code to compare");
     for app in [&mut sender, &mut receiver] {
         assert_eq!(
