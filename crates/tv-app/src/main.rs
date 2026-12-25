@@ -29,6 +29,7 @@ fn run_interactive() -> anyhow::Result<()> {
 }
 
 fn main() -> anyhow::Result<()> {
+    window::provide_platform();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() == 1 && args[0] == "--version" {
         println!("{}", tv_app::about::banner());
@@ -194,8 +195,6 @@ fn main() -> anyhow::Result<()> {
         None => config_dir.clone(),
     };
     tv_app::logging::init_logging(&log_base);
-    #[cfg(feature = "desktop")]
-    tv_app::clipboard::provide_system(tv_app::window_clipboard::ACCESS);
     if let Some(p) = &config_problem {
         log::error!(
             "{} (logging to {})",

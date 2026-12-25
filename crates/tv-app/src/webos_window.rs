@@ -622,6 +622,10 @@ pub fn check_layer() -> Result<Option<Layer>, String> {
     open().map_err(|e: anyhow::Error| format!("the TV gave the check no window: {e:#}"))
 }
 
+pub fn provide_platform() {
+    tv_app::webos_update::provide_data_dir();
+}
+
 pub fn run() -> Result<()> {
     tv_app::webos_update::point_config_dir_at_data_dir();
     name_the_app();

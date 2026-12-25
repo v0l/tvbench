@@ -52,8 +52,6 @@ const OPEN_SWITCHES_ISSUE: u32 = 3632;
 const OPEN_SWITCHES: &[(&str, usize)] = &[
     ("tv-app/src/play_cli.rs", 3),
     ("tv-app/src/setup_boot.rs", 2),
-    ("tv-app/src/osk.rs", 1),
-    ("tv-app/src/webos_update.rs", 2),
     ("tv-app/src/art_size.rs", 1),
     ("tv-app/src/play_metrics.rs", 2),
     ("tv-app/src/thread_clock.rs", 3),

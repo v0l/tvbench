@@ -1,20 +1,22 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use tv_update::webos::{APP_ID, Boot, Fetch, Installer};
 
 pub const FEED_URL: &str = "https://api.github.com/repos/v0l/tvbench/releases/latest";
 pub const DEFAULT_DATA_DIR: &str = "/media/developer/tvbench";
 
+static PLATFORM_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn provide_data_dir() {
+    let _ = PLATFORM_DATA_DIR.set(PathBuf::from(DEFAULT_DATA_DIR));
+}
+
 pub fn data_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("TVBENCH_WEBOS_DATA_DIR") {
-        return Some(PathBuf::from(dir));
-    }
-    if cfg!(feature = "desktop") {
-        None
-    } else {
-        Some(PathBuf::from(DEFAULT_DATA_DIR))
-    }
+    std::env::var_os("TVBENCH_WEBOS_DATA_DIR")
+        .map(PathBuf::from)
+        .or_else(|| PLATFORM_DATA_DIR.get().cloned())
 }
 
 #[allow(unsafe_code)]
@@ -33,11 +35,7 @@ pub fn point_config_dir_at_data_dir() {
 }
 
 pub fn default_feed() -> Option<String> {
-    if cfg!(feature = "desktop") && std::env::var_os("TVBENCH_WEBOS_DATA_DIR").is_none() {
-        None
-    } else {
-        Some(FEED_URL.to_string())
-    }
+    data_dir().map(|_| FEED_URL.to_string())
 }
 
 pub struct HttpFetch;
