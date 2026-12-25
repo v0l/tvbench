@@ -44,42 +44,63 @@ fn hints_home_holds_at_phone_sizes() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-#[test]
-fn every_screen_holds_awkward_library_data_at_every_window_size() {
+fn every_screen_holds_awkward_library_data_at(w: f32, h: f32) {
     let own_config = tempfile::tempdir().unwrap();
     tv_app::config::override_config_dir_on_this_thread(Some(own_config.path().to_path_buf()));
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut failures = Vec::new();
-    for (w, h) in SIZES {
-        for scene in scenes() {
-            let mut app = App::stress();
-            app.attach_remote(RemoteLink {
-                service: std::sync::Arc::new(Service::new(os_rng(), None)),
-                url: "http://192.168.100.200:8095".into(),
-            });
-            app.wait_loaded();
-            enter(&mut app, &scene).unwrap();
-            if scene.name.starts_with("details_") {
-                assert!(
-                    !app.details_buttons().iter().any(|b| b == "Fix match"),
-                    "{}: a metadata mode leaked in from another test",
-                    scene.name
-                );
-            }
-            let (boxes, rects) = settled(&mut app, &mut st, w, h);
-            let from = rows_from(&scene, &boxes, h);
-            for v in violations(&boxes, w, h, from) {
-                failures.push(format!("{w}x{h} {}: {v}", scene.name));
-            }
-            let rect_from = from;
-            let rects: Vec<Rect> = rects.into_iter().filter(|r| r.w > 14.0).collect();
-            for v in rect_violations(&boxes, &rects, w, h, rect_from) {
-                failures.push(format!("{w}x{h} {}: {v}", scene.name));
-            }
+    for scene in scenes() {
+        let mut app = App::stress();
+        app.attach_remote(RemoteLink {
+            service: std::sync::Arc::new(Service::new(os_rng(), None)),
+            url: "http://192.168.100.200:8095".into(),
+        });
+        app.wait_loaded();
+        enter(&mut app, &scene).unwrap();
+        if scene.name.starts_with("details_") {
+            assert!(
+                !app.details_buttons().iter().any(|b| b == "Fix match"),
+                "{}: a metadata mode leaked in from another test",
+                scene.name
+            );
+        }
+        let (boxes, rects) = settled(&mut app, &mut st, w, h);
+        let from = rows_from(&scene, &boxes, h);
+        for v in violations(&boxes, w, h, from) {
+            failures.push(format!("{w}x{h} {}: {v}", scene.name));
+        }
+        let rect_from = from;
+        let rects: Vec<Rect> = rects.into_iter().filter(|r| r.w > 14.0).collect();
+        for v in rect_violations(&boxes, &rects, w, h, rect_from) {
+            failures.push(format!("{w}x{h} {}: {v}", scene.name));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+macro_rules! stress_each_size {
+    ($($name:ident $index:literal),+) => {
+        $(
+            #[test]
+            fn $name() {
+                let (w, h) = SIZES[$index];
+                every_screen_holds_awkward_library_data_at(w, h);
+            }
+        )+
+        const _: () = assert!([$($index),+].len() == SIZES.len());
+    };
+}
+
+stress_each_size!(
+    awkward_data_holds_at_size_0 0,
+    awkward_data_holds_at_size_1 1,
+    awkward_data_holds_at_size_2 2,
+    awkward_data_holds_at_size_3 3,
+    awkward_data_holds_at_size_4 4,
+    awkward_data_holds_at_size_5 5,
+    awkward_data_holds_at_size_6 6,
+    awkward_data_holds_at_size_7 7
+);
 
 #[test]
 fn the_phone_remote_row_opens_a_page_with_the_code_on_screen_at_every_window_size() {
