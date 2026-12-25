@@ -7,13 +7,16 @@ export type Command =
   | { cmd: "play_pause" }
   | { cmd: "volume"; delta: number }
   | { cmd: "mute" }
-  | { cmd: "power" };
+  | { cmd: "power" }
+  | { cmd: "info" }
+  | { cmd: "stats" };
 
 export interface Status {
   text_entry: boolean;
   playing: boolean;
   volume: number;
   muted: boolean;
+  stats?: boolean;
 }
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;

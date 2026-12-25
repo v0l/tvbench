@@ -11,6 +11,7 @@ fn main() {
             playing: true,
             volume: 35,
             muted: false,
+            stats: false,
         });
         std::fs::write("/tmp/remote_code", r.service.code()).ok();
         std::thread::sleep(std::time::Duration::from_millis(100));

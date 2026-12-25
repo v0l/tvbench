@@ -128,6 +128,8 @@ fn commands_reach_the_queue_in_order() {
         r#"{"cmd":"volume","delta":5}"#,
         r#"{"cmd":"mute"}"#,
         r#"{"cmd":"power"}"#,
+        r#"{"cmd":"info"}"#,
+        r#"{"cmd":"stats"}"#,
     ] {
         assert_eq!(
             s.handle(&req("POST", "/api/command", Some(&t), body))
@@ -149,6 +151,8 @@ fn commands_reach_the_queue_in_order() {
             Command::Volume { delta: 5 },
             Command::Mute,
             Command::Power,
+            Command::Info,
+            Command::Stats,
         ]
     );
     assert!(s.drain().is_empty());
@@ -274,6 +278,7 @@ fn state_reports_what_the_tv_published() {
         playing: true,
         volume: 35,
         muted: false,
+        stats: true,
     });
     let r = s.handle(&req("GET", "/api/state", Some(&t), ""));
     assert_eq!(r.status, 200);
@@ -284,7 +289,8 @@ fn state_reports_what_the_tv_published() {
             text_entry: true,
             playing: true,
             volume: 35,
-            muted: false
+            muted: false,
+            stats: true,
         }
     );
 }

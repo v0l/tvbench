@@ -34,6 +34,8 @@ pub enum Command {
     Volume { delta: i32 },
     Mute,
     Power,
+    Info,
+    Stats,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +48,8 @@ pub struct Status {
     pub volume: u32,
     #[serde(default)]
     pub muted: bool,
+    #[serde(default)]
+    pub stats: bool,
 }
 
 #[derive(Debug, Deserialize)]

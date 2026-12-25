@@ -37,6 +37,28 @@ fn pair(s: &Service) -> String {
 }
 
 #[test]
+fn the_phone_toggles_the_stats_overlay_and_sees_whether_it_is_on() {
+    let (mut a, s) = app();
+    let t = pair(&s);
+    a.step(1.0 / 60.0);
+    assert!(!a.debug_osd.shown);
+    assert!(!a.remote_status().stats);
+    for on in [true, false, true] {
+        post(&s, &t, r#"{"cmd":"stats"}"#);
+        a.step(1.0 / 60.0);
+        assert_eq!(
+            a.debug_osd.shown, on,
+            "the phone button does what the red key does"
+        );
+        assert_eq!(a.remote_status().stats, on, "and the page is told");
+    }
+    let mut by_key = App::new();
+    by_key.wait_loaded();
+    by_key.toggle_debug_osd();
+    assert_eq!(by_key.debug_osd.shown, a.debug_osd.shown);
+}
+
+#[test]
 fn phone_keys_move_focus_like_the_remote() {
     let (mut a, s) = app();
     let t = pair(&s);

@@ -25,7 +25,9 @@ for the activity and lumina's ExoPlayer bridge, then zipalign and apksigner.
 Output: dist/android/tvbench-<version>-android-<abi>.apk
 
   ABI=arm64-v8a   device ABI (default), armeabi-v7a for 32 bit boxes such as
-                  Chromecast with Google TV, or x86_64 for the emulator
+                  Chromecast with Google TV, x86_64 for the emulator, or
+                  universal for one APK with arm64-v8a and armeabi-v7a
+  REQUIRE_RELEASE_KEY=1   fail instead of signing with the debug key
   RELEASE=1       release build, not debuggable
   KEYSTORE KEYSTORE_PASS KEY_PASS KEY_ALIAS   sign with this key, the debug key otherwise
 HELP
@@ -34,11 +36,21 @@ fi
 if [ -n "${RELEASE:-}" ]; then FLAG=--release; TASK=assembleRelease; VARIANT=release; else FLAG=; TASK=assembleDebug; VARIANT=debug; fi
 ABI=${ABI:-arm64-v8a}
 case "$ABI" in
-    arm64-v8a) TRIPLE=aarch64-linux-android; CLANG_TRIPLE=$TRIPLE ;;
-    armeabi-v7a) TRIPLE=arm-linux-androideabi; CLANG_TRIPLE=armv7a-linux-androideabi ;;
-    x86_64) TRIPLE=x86_64-linux-android; CLANG_TRIPLE=$TRIPLE ;;
-    *) echo "ABI must be arm64-v8a, armeabi-v7a or x86_64, not $ABI" >&2; exit 1 ;;
+    universal) ABIS="arm64-v8a armeabi-v7a" ;;
+    arm64-v8a|armeabi-v7a|x86_64) ABIS=$ABI ;;
+    *) echo "ABI must be arm64-v8a, armeabi-v7a, x86_64 or universal, not $ABI" >&2; exit 1 ;;
 esac
+triples_of() {
+    case "$1" in
+        arm64-v8a) echo "aarch64-linux-android aarch64-linux-android" ;;
+        armeabi-v7a) echo "arm-linux-androideabi armv7a-linux-androideabi" ;;
+        x86_64) echo "x86_64-linux-android x86_64-linux-android" ;;
+    esac
+}
+if [ -n "${REQUIRE_RELEASE_KEY:-}" ] && [ ! -s "${KEYSTORE:-/nonexistent}" ]; then
+    echo "android-build: REQUIRE_RELEASE_KEY is set and KEYSTORE names no keystore, refusing the debug key" >&2
+    exit 1
+fi
 
 JNI=$TARGET/android-jni
 rm -rf "$JNI"
@@ -46,16 +58,18 @@ LLVM=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64
 SYSROOT=$LLVM/sysroot
 CLANG_INCLUDE=$(ls -d "$LLVM"/lib/clang/*/include | sort -V | tail -1)
 export LIBCLANG_PATH=${LIBCLANG_PATH:-$(ls -d /usr/lib/llvm-*/lib | sort -V | tail -1)}
-export BINDGEN_EXTRA_CLANG_ARGS="--target=${CLANG_TRIPLE}26 -isysroot $SYSROOT -I$SYSROOT/usr/include -I$SYSROOT/usr/include/$TRIPLE -I$CLANG_INCLUDE"
-cargo ndk --platform 26 -t "$ABI" -o "$JNI" build --lib -p tv-android $FLAG
-LIB=$JNI/$ABI/libtvbench.so
-[ -f "$LIB" ] || { echo "cargo ndk did not produce $LIB" >&2; exit 1; }
-
 JNILIBS=$GRADLE_DIR/app/src/main/jniLibs
 rm -rf "$JNILIBS"
-mkdir -p "$JNILIBS/$ABI"
-cp "$LIB" "$JNILIBS/$ABI/libtvbench.so"
-[ -z "${RELEASE:-}" ] || "$LLVM/bin/llvm-strip" --strip-all "$JNILIBS/$ABI/libtvbench.so"
+for abi in $ABIS; do
+    read -r TRIPLE CLANG_TRIPLE <<<"$(triples_of "$abi")"
+    export BINDGEN_EXTRA_CLANG_ARGS="--target=${CLANG_TRIPLE}26 -isysroot $SYSROOT -I$SYSROOT/usr/include -I$SYSROOT/usr/include/$TRIPLE -I$CLANG_INCLUDE"
+    cargo ndk --platform 26 -t "$abi" -o "$JNI" build --lib -p tv-android $FLAG
+    LIB=$JNI/$abi/libtvbench.so
+    [ -f "$LIB" ] || { echo "cargo ndk did not produce $LIB" >&2; exit 1; }
+    mkdir -p "$JNILIBS/$abi"
+    cp "$LIB" "$JNILIBS/$abi/libtvbench.so"
+    [ -z "${RELEASE:-}" ] || "$LLVM/bin/llvm-strip" --strip-all "$JNILIBS/$abi/libtvbench.so"
+done
 
 LUMINA_REV=$(sed -n 's/.*lumina-video.git", rev = "\([0-9a-f]*\)".*/\1/p' crates/tv-android/Cargo.toml | head -1)
 LUMINA_DIR=$(ls -d "$HOME"/.cargo/git/checkouts/lumina-video-*/"${LUMINA_REV:0:7}" | head -1)
@@ -88,7 +102,10 @@ fi
 rm -f "$APK.idsig" "$OUT/aligned.apk"
 
 LISTING=$(unzip -l "$APK")
-grep -q "lib/$ABI/libtvbench.so" <<<"$LISTING" || { echo "APK has no native library" >&2; exit 1; }
+for abi in $ABIS; do
+    grep -q "lib/$abi/libtvbench.so" <<<"$LISTING" || { echo "APK has no native library for $abi" >&2; exit 1; }
+done
+[ "$(grep -c 'lib/.*/libtvbench.so' <<<"$LISTING")" = "$(wc -w <<<"$ABIS")" ] || { echo "APK carries a native library for an ABI that was not asked for" >&2; exit 1; }
 grep -q "classes.*dex" <<<"$LISTING" || { echo "APK has no code, the activity and the ExoPlayer bridge are missing" >&2; exit 1; }
 BADGING=$("$BT/aapt2" dump badging "$APK")
 grep -q "application-icon-[0-9]*:'res/" <<<"$BADGING" || { echo "APK has no launcher icon" >&2; exit 1; }

@@ -234,8 +234,10 @@ header {
   color: var(--dim);
 }
 
-.power {
+.extra {
   display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
 }
 
 .volume {

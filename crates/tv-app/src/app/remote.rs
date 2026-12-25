@@ -38,6 +38,7 @@ impl App {
                 .is_some_and(|s| s.phase == Phase::Playing),
             volume: self.controls.volume,
             muted: self.controls.muted,
+            stats: self.debug_osd.shown,
         }
     }
 
@@ -92,6 +93,14 @@ impl App {
             Command::Power => {
                 #[cfg(feature = "os")]
                 self.open_power_menu();
+            }
+            Command::Info => {
+                self.idle_activity();
+                self.toggle_info();
+            }
+            Command::Stats => {
+                self.idle_activity();
+                self.toggle_debug_osd();
             }
         }
     }

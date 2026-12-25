@@ -202,7 +202,18 @@ function Remote({ onUnpaired }: { onUnpaired: () => void }) {
         </button>
       </section>
 
-      <section class="power">
+      <section class="extra">
+        <button class="ghost" aria-label="Playback info" onClick={() => send({ cmd: "info" })}>
+          Info
+        </button>
+        <button
+          class={status.stats ? "mute on" : "mute"}
+          aria-pressed={!!status.stats}
+          aria-label="Stats overlay"
+          onClick={() => send({ cmd: "stats" })}
+        >
+          {status.stats ? "Stats on" : "Stats"}
+        </button>
         <button class="ghost" aria-label="Power menu" onClick={() => send({ cmd: "power" })}>
           Power
         </button>
