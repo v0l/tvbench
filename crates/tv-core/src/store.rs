@@ -335,12 +335,18 @@ fn import_old_files(dir: &Path, store: &ConfigStore) -> ImportReport {
     report
 }
 
+pub const DEVICE_ONLY_SECRETS: &[&str] = &["report.sender"];
+
 pub fn export_toml(dir: &Path, with_secrets: bool) -> Result<String, String> {
     let store = config_store(dir)?;
     let config = config_of(store.providers()?);
     let mut text = config.to_toml();
     if with_secrets {
-        let map: std::collections::BTreeMap<_, _> = store.secrets()?.into_iter().collect();
+        let map: std::collections::BTreeMap<_, _> = store
+            .secrets()?
+            .into_iter()
+            .filter(|(reference, _)| !DEVICE_ONLY_SECRETS.contains(&reference.as_str()))
+            .collect();
         let table = toml::to_string_pretty(&map).map_err(|e| e.to_string())?;
         text.push_str("\n[secrets]\n");
         text.push_str(&table);

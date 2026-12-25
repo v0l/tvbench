@@ -153,7 +153,6 @@ pub static REGISTRY: [Category; 7] = [
                 ],
             ),
             section("Posters and details", &[row(Pref::Metadata, Kind::Open)]),
-            #[cfg(feature = "share")]
             section("Other devices", &[row(Pref::ShareSources, Kind::Open)]),
         ],
     },

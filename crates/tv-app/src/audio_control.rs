@@ -39,6 +39,7 @@ pub struct SinkInfo {
 pub struct ServerState {
     pub sinks: Vec<SinkInfo>,
     pub default_sink: Option<String>,
+    pub unread: Option<String>,
 }
 
 impl ServerState {
@@ -59,22 +60,26 @@ pub trait SoundServer: Send + Sync {
     fn state(&self) -> ServerState;
 }
 
-#[cfg(feature = "desktop")]
-pub struct CpalServer;
+pub struct DeviceOutputs;
 
-#[cfg(feature = "desktop")]
-impl SoundServer for CpalServer {
+impl SoundServer for DeviceOutputs {
     fn state(&self) -> ServerState {
-        let devices = lumina_video_core::audio_output::output_devices();
-        ServerState {
-            default_sink: devices.iter().find(|d| d.is_default).map(|d| d.id.clone()),
-            sinks: devices
-                .into_iter()
-                .map(|d| SinkInfo {
-                    name: d.id,
-                    description: d.name,
-                })
-                .collect(),
+        match lumina_video_core::device_report::audio_outputs() {
+            Ok(devices) => ServerState {
+                default_sink: devices.iter().find(|d| d.is_default).map(|d| d.id.clone()),
+                sinks: devices
+                    .into_iter()
+                    .map(|d| SinkInfo {
+                        name: d.id,
+                        description: d.name,
+                    })
+                    .collect(),
+                unread: None,
+            },
+            Err(why) => ServerState {
+                unread: Some(why.reason()),
+                ..Default::default()
+            },
         }
     }
 }
@@ -177,37 +182,34 @@ pub struct AudioControl {
     revision: u64,
 }
 
-#[cfg(feature = "desktop")]
 fn real_tester() -> Tester {
     Arc::new(|target, _delay| {
+        use lumina_video_core::output_choice::OutputChoice;
         use tv_core::audio::settings::SinkTarget;
-        let id = match target {
-            SinkTarget::SystemDefault | SinkTarget::Unset => None,
-            SinkTarget::Named(n) => lumina_video_core::audio_output::find_output_id(n),
-            SinkTarget::Alsa(d) => Some(lumina_video_core::audio_output::alsa_output_id(d)),
+        let choice = match target {
+            SinkTarget::SystemDefault | SinkTarget::Unset => OutputChoice::Default,
+            SinkTarget::Named(n) => OutputChoice::Named(n.clone()),
+            SinkTarget::Alsa(d) => OutputChoice::Alsa(d.clone()),
         };
-        lumina_video_core::audio_output::play_test_tone(
-            id.as_deref(),
-            &lumina_video_core::audio_buffer::AudioBufferPolicy::from_history_file(Some(
-                &crate::config::audio_buffer_history_file(&crate::config::config_dir()),
+        lumina_video_core::device_report::test_tone(
+            &choice,
+            Some(&crate::config::audio_buffer_history_file(
+                &crate::config::config_dir(),
             )),
         )
     })
 }
 
-#[cfg(feature = "desktop")]
-fn real_server() -> Arc<dyn SoundServer> {
-    Arc::new(CpalServer)
+fn capitalised(text: &str) -> String {
+    let mut letters = text.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
+    }
 }
 
-#[cfg(not(feature = "desktop"))]
 fn real_server() -> Arc<dyn SoundServer> {
-    Arc::new(FakeServer::default())
-}
-
-#[cfg(not(feature = "desktop"))]
-fn real_tester() -> Tester {
-    Arc::new(|_, _| Err("no audio test on this build".to_string()))
+    Arc::new(DeviceOutputs)
 }
 
 impl AudioControl {
@@ -661,6 +663,9 @@ impl AudioControl {
     }
 
     pub fn output_hint(&self) -> String {
+        if let Some(why) = &self.server_state.unread {
+            return capitalised(why);
+        }
         if self.host.uses_system_default() {
             if let Some(w) = self.warning() {
                 return w.to_string();

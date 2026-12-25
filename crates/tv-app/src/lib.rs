@@ -113,6 +113,7 @@ pub mod radio_screen;
 mod rearm_registry;
 pub mod remote_boot;
 pub mod remote_cli;
+pub mod report_cli;
 pub mod result_titles;
 pub mod scan_cards;
 pub mod scenes;
@@ -123,9 +124,6 @@ pub mod setup_boot;
 pub mod setup_cards;
 #[cfg(feature = "os")]
 pub mod setup_net;
-#[cfg(feature = "os")]
-pub mod wifi_cli;
-#[cfg(feature = "share")]
 pub mod share_cli;
 pub mod shell_notes;
 pub mod source_cli;
@@ -168,7 +166,6 @@ pub mod view_scan;
 pub mod view_search;
 pub mod view_settings;
 pub mod view_setup;
-#[cfg(feature = "share")]
 pub mod view_share;
 pub mod view_sources;
 pub mod view_tuner;
@@ -176,3 +173,7 @@ pub mod wake;
 pub mod webos_host;
 pub mod webos_input;
 pub mod webos_update;
+#[cfg(feature = "os")]
+pub mod wifi_cli;
+#[cfg(feature = "desktop")]
+pub mod window_clipboard;

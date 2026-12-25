@@ -135,7 +135,6 @@ impl SettingsView {
                 s("Open"),
                 s("Where the log file is, how much it records, and its last lines"),
             ),
-            #[cfg(feature = "share")]
             Pref::ShareSources => (
                 s("Share sources"),
                 s("Open"),

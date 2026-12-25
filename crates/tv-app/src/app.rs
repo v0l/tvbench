@@ -649,14 +649,10 @@ impl App {
         self.env.audio.use_reader(reader);
     }
 
-    #[cfg(feature = "desktop")]
     pub fn use_system_clipboard(&mut self) {
-        self.clipboard = Box::new(crate::clipboard::SystemClipboard::default());
+        self.clipboard = Box::new(crate::clipboard::system());
         self.opener = crate::open_url::system;
     }
-
-    #[cfg(not(feature = "desktop"))]
-    pub fn use_system_clipboard(&mut self) {}
 
     pub fn saver_active(&self) -> bool {
         self.saver.is_some()
@@ -815,7 +811,6 @@ impl App {
         self.apply(Outcome::OpenLogs);
     }
 
-    #[cfg(feature = "share")]
     pub fn open_share(&mut self, discovery: crate::view_share::Discovery) {
         let data = match self.book.dir() {
             Some(dir) => dir.join("share"),
@@ -992,12 +987,10 @@ impl App {
         self.book = tv_core::sources::Book::on_disk(dir, creds);
     }
 
-    #[cfg(feature = "share")]
     pub fn share_found_as(&self) -> Option<sharebench::discovery::Found> {
         self.panel.as_ref()?.found_as()
     }
 
-    #[cfg(feature = "share")]
     pub fn share_address(&self) -> Option<std::net::SocketAddr> {
         self.share_found_as()?.addrs.first().copied()
     }
@@ -1414,7 +1407,6 @@ impl App {
                 log::info!("panel logs opened");
                 self.panel = Some(Box::new(crate::view_logs::LogsView::new()));
             }
-            #[cfg(feature = "share")]
             Outcome::OpenShare => self.open_share(crate::view_share::Discovery::Network),
             #[cfg(feature = "os")]
             Outcome::OpenPower => self.open_power_menu(),

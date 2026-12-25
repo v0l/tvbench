@@ -1,6 +1,7 @@
 #![cfg(target_os = "android")]
 #![allow(unsafe_code)]
 
+mod clipboard;
 mod play;
 #[path = "../../tv-app/src/window.rs"]
 #[allow(dead_code)]
@@ -27,6 +28,7 @@ fn android_main(app: AndroidApp) {
     tv_app::logging::init_logging(&config_dir);
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
     tv_app::logging::log_startup(&config_dir, &tv_app::images::default_cache_dir());
+    tv_app::clipboard::provide_system(clipboard::ACCESS);
     let result = EventLoop::builder()
         .with_android_app(app)
         .build()

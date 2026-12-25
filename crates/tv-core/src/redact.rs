@@ -204,6 +204,113 @@ pub fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+pub const A_HOST: &str = "host";
+pub const A_USER: &str = "user";
+const HOME_ROOTS: [&str; 4] = ["/home/", "/Users/", "\\Users\\", "/data/user/"];
+
+fn without_host(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_string();
+    };
+    if scheme == "file" {
+        return format!("file://{}", file_name(rest));
+    }
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let port = rest[..end]
+        .rsplit('@')
+        .next()
+        .and_then(|host| host.rsplit_once(':'))
+        .filter(|(_, port)| !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()))
+        .map(|(_, port)| format!(":{port}"))
+        .unwrap_or_default();
+    format!("{scheme}://{A_HOST}{port}{}", &rest[end..])
+}
+
+fn without_homes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((at, root)) = HOME_ROOTS
+        .iter()
+        .filter_map(|root| rest.find(root).map(|at| (at, *root)))
+        .min()
+    {
+        let after = &rest[at + root.len()..];
+        let name = after
+            .find(|c: char| c == '/' || c == '\\' || c.is_whitespace())
+            .unwrap_or(after.len());
+        out.push_str(&rest[..at + root.len()]);
+        out.push_str(A_USER);
+        rest = &after[name..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn is_address(word: &str) -> bool {
+    let core = word.trim_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == ':'));
+    let host = core.rsplit_once(':').map_or(core, |(host, port)| {
+        if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) {
+            host
+        } else {
+            core
+        }
+    });
+    let parts: Vec<&str> = host.split('.').collect();
+    parts.len() == 4 && parts.iter().all(|p| p.parse::<u8>().is_ok())
+}
+
+fn without_addresses(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        if is_address(word) {
+            let lead = word.find(|c: char| c.is_ascii_digit()).unwrap_or(0);
+            let tail = word
+                .rfind(|c: char| c.is_ascii_digit())
+                .map_or(word.len(), |i| i + 1);
+            out.push_str(&word[..lead]);
+            out.push_str(A_HOST);
+            out.push_str(&word[tail..]);
+        } else {
+            out.push_str(word);
+        }
+        word.clear();
+    };
+    for c in text.chars() {
+        if c.is_whitespace() {
+            flush(&mut word, &mut out);
+            out.push(c);
+        } else {
+            word.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
+
+pub fn redact_to_share(text: &str) -> String {
+    let masked = redact(text);
+    let mut out = String::with_capacity(masked.len());
+    let mut rest = masked.as_str();
+    while let Some(at) = rest.match_indices("://").map(|(i, _)| i).find_map(|i| {
+        let start = rest[..i]
+            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '+' || c == '-' || c == '.'))
+            .map(|s| s + 1)
+            .unwrap_or(0);
+        (start < i).then_some(start)
+    }) {
+        out.push_str(&without_addresses(&without_homes(&rest[..at])));
+        let tail = &rest[at..];
+        let end = tail
+            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | ','))
+            .unwrap_or(tail.len());
+        out.push_str(&without_host(&tail[..end]));
+        rest = &tail[end..];
+    }
+    out.push_str(&without_addresses(&without_homes(rest)));
+    out
+}
+
 pub fn place(url: &str) -> String {
     match url.split_once("://") {
         Some(("file", rest)) => format!("file {}", file_name(rest)),
@@ -219,6 +326,52 @@ pub fn place(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_shared_names_no_host_no_user_and_no_secret() {
+        let cases = [
+            (
+                "sign in http://10.9.8.7:8096/Users/AuthenticateByName?api_key=k1 password=hunter2",
+                "sign in http://host:8096/Users/AuthenticateByName?api_key=* password=*",
+            ),
+            (
+                "open http://bob:pw@media.example.org/Videos/abc/stream.mkv",
+                "open http://host/Videos/abc/stream.mkv",
+            ),
+            (
+                "relay wss://relay.example.com answered in 120 ms",
+                "relay wss://host answered in 120 ms",
+            ),
+            (
+                "rtsp://u:p@satip.lan:554/?freq=10847&pids=0",
+                "rtsp://host:554/?freq=10847&pids=0",
+            ),
+            (
+                "config dir /home/kieran/.config/tvbench",
+                "config dir /home/user/.config/tvbench",
+            ),
+            (
+                "played file:///home/kieran/Films/Holiday 2024.mkv",
+                "played file://Holiday 2024.mkv",
+            ),
+            (
+                "tuner at 10.100.2.42:554 answered, (192.168.1.20) did not",
+                "tuner at host answered, (host) did not",
+            ),
+            (
+                "C:\\Users\\Kieran\\AppData\\tvbench\\config.db",
+                "C:\\Users\\user\\AppData\\tvbench\\config.db",
+            ),
+            (
+                "version 0.1.2 at 1920x1080, 23.976 fps, 5.1 channels",
+                "version 0.1.2 at 1920x1080, 23.976 fps, 5.1 channels",
+            ),
+            ("X-Emby-Token: abc123", "X-Emby-Token: *"),
+        ];
+        for (input, want) in cases {
+            assert_eq!(redact_to_share(input), want, "{input}");
+        }
+    }
 
     #[test]
     fn redact_table() {

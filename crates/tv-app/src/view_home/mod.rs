@@ -57,7 +57,6 @@ pub enum Outcome {
     #[cfg(feature = "os")]
     OpenNetwork,
     OpenMetadata,
-    #[cfg(feature = "share")]
     OpenShare,
     OpenLogs,
     #[cfg(feature = "os")]

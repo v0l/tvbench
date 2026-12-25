@@ -121,13 +121,12 @@ required-features = ["webos"]
 
 [features]
 default = ["desktop"]
-share = ["dep:sharebench", "dep:tokio"]
-desktop = ["share", "dep:winit", "dep:arboard", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "wgpu/vulkan"]
+desktop = ["dep:winit", "dep:arboard", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "wgpu/vulkan"]
 os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
 direct-drm = ["desktop", "os", "wgpu/drm"]
-ios = ["share", "dep:winit"]
-android = ["share", "dep:winit", "winit/android-game-activity", "wgpu/vulkan", "wgpu/gles"]
-webos = ["share", "wgpu/gles", "lumina-video-core/ffmpeg", "lumina-video-core/device-audio", "lumina-video-core/tv-pipeline"]
+ios = ["dep:winit"]
+android = ["dep:winit", "winit/android-game-activity", "wgpu/vulkan", "wgpu/gles"]
+webos = ["wgpu/gles", "lumina-video-core/ffmpeg", "lumina-video-core/device-audio", "lumina-video-core/tv-pipeline"]
 
 [dependencies]
 tv-core = { path = "../tv-core" }
@@ -136,6 +135,10 @@ tv-wait = { path = "../tv-wait" }
 tv-providers = { path = "../tv-providers" }
 tv-remote = { path = "../tv-remote" }
 tv-update = { path = "../tv-update" }
+tv-report = { path = "../tv-report" }
+webbrowser = "1"
+nostr = { version = "0.45", default-features = false, features = ["std"] }
+base64 = "0.22"
 tvbench-apt-helper = { path = "../tvbench-apt-helper", optional = true }
 toml = "0.9"
 serde = { version = "1", features = ["derive"] }
@@ -148,10 +151,10 @@ glass_bench_soft = { workspace = true }
 glass_bench_uefi = { workspace = true }
 glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
 glass_bench = { workspace = true, features = ["winit"] }
-lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "79b15811062857dda4e755136e80aa769cfbc056" }
+lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "d774243a7abacc232eb7a78daf6843eb365e7ee7" }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "5bc186614bdcbdd983ee66de6315ede2b4cd58d7", default-features = false, features = ["webos"] }
-sharebench = { git = "https://github.com/v0l/sharebench", rev = "8e3e85a3a5d8a82875cd84949371486264fd613a", optional = true }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"], optional = true }
+sharebench = { git = "https://github.com/v0l/sharebench", rev = "8e3e85a3a5d8a82875cd84949371486264fd613a" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }
 anyhow = "1"

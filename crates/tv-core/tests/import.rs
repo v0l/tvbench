@@ -21,25 +21,64 @@ fn the_first_start_imports_every_old_file_once_and_renames_the_originals() {
     let reports = store::take_import_reports(&dir);
     let report = reports.last().unwrap();
     let names: Vec<&str> = report.files.iter().map(|(f, _)| f.as_str()).collect();
-    for f in ["providers.toml", "credentials.json", "audio.toml", "subtitles.json", "setup-done"] {
+    for f in [
+        "providers.toml",
+        "credentials.json",
+        "audio.toml",
+        "subtitles.json",
+        "setup-done",
+    ] {
         assert!(names.contains(&f), "{f} not imported: {names:?}");
     }
     println!("{}", report.line());
     let providers = store.providers().unwrap();
     assert_eq!(providers.len(), 2);
     assert_eq!(providers[0].id, "jellyfin");
-    assert_eq!(providers[1].options.get("plan").map(String::as_str), Some("astra-28.2e"));
-    assert_eq!(store.secret("jellyfin").as_deref(), Some("redacted-user:redacted-token"));
+    assert_eq!(
+        providers[1].options.get("plan").map(String::as_str),
+        Some("astra-28.2e")
+    );
+    assert_eq!(
+        store.secret("jellyfin").as_deref(),
+        Some("redacted-user:redacted-token")
+    );
     assert!(store.setup_done());
-    assert!(store.setting_raw("audio").unwrap().unwrap().contains("USB:0"));
-    assert!(store.setting_raw("subtitles").unwrap().unwrap().contains("false"));
-    for f in ["providers.toml", "credentials.json", "audio.toml", "subtitles.json", "setup-done"] {
+    assert!(
+        store
+            .setting_raw("audio")
+            .unwrap()
+            .unwrap()
+            .contains("USB:0")
+    );
+    assert!(
+        store
+            .setting_raw("subtitles")
+            .unwrap()
+            .unwrap()
+            .contains("false")
+    );
+    for f in [
+        "providers.toml",
+        "credentials.json",
+        "audio.toml",
+        "subtitles.json",
+        "setup-done",
+    ] {
         assert!(!dir.join(f).exists(), "{f} still in place");
-        assert!(dir.join(format!("{f}.imported")).exists(), "{f}.imported missing");
+        assert!(
+            dir.join(format!("{f}.imported")).exists(),
+            "{f}.imported missing"
+        );
     }
-    assert_eq!(store.meta("import.providers.toml").unwrap().unwrap().len(), 64);
+    assert_eq!(
+        store.meta("import.providers.toml").unwrap().unwrap().len(),
+        64
+    );
     assert!(store.meta("imported_at").unwrap().is_some());
-    assert_eq!(store.meta("schema_version").unwrap().unwrap(), tv_store::CONFIG_SCHEMA.to_string());
+    assert_eq!(
+        store.meta("schema_version").unwrap().unwrap(),
+        tv_store::CONFIG_SCHEMA.to_string()
+    );
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -50,13 +89,27 @@ fn a_second_start_imports_nothing_and_leaves_later_edits_alone() {
     assert!(!store::take_import_reports(&dir).is_empty());
     first.set_setting_raw("audio", "{\"volume\":10}").unwrap();
     first.set_secret("later", "s").unwrap();
-    let before = (first.providers().unwrap(), first.secrets().unwrap(), first.meta_with_prefix("import.").unwrap());
+    let before = (
+        first.providers().unwrap(),
+        first.secrets().unwrap(),
+        first.meta_with_prefix("import.").unwrap(),
+    );
     store::forget_cached(&dir);
     let second = store::config_store(&dir).unwrap();
-    assert!(store::take_import_reports(&dir).is_empty(), "a second start imported something");
-    let after = (second.providers().unwrap(), second.secrets().unwrap(), second.meta_with_prefix("import.").unwrap());
+    assert!(
+        store::take_import_reports(&dir).is_empty(),
+        "a second start imported something"
+    );
+    let after = (
+        second.providers().unwrap(),
+        second.secrets().unwrap(),
+        second.meta_with_prefix("import.").unwrap(),
+    );
     assert_eq!(before, after);
-    assert_eq!(second.setting_raw("audio").unwrap().unwrap(), "{\"volume\":10}");
+    assert_eq!(
+        second.setting_raw("audio").unwrap().unwrap(),
+        "{\"volume\":10}"
+    );
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -98,8 +151,44 @@ fn a_broken_providers_file_is_kept_copied_and_reported_not_imported() {
     fs::write(dir.join("providers.toml"), "[[provider]\nid=").unwrap();
     let err = tv_core::sources::manage::load(&dir).unwrap_err();
     assert!(err.contains("providers.toml.bak"), "{err}");
-    assert_eq!(fs::read_to_string(dir.join("providers.toml")).unwrap(), "[[provider]\nid=");
-    assert_eq!(fs::read_to_string(dir.join("providers.toml.bak")).unwrap(), "[[provider]\nid=");
+    assert_eq!(
+        fs::read_to_string(dir.join("providers.toml")).unwrap(),
+        "[[provider]\nid="
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("providers.toml.bak")).unwrap(),
+        "[[provider]\nid="
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_key_that_names_this_device_never_leaves_it_in_an_export() {
+    let dir = fixture_dir("device-only");
+    let creds = store::credentials_at(&dir);
+    for reference in store::DEVICE_ONLY_SECRETS {
+        creds.set(reference, "device-only-canary").unwrap();
+    }
+    let with = store::export_toml(&dir, true).unwrap();
+    assert!(
+        with.contains("redacted-token"),
+        "source secrets are still exported when asked"
+    );
+    assert!(
+        !with.contains("device-only-canary"),
+        "a device's own key would make two devices look like one"
+    );
+    for reference in store::DEVICE_ONLY_SECRETS {
+        assert!(
+            !with.contains(reference),
+            "{reference} is named in the export"
+        );
+        assert_eq!(
+            creds.get(reference).as_deref(),
+            Some("device-only-canary"),
+            "the key is still on the device"
+        );
+    }
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -114,7 +203,10 @@ fn export_leaves_secrets_out_unless_asked_and_import_round_trips() {
     let _ = fs::remove_dir_all(&other);
     assert_eq!(store::import_toml(&other, &with).unwrap(), 2);
     assert_eq!(store::export_toml(&other, false).unwrap(), plain);
-    assert_eq!(store::credentials_at(&other).get("jellyfin"), Some("redacted-user:redacted-token".to_string()));
+    assert_eq!(
+        store::credentials_at(&other).get("jellyfin"),
+        Some("redacted-user:redacted-token".to_string())
+    );
     let _ = fs::remove_dir_all(dir);
     let _ = fs::remove_dir_all(other);
 }

@@ -73,7 +73,6 @@ pub trait Panel {
     fn sources_changed(&mut self) -> bool {
         false
     }
-    #[cfg(feature = "share")]
     fn found_as(&self) -> Option<sharebench::discovery::Found> {
         None
     }
