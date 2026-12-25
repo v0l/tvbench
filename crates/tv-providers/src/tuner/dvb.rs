@@ -147,7 +147,6 @@ impl LocalDvb {
         }
     }
 
-    #[cfg(target_os = "linux")]
     pub fn open(adapter: u32) -> Result<LocalDvb, TunerError> {
         Ok(LocalDvb::with_frontend(Box::new(sys::Device::open(
             adapter,
@@ -264,7 +263,6 @@ impl TunerBackend for LocalDvb {
     }
 }
 
-#[cfg(target_os = "linux")]
 mod sys {
     #![allow(unsafe_code)]
 
@@ -365,8 +363,8 @@ mod sys {
                 let volt = if l.voltage_18v { 1 } else { 0 };
                 let tone = if l.tone_22khz { 0 } else { 1 };
                 unsafe {
-                    libc::ioctl(fd, FE_SET_VOLTAGE, volt);
-                    libc::ioctl(fd, FE_SET_TONE, tone);
+                    libc::ioctl(fd, FE_SET_VOLTAGE as _, volt);
+                    libc::ioctl(fd, FE_SET_TONE as _, tone);
                 }
             }
             let list: Vec<Property> = props
@@ -383,7 +381,7 @@ mod sys {
                 num: list.len() as u32,
                 props: list.as_ptr(),
             };
-            let rc = unsafe { libc::ioctl(self.fe.as_raw_fd(), FE_SET_PROPERTY, &arg) };
+            let rc = unsafe { libc::ioctl(self.fe.as_raw_fd(), FE_SET_PROPERTY as _, &arg) };
             if rc < 0 {
                 return Err(TunerError::Refused(
                     std::io::Error::last_os_error().to_string(),
@@ -398,11 +396,11 @@ mod sys {
             let mut strength: u16 = 0;
             let mut snr: u16 = 0;
             unsafe {
-                if libc::ioctl(fd, FE_READ_STATUS, &mut st) < 0 {
+                if libc::ioctl(fd, FE_READ_STATUS as _, &mut st) < 0 {
                     return Err(TunerError::Unreachable("frontend status".into()));
                 }
-                libc::ioctl(fd, FE_READ_SIGNAL_STRENGTH, &mut strength);
-                libc::ioctl(fd, FE_READ_SNR, &mut snr);
+                libc::ioctl(fd, FE_READ_SIGNAL_STRENGTH as _, &mut strength);
+                libc::ioctl(fd, FE_READ_SNR as _, &mut snr);
             }
             Ok(Reading {
                 locked: st & FE_HAS_LOCK != 0,
@@ -422,8 +420,8 @@ mod sys {
             };
             let fd = d.as_raw_fd();
             let rc = unsafe {
-                libc::ioctl(fd, DMX_SET_BUFFER_SIZE, 1024 * 1024);
-                libc::ioctl(fd, DMX_SET_PES_FILTER, &f)
+                libc::ioctl(fd, DMX_SET_BUFFER_SIZE as _, 1024 * 1024);
+                libc::ioctl(fd, DMX_SET_PES_FILTER as _, &f)
             };
             if rc < 0 {
                 return Err(TunerError::Refused(

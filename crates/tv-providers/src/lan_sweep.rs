@@ -1,4 +1,5 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub fn local_ipv4() -> Option<Ipv4Addr> {
     let probe = UdpSocket::bind("0.0.0.0:0").ok()?;
@@ -30,8 +31,14 @@ pub fn expand(target: SocketAddr, local: Option<Ipv4Addr>, sweep: bool) -> Vec<S
         .collect()
 }
 
+static SANDBOXED: AtomicBool = AtomicBool::new(false);
+
+pub fn provide_sandbox() {
+    SANDBOXED.store(true, Ordering::Relaxed);
+}
+
 pub fn sandboxed() -> bool {
-    cfg!(any(target_os = "ios", target_os = "android"))
+    SANDBOXED.load(Ordering::Relaxed)
 }
 
 pub struct RoutedProbe;

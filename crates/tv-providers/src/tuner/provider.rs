@@ -723,7 +723,6 @@ pub fn build_backend(
         "hdhomerun" => Ok(Arc::new(
             super::hdhomerun::HdHomeRun::new(url).with_timeout(timeout),
         )),
-        #[cfg(target_os = "linux")]
         "dvb" => {
             let adapter = options
                 .get("adapter")

@@ -90,6 +90,7 @@ pub mod platform;
 pub mod play_android;
 #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
 pub mod play_cli;
+pub use tv_providers::lan_sweep::provide_sandbox;
 pub mod play_failure;
 pub mod play_metrics;
 #[cfg(any(

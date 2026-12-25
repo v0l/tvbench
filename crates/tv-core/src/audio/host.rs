@@ -5,16 +5,20 @@ pub enum Os {
     Linux,
     Mac,
     Windows,
+    Phone,
 }
 
 impl Os {
     pub fn current() -> Os {
-        if cfg!(target_os = "macos") {
-            Os::Mac
-        } else if cfg!(target_os = "windows") {
-            Os::Windows
-        } else {
-            Os::Linux
+        Os::named(std::env::consts::OS)
+    }
+
+    pub fn named(name: &str) -> Os {
+        match name {
+            "macos" => Os::Mac,
+            "windows" => Os::Windows,
+            "android" | "ios" => Os::Phone,
+            _ => Os::Linux,
         }
     }
 }
@@ -105,12 +109,21 @@ mod tests {
     }
 
     #[test]
+    fn only_linux_boxes_and_tvs_are_offered_raw_alsa() {
+        assert_eq!(Os::named("linux"), Os::Linux);
+        assert_eq!(Os::named("macos"), Os::Mac);
+        assert_eq!(Os::named("windows"), Os::Windows);
+        assert_eq!(Os::named("android"), Os::Phone);
+        assert_eq!(Os::named("ios"), Os::Phone);
+    }
+
+    #[test]
     fn only_a_bare_linux_box_plays_straight_to_alsa() {
         assert!(!Host::kiosk().uses_system_default());
         let mut h = Host::kiosk();
         h.server = Some(Server::PipeWire);
         assert!(h.uses_system_default());
-        for os in [Os::Mac, Os::Windows] {
+        for os in [Os::Mac, Os::Windows, Os::Phone] {
             let h = Host {
                 os,
                 server: None,

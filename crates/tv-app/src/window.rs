@@ -730,6 +730,7 @@ pub fn provide_platform() {
     tv_app::clipboard::provide_system(tv_app::window_clipboard::ACCESS);
     if cfg!(feature = "ios") {
         tv_app::osk::provide_system_keyboard();
+        tv_app::provide_sandbox();
     }
 }
 
