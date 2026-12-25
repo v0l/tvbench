@@ -194,9 +194,7 @@ fn choosing_another_device_on_the_page_pairs_with_it_and_sends_the_sources() {
     sender.press(Key::Select);
 
     let mut codes = Vec::new();
-    tv_wait::until("both devices to show the pairing code", || {
-        sender.step(1.0 / 60.0);
-        receiver.step(1.0 / 60.0);
+    tv_wait::until("both devices to show the pairing code before another frame", || {
         codes = [&sender, &receiver]
             .iter()
             .filter_map(|a| a.panel_question())
@@ -213,12 +211,19 @@ fn choosing_another_device_on_the_page_pairs_with_it_and_sends_the_sources() {
             "a question opens on its first answer wherever the highlight was"
         );
         app.press(Key::Select);
+        assert!(
+            app.panel_question().is_some(),
+            "a press before the question's first frame answers nothing"
+        );
+        app.step(1.0 / 60.0);
+        app.press(Key::Select);
     }
     tv_wait::until("the receiver to ask about the sources", || {
         sender.step(1.0 / 60.0);
         receiver.step(1.0 / 60.0);
         receiver.panel_question().as_deref() == Some("Add 1 new source?")
     });
+    receiver.step(1.0 / 60.0);
     receiver.press(Key::Select);
     tv_wait::until("the sender to say it arrived", || {
         sender.step(1.0 / 60.0);

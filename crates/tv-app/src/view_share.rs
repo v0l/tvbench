@@ -223,6 +223,19 @@ impl ShareView {
         desk(&self.shared).question.as_ref().map(|q| q.text.clone())
     }
 
+    fn unseen_question(&self) -> bool {
+        let asked = self.asked();
+        asked.is_some() && asked != self.shown_question
+    }
+
+    fn show_newest_question(&mut self) {
+        let asked = self.asked();
+        if asked != self.shown_question {
+            self.sel = 0;
+            self.shown_question = asked;
+        }
+    }
+
     fn answer(&mut self, yes: bool) {
         if let Some(q) = desk(&self.shared).question.take() {
             let _ = q.answer.send(yes);
@@ -333,6 +346,10 @@ impl Drop for ShareView {
 
 impl Panel for ShareView {
     fn press(&mut self, key: Key, _env: &Env) -> PanelOutcome {
+        if self.unseen_question() {
+            self.show_newest_question();
+            return PanelOutcome::None;
+        }
         let lines = self.lines();
         match key {
             Key::Up => self.sel = self.sel.saturating_sub(1),
@@ -361,19 +378,15 @@ impl Panel for ShareView {
 
     fn step(&mut self, dt: f32, _env: &Env) {
         self.list.step(&self.hits, dt);
-        let asked = self.asked();
-        if asked != self.shown_question {
-            self.sel = 0;
-            self.shown_question = asked;
-        }
+        self.show_newest_question();
         let rows = self.lines().len();
         self.sel = self.sel.min(rows.saturating_sub(1));
     }
 
     fn paint(&mut self, _st: &mut Stage, p: &mut Painter, env: &Env) {
-        let (rows, sub) = (self.rows(), self.sub());
+        let (rows, sub, sel) = (self.rows(), self.sub(), self.selected());
         self.list
-            .show(p, &mut self.hits, env, (TITLE, &sub), &rows, self.sel);
+            .show(p, &mut self.hits, env, (TITLE, &sub), &rows, sel);
     }
 
     fn hits(&self) -> &Hits {
@@ -391,7 +404,11 @@ impl Panel for ShareView {
     }
 
     fn selected(&self) -> usize {
-        self.sel
+        if self.unseen_question() {
+            0
+        } else {
+            self.sel
+        }
     }
 
     fn sources_changed(&mut self) -> bool {
