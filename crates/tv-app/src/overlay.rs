@@ -229,7 +229,7 @@ impl Overlay {
 
     pub fn back(&mut self, cx: &Context) -> Action {
         self.idle = 0.0;
-        if cx.card_offered && self.card_focused {
+        if cx.card_offered {
             self.card_focused = false;
             return Action::CancelNext;
         }
@@ -737,6 +737,37 @@ mod tests {
         o.card_focused = true;
         assert_eq!(o.back(&c), Action::CancelNext);
         assert!(!o.card_focused);
+    }
+
+    #[test]
+    fn back_while_the_next_episode_card_counts_down_cancels_it_and_never_stops_playback() {
+        let mut c = cx();
+        c.card_offered = true;
+        let reached_by: [(&str, &[Key]); 4] = [
+            ("nothing pressed", &[]),
+            ("the bar open", &[Key::Down]),
+            ("scrubbing", &[Key::Right]),
+            ("the card focused", &[Key::Select]),
+        ];
+        for (state, keys) in reached_by {
+            let mut o = Overlay::new(5.0);
+            for k in keys {
+                o.press(*k, &c);
+            }
+            assert_eq!(
+                o.back(&c),
+                Action::CancelNext,
+                "Back with {state} while the card counts down"
+            );
+            assert!(!o.card_focused, "{state}");
+        }
+        let mut o = Overlay::new(5.0);
+        c.card_offered = false;
+        assert_eq!(
+            o.back(&c),
+            Action::Stop,
+            "with no card, Back on a bare picture still leaves playback"
+        );
     }
 
     #[test]

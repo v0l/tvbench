@@ -321,6 +321,32 @@ fn clicking_the_next_episode_card_plays_the_next_episode() {
 }
 
 #[test]
+fn back_on_the_next_episode_countdown_keeps_this_episode_playing_and_stops_the_handover() {
+    let (mut app, mut st) = setup(PlayerState::NextEpisode);
+    app.playback.countdown_secs = 600.0;
+    frames(&mut app, &mut st, 3);
+    assert!(app.player_hits.card.is_some(), "the card is counting down");
+    let started = app.fake_started().len();
+    app.back_pressed();
+    frames(&mut app, &mut st, 6);
+    assert!(
+        app.playback.is_active(),
+        "Back on the countdown stays in the episode, it does not leave playback"
+    );
+    assert!(app.player_hits.card.is_none(), "the card is gone");
+    assert!(
+        app.playback
+            .session
+            .as_ref()
+            .is_some_and(|s| s.countdown.is_none())
+    );
+    assert_eq!(app.fake_started().len(), started, "no next episode started");
+    app.back_pressed();
+    frames(&mut app, &mut st, 6);
+    assert!(!app.playback.is_active(), "a second Back leaves playback");
+}
+
+#[test]
 fn clicking_the_bare_video_toggles_pause_when_the_bar_is_hidden() {
     let (mut app, mut st) = setup(PlayerState::BarHidden);
     frames(&mut app, &mut st, 2);

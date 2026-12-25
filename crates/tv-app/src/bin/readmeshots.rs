@@ -237,7 +237,9 @@ fn wait_for_guide(st: &mut Stage, app: &mut App) -> Result<()> {
         let settled = programmes > 0 && !busy && steady.1.elapsed().as_secs() >= 4;
         if settled || started.elapsed() > GUIDE_WAIT {
             println!(
-                "guide: {channels} channels, {with_guide} with programmes, {programmes} programmes after {:.1} s{}",
+                "guide: {}, {with_guide} with a guide, {} after {:.1} s{}",
+                tv_core::count::counted(channels, "channel"),
+                tv_core::count::counted(programmes, "programme"),
                 started.elapsed().as_secs_f32(),
                 if settled { "" } else { ", STILL LOADING" }
             );
