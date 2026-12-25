@@ -250,7 +250,7 @@ fn texts_follow_the_status_file() {
     rig.write(&d);
     u.refresh();
     assert_eq!(u.result_value(), "Done");
-    assert!(u.result_hint().contains("Installed 1 packages"));
+    assert!(u.result_hint().contains("Installed 1 package."));
 }
 
 #[test]
