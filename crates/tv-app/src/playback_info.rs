@@ -1146,6 +1146,20 @@ mod tests {
         assert_eq!(info.value_in("HDR", "Why SDR"), None);
         assert_eq!(info.value_in("Audio", "Output"), Some("PCM stereo"));
         assert_eq!(info.value_in("Audio", "Passthrough"), Some("Off"));
+        assert_eq!(info.value_in("Audio", "Output rate"), None);
+        let opened = PipelineReading {
+            audio_out: lumina_video_core::android_audio::opened_output(
+                "eac3\t0\t48000\t6\taudio/eac3",
+            ),
+            ..PipelineReading::default()
+        };
+        let info = PlaybackInfo::build(&base(Some(&s), &opened, Some(&t)));
+        assert_eq!(
+            info.value_in("Audio", "Output"),
+            Some("Dolby Digital Plus bitstream, 5.1")
+        );
+        assert_eq!(info.value_in("Audio", "Passthrough"), Some("On"));
+        assert_eq!(info.value_in("Audio", "Output rate"), Some("48 kHz"));
     }
 
     const AUDIO_VALUE_CHARS: usize = 48;

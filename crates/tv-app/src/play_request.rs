@@ -32,13 +32,20 @@ pub enum Action {
     Read(String),
 }
 
+fn preference_word(preference: OutputPreference) -> String {
+    let label = preference.label().to_lowercase();
+    label.rsplit(' ').next().unwrap_or_default().to_string()
+}
+
 fn preference(word: Option<&String>) -> Result<Option<OutputPreference>, String> {
-    match word.map(String::as_str) {
-        Some("auto") => Ok(Some(OutputPreference::Auto)),
-        Some("pcm") => Ok(Some(OutputPreference::PreferPcm)),
-        Some("passthrough") => Ok(Some(OutputPreference::PreferPassthrough)),
-        _ => Err("an audio preference is auto, pcm or passthrough".into()),
-    }
+    OutputPreference::ALL
+        .into_iter()
+        .find(|p| word.is_some_and(|w| *w == preference_word(*p)))
+        .map(Some)
+        .ok_or_else(|| {
+            let words = OutputPreference::ALL.map(preference_word).join(", ");
+            format!("PREFERENCE is one of: {words}")
+        })
 }
 
 pub fn parse(args: &[String]) -> Result<Request, String> {

@@ -449,7 +449,10 @@ mod tests {
                 Some(OutputPreference::PreferPassthrough)
             )
         );
-        assert!(parse(&a(&["caps", "--prefer", "loud"])).is_err());
+        assert_eq!(
+            parse(&a(&["caps", "--prefer", "loud"])).unwrap_err(),
+            "PREFERENCE is one of: auto, pcm, passthrough"
+        );
         let plain: Request = parse(&a(&["caps"])).unwrap();
         assert_eq!((plain.prefer, plain.then_prefer), (None, None));
     }
