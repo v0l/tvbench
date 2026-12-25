@@ -308,7 +308,6 @@ fn open(words: &[&str], net: &dyn Network) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tv_core::registry::CredentialStore;
 
     struct Offline;
 
