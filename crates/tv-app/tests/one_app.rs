@@ -49,9 +49,7 @@ const WINDOW_SETUP_FILES: &[&str] = &[
 ];
 
 const OPEN_SWITCHES_ISSUE: u32 = 3632;
-const OPEN_SWITCHES: &[(&str, usize)] = &[
-    ("tv-app/src/play_cli.rs", 3),
-];
+const OPEN_SWITCHES: &[(&str, usize)] = &[];
 
 const APP_CRATES: &[&str] = &[
     "tv-app",

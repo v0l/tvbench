@@ -12,6 +12,17 @@ fn check_layer() -> Result<Option<lumina_video_core::player_builder::PresentedLa
 #[cfg(all(target_os = "linux", feature = "webos", not(feature = "desktop")))]
 use window::check_layer;
 
+#[cfg(all(target_os = "linux", feature = "desktop", feature = "os"))]
+fn provide_play_modes() {
+    tv_app::play_cli::provide_connector_modes(|card| {
+        let read = tv_app::kms_scanout::read_connector_modes(card).ok()?;
+        Some((read.modes, read.desktop))
+    });
+}
+
+#[cfg(not(all(target_os = "linux", feature = "desktop", feature = "os")))]
+fn provide_play_modes() {}
+
 #[cfg(feature = "os")]
 fn run_interactive() -> anyhow::Result<()> {
     tv_app::direct_boot::run_with_fallback(
@@ -30,6 +41,7 @@ fn run_interactive() -> anyhow::Result<()> {
 
 fn main() -> anyhow::Result<()> {
     window::provide_platform();
+    provide_play_modes();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() == 1 && args[0] == "--version" {
         println!("{}", tv_app::about::banner());

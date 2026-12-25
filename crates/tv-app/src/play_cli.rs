@@ -88,8 +88,17 @@ pub fn use_app_sink(audio: &AudioControl) {
     });
 }
 
-#[cfg(all(feature = "os", target_os = "linux"))]
+pub type ModeReader =
+    fn(&Path) -> Option<(Vec<tv_core::refresh::Mode>, tv_core::refresh::Mode)>;
+
+static CONNECTOR_MODES: std::sync::OnceLock<ModeReader> = std::sync::OnceLock::new();
+
+pub fn provide_connector_modes(read: ModeReader) {
+    let _ = CONNECTOR_MODES.set(read);
+}
+
 fn connector_refresh(dir: &Path) -> Option<RefreshPolicy> {
+    let read = CONNECTOR_MODES.get()?;
     let policy = tv_core::store::config_store(dir)
         .ok()
         .and_then(|s| {
@@ -110,14 +119,9 @@ fn connector_refresh(dir: &Path) -> Option<RefreshPolicy> {
         .collect();
     cards.sort();
     cards.iter().find_map(|card| {
-        let read = crate::kms_scanout::read_connector_modes(card).ok()?;
-        Some(refresh_policy(policy, read.modes, read.desktop))
+        let (modes, desktop) = read(card)?;
+        Some(refresh_policy(policy, modes, desktop))
     })
-}
-
-#[cfg(not(all(feature = "os", target_os = "linux")))]
-fn connector_refresh(_dir: &Path) -> Option<RefreshPolicy> {
-    None
 }
 
 pub fn app_probe_options(
@@ -228,7 +232,7 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
                     switch_audio: request.switch_audio,
                 },
             )?;
-            if cfg!(feature = "desktop") && report.json.get("video").is_some() {
+            if report.json.get("video").is_some() {
                 lumina_video_core::decode_open::force_software(request.software);
                 report.json["window"] =
                     window_pictures(&url, start_secs, &selection, request.seconds)
