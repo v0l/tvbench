@@ -425,6 +425,40 @@ fn a_bundle_unpacks_to_named_files_and_stays_inside_its_folder() {
 }
 
 #[test]
+fn the_viewer_page_is_one_file_that_asks_the_relays_the_app_publishes_to() {
+    assert!(VIEWER_PAGE.starts_with("<!doctype html>"));
+    for outside in [
+        "<script src=",
+        "<link rel=\"stylesheet\"",
+        "<script type=\"module\" crossorigin src=",
+    ] {
+        assert!(
+            !VIEWER_PAGE.contains(outside),
+            "the page loads something beside itself: {outside}"
+        );
+    }
+    for relay in relays() {
+        assert!(
+            VIEWER_PAGE.contains(&relay),
+            "{relay} is published to but the page does not ask it: rebuild viewer/dist"
+        );
+    }
+    for shared in [
+        SUBJECT,
+        DESCRIPTION_FILE,
+        BLOB_SERVER.trim_start_matches("https://"),
+    ] {
+        assert!(
+            VIEWER_PAGE.contains(shared),
+            "the page does not know {shared}"
+        );
+    }
+    let listed: Vec<String> =
+        serde_json::from_str(include_str!("../viewer/src/fixture/relays.json")).expect("a list");
+    assert_eq!(listed, relays(), "viewer/src/fixture/relays.json is stale");
+}
+
+#[test]
 fn the_fixed_recipient_and_the_relay_list_are_well_formed() {
     assert_eq!(
         recipient().to_hex(),
