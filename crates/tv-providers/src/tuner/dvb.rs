@@ -148,9 +148,7 @@ impl LocalDvb {
     }
 
     pub fn open(adapter: u32) -> Result<LocalDvb, TunerError> {
-        Ok(LocalDvb::with_frontend(Box::new(sys::Device::open(
-            adapter,
-        )?)))
+        Ok(LocalDvb::with_frontend(card(adapter)?))
     }
 
     fn lock_tune(&self, tune: &Tune, pids: &[u16]) -> Result<(), TunerError> {
@@ -263,6 +261,19 @@ impl TunerBackend for LocalDvb {
     }
 }
 
+#[cfg(unix)]
+fn card(adapter: u32) -> Result<Box<dyn Frontend>, TunerError> {
+    Ok(Box::new(sys::Device::open(adapter)?))
+}
+
+#[cfg(not(unix))]
+fn card(_adapter: u32) -> Result<Box<dyn Frontend>, TunerError> {
+    Err(TunerError::Unreachable(
+        "a DVB card needs the Linux DVB interface, which this system does not have".into(),
+    ))
+}
+
+#[cfg(unix)]
 mod sys {
     #![allow(unsafe_code)]
 

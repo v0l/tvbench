@@ -20,6 +20,7 @@ fn start(env: &mut JNIEnv, context: &JObject, config_dir: &Path) -> Result<(), S
         }
         std::mem::forget(context);
         tv_app::logging::init_with_spec(&config_dir.join("play"), "info");
+        tv_app::provide_sandbox();
         tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
     });
     Ok(())
