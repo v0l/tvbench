@@ -54,7 +54,7 @@ sudo apt update && sudo apt install tvbench
 
 **Arch Linux.** `tvbench-bin` from the AUR.
 
-**Android and Android TV (experimental).** `scripts/android-build.sh` builds an APK that browses your sources. Playback is not in the Android build yet.
+**Android and Android TV (experimental).** Install `tvbench-<version>-android-universal.apk` from the latest release; it covers 64 and 32 bit ARM devices. `scripts/android-build.sh` builds it.
 
 **Anything else on Linux.** The tarball for your architecture from the latest release.
 

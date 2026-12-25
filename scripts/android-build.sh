@@ -58,6 +58,8 @@ LLVM=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64
 SYSROOT=$LLVM/sysroot
 CLANG_INCLUDE=$(ls -d "$LLVM"/lib/clang/*/include | sort -V | tail -1)
 export LIBCLANG_PATH=${LIBCLANG_PATH:-$(ls -d /usr/lib/llvm-*/lib | sort -V | tail -1)}
+OPUS_CMAKE_MINIMUM=3.5
+export CMAKE_POLICY_VERSION_MINIMUM=${CMAKE_POLICY_VERSION_MINIMUM:-$OPUS_CMAKE_MINIMUM}
 JNILIBS=$GRADLE_DIR/app/src/main/jniLibs
 rm -rf "$JNILIBS"
 for abi in $ABIS; do
