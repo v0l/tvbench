@@ -35,9 +35,25 @@ The network is up when an interface has carrier and is up, an address is assigne
 
 HOST is the host and port of the source address, without credentials. Home also shows a slim banner, "No network. Waiting for it.", under the tab bar while the network is down. It goes away when the link is back. Settings Sources rows show the same text instead of Unreachable.
 
-## How the launcher could change the network before
+## What the launcher may do to the network
 
-The setup wizard (`setup_net.rs`) runs `nmcli` as the launcher user `tvbench`. Nothing in the image authorises that: the overlay has no polkit rule, no `auth-polkit` setting in `/etc/NetworkManager` and no network group. The Buildroot package selects NetworkManager and its CLI but not polkit, and NetworkManager refuses changes from a non root user it cannot authorise, so the wizard's join depends on NetworkManager's own defaults and is not something the image grants on purpose. The Debian image ships polkit, where a non root user not in a seat session is also refused. Handing the launcher more (`auth-polkit=false` lets any local user edit any connection, VPN and system setting) would be far more than a settings screen needs, so the launcher keeps only read access and asks a root helper for changes. `tvbench-wifi.service` (boot partition join) already runs as root and is unchanged.
+The launcher runs as `tvbench`, a system user with no logind session, so polkit treats it as neither local nor active. Measured on 24 Dec in a Debian 13 amd64 VM with a simulated Wi-Fi radio (NetworkManager 1.52.1-1, polkitd 126-2, `auth-polkit` at its default of true), from a systemd service with the launcher's user and groups. NOT measured on a Pi: the box did not answer on the network that day.
+
+| `nmcli general permissions` as the launcher | Result |
+|---|---|
+| `network-control`, `settings.modify.system`, `settings.modify.own`, `settings.modify.hostname`, `wifi.scan` | `auth`, which nobody can answer, so refused |
+| `enable-disable-wifi`, `enable-disable-network` | `no` |
+
+| Command as the launcher | Result |
+|---|---|
+| `nmcli device wifi connect SSID password PW` | exit 4, Not authorized to control networking |
+| `nmcli device wifi rescan` | exit 1, not authorized |
+| `nmcli radio wifi on` | exit 1, Not authorized to perform this operation |
+| `nmcli device wifi list --rescan no` | works |
+
+The Raspberry Pi OS Lite image 2026-12-05 that the box image is built from has the same polkit version, NetworkManager 1.52.1-1+rpt4, no rule of its own in `/etc/polkit-1/rules.d` and no `auth-polkit` setting. It also ships Wi-Fi switched off (`WirelessEnabled=false` in `/var/lib/NetworkManager/NetworkManager.state`, `rfkill default_state=0`), so nothing is listed until root turns the radio on.
+
+The setup wizard therefore asks the root helper below for its join and its rescan, with the same requests as the Settings screen, and only reads the scan list and the wired link itself. The helper starts at boot from `multi-user.target` and does not depend on setup being done, so a box with no cable can join Wi-Fi on its first run. `auth-polkit=false` would let any local user edit any connection, so it is not used. `tvbench-wifi.service` (boot partition join) runs as root and turns the radio on itself. `tvbench wifi scan` and `tvbench wifi join SSID` run the wizard's two steps without a window.
 
 ## Settings, Network
 
@@ -55,7 +71,7 @@ A request is `ID VERB ARGS`. The helper refuses and deletes, running nothing, an
 
 | Verb | Check | Root runs (fixed argv, no shell) |
 |---|---|---|
-| `wifi-rescan` | none | `nmcli device wifi rescan` |
+| `wifi-rescan` | none | `nmcli radio wifi on`, then `nmcli device wifi rescan` |
 | `wifi-connect SSID` | 1 to 32 bytes, no control character, not starting with `-`; password file 1 to 64 bytes | with a password: `nmcli connection add type wifi con-name SSID ssid SSID wifi-sec.key-mgmt wpa-psk wifi-sec.psk-flags 0`, then `nmcli --wait 30 connection up id SSID passwd-file F`; a saved network with no new password: `connection up id SSID`; an open network: `device wifi connect SSID` |
 | `wifi-connect-hidden SSID` | same | the same with `hidden yes` |
 | `wifi-forget NAME` | same as SSID, and NAME must be a saved Wi-Fi profile | `nmcli connection delete id NAME` |
@@ -79,12 +95,6 @@ A `set-ip` reads the current IPv4 settings of the active profile, applies the ne
 
 Settings, `Network` opens a screen with five pages: status, Wi-Fi, addressing, the device name and a connection test. Back from the status page returns to Settings. The screen is hosted by `App` like the sources editor, `view_settings` only returns `Outcome::OpenNetwork`. The text entry reuses the on screen keyboard of the sources editor, so the remote, the pointer and the phone remote text entry all type into it. The password field is masked and the keyboard `Show` key reveals it.
 
-### What authorised nmcli before
-
-The first run wizard (`setup_net.rs`, `NmcliNetwork`) runs `nmcli` as the launcher user `tvbench`. Nothing in the image authorises that: the overlay has no polkit rule and no `auth-polkit` setting in `/etc/NetworkManager/conf.d` (only `dhcp=internal` and `rc-manager=symlink`), and `tvbench-wifi.service` and `libexec/tvbench-wifi` run as root. Reading is open to any user over the NetworkManager D-Bus. Changing a connection as a non root user needs polkit or `auth-polkit=false`, and neither is set. The wizard join is therefore expected to be refused on a box with polkit. This was read from the overlay files, it has not been tried on a box.
-
-Opening `auth-polkit=false` would let the launcher do anything NetworkManager can do (edit any connection, VPN, system settings), which is more than this screen needs. So the launcher keeps read only access and every change goes through a root helper.
-
 ### The helper
 
 `tvbench-net.service` runs `/usr/bin/tvbench-net` as root. It polls `/run/tvbench` every 250 ms for a request file written by the launcher, the same pattern as the power and ssh requests. The files are in tmpfs, owned by `tvbench`, mode 0600, written to a temporary name and renamed so they appear whole.
@@ -101,7 +111,7 @@ The request grammar is fixed and parsed in `tv-core/src/netctl.rs`. The helper r
 
 | Verb | Root runs (nmcli) |
 |---|---|
-| `wifi-rescan` | `device wifi rescan` |
+| `wifi-rescan` | `radio wifi on`, then `device wifi rescan` |
 | `wifi-connect SSID` | `--wait 30 device wifi connect SSID password PW` (no password: `connection up id SSID` for a saved network, else an open connect) |
 | `wifi-connect-hidden SSID` | the same with `hidden yes` |
 | `wifi-forget NAME` | `connection delete id NAME`, only for a saved Wi-Fi profile |

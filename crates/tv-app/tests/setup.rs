@@ -115,6 +115,83 @@ fn the_grid_is_usable_while_detection_is_still_running() {
 }
 
 #[cfg(feature = "os")]
+fn answer_one_join(run: std::path::PathBuf) -> std::thread::JoinHandle<(String, String)> {
+    use tv_core::netctl::{Event, REPLY_FILE, REQUEST_FILE, Reply, SECRET_FILE, parse_request};
+    std::thread::spawn(move || {
+        let request = run.join(REQUEST_FILE);
+        tv_wait::until("the join request", || request.exists());
+        let line = std::fs::read_to_string(&request).unwrap();
+        let secret = std::fs::read_to_string(run.join(SECRET_FILE)).unwrap();
+        std::fs::remove_file(&request).unwrap();
+        let (id, _) = parse_request(line.as_bytes()).unwrap();
+        let reply = Reply::new(id, Event::Done, "Connected to Hollow Oak");
+        std::fs::write(run.join("reply.tmp"), reply.to_text()).unwrap();
+        std::fs::rename(run.join("reply.tmp"), run.join(REPLY_FILE)).unwrap();
+        let verb = line.trim_end().split_once(' ').unwrap().1.to_string();
+        (verb, secret)
+    })
+}
+
+#[cfg(feature = "os")]
+#[test]
+fn the_wizard_joins_through_the_root_helper_and_never_changes_the_network_itself() {
+    use std::os::unix::fs::PermissionsExt;
+    use tv_core::setup::machine::Reply;
+    use tv_core::setup::{Action, Effect, Event};
+
+    let dir = temp("join");
+    let (bin, run) = (dir.join("bin"), dir.join("run"));
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(&run).unwrap();
+    let calls = dir.join("nmcli.log");
+    let nmcli = bin.join("nmcli");
+    std::fs::write(
+        &nmcli,
+        format!("#!/bin/sh\necho \"$*\" >> '{}'\n", calls.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&nmcli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    #[allow(unsafe_code)]
+    unsafe {
+        std::env::set_var("PATH", path);
+        std::env::set_var("TVBENCH_NET_DIR", &run);
+        std::env::remove_var("TVBENCH_SETUP_NETWORK");
+    }
+    tv_app::config::override_config_dir_on_this_thread(Some(dir.join("cfg")));
+
+    let helper = answer_one_join(run);
+    let (runner, _) = setup_boot::production_parts();
+    runner.run(vec![Effect {
+        id: 7,
+        action: Action::ConnectWifi {
+            ssid: "Hollow Oak".into(),
+            password: Some("hunter2 x".into()),
+        },
+    }]);
+    let mut joined = None;
+    tv_wait::until("the join result", || {
+        for e in runner.poll() {
+            if let Event::Reply {
+                id: 7,
+                reply: Reply::WifiConnected(r),
+            } = e
+            {
+                joined = Some(r);
+            }
+        }
+        joined.is_some()
+    });
+    let spawned = std::fs::read_to_string(&calls).unwrap_or_default();
+    assert_eq!(spawned, "", "the launcher ran nmcli to join");
+    assert_eq!(joined, Some(Ok(())));
+    let (request, secret) = helper.join().unwrap();
+    assert_eq!(request, "wifi-connect Hollow Oak");
+    assert_eq!(secret, "hunter2 x\n");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(feature = "os")]
 #[test]
 fn a_cable_that_arrives_late_still_reaches_the_grid() {
     struct DirNet(std::path::PathBuf, FakeNetwork);

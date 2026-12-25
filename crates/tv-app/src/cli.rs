@@ -48,11 +48,13 @@ pub fn is_help(args: &[String]) -> bool {
 }
 
 pub fn app_usage() -> String {
-    let ssh = if cfg!(feature = "os") {
-        "\n       tvbench ssh [status [--json] | on | off]"
-    } else {
-        ""
-    };
+    #[cfg(feature = "os")]
+    let ssh = format!(
+        "\n       tvbench ssh [status [--json] | on | off]\n       {}",
+        crate::wifi_cli::USAGE.replace("usage: ", "")
+    );
+    #[cfg(not(feature = "os"))]
+    let ssh = "";
     #[cfg(feature = "share")]
     let share = format!(
         "\n       {}",

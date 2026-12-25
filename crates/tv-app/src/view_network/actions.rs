@@ -221,7 +221,7 @@ impl NetworkView {
 
     pub(super) fn send_quiet_rescan(&mut self) {
         let _ = self.backend.send(&Request::WifiRescan, None);
-        self.rescan_in = Some(RESCAN_DELAY);
+        self.rescan_in = Some(tv_core::netstatus::SCAN_SETTLE.as_secs_f32());
     }
 
     pub(super) fn pick(&mut self, i: usize) {

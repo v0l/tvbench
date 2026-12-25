@@ -123,6 +123,8 @@ pub mod setup_boot;
 pub mod setup_cards;
 #[cfg(feature = "os")]
 pub mod setup_net;
+#[cfg(feature = "os")]
+pub mod wifi_cli;
 #[cfg(feature = "share")]
 pub mod share_cli;
 pub mod shell_notes;

@@ -1,60 +1,20 @@
 use std::path::Path;
-use std::process::Command;
+use std::time::Instant;
 
+use tv_core::netctl::{REPLY_LIMIT, Request};
+use tv_core::netstatus::{IfaceInfo, Kind, SCAN_SETTLE};
+use tv_core::netsys::SystemBackend;
 use tv_core::setup::{Network, WifiNetwork, WiredLink};
 
-pub struct NmcliNetwork;
+pub struct NmcliNetwork {
+    backend: SystemBackend,
+}
 
-fn split_fields(line: &str) -> Vec<String> {
-    let mut fields = vec![String::new()];
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => {
-                if let Some(n) = chars.next() {
-                    fields.last_mut().unwrap().push(n);
-                }
-            }
-            ':' => fields.push(String::new()),
-            _ => fields.last_mut().unwrap().push(c),
+impl NmcliNetwork {
+    pub fn system() -> NmcliNetwork {
+        NmcliNetwork {
+            backend: SystemBackend::system(),
         }
-    }
-    fields
-}
-
-pub fn parse_scan(output: &str) -> Vec<WifiNetwork> {
-    output
-        .lines()
-        .filter_map(|line| {
-            let f = split_fields(line);
-            let ssid = f.first()?.trim().to_string();
-            if ssid.is_empty() {
-                return None;
-            }
-            let signal = f.get(1)?.trim().parse::<u8>().ok()?.min(100);
-            let security = f.get(2).map(|s| s.trim()).unwrap_or("");
-            Some(WifiNetwork {
-                ssid,
-                signal,
-                secured: !security.is_empty() && security != "--",
-            })
-        })
-        .collect()
-}
-
-pub fn explain_failure(stderr: &str) -> String {
-    let low = stderr.to_lowercase();
-    if low.contains("secrets were required")
-        || low.contains("password")
-        || low.contains("802-11-wireless-security")
-    {
-        "The password was not accepted".into()
-    } else if low.contains("no network with ssid") {
-        "That network is no longer in range".into()
-    } else if low.contains("timeout") || low.contains("timed out") {
-        "The network did not answer in time".into()
-    } else {
-        "The box could not join that network".into()
     }
 }
 
@@ -82,28 +42,11 @@ pub fn carrier_on(sys_class_net: &Path) -> bool {
     carrier_interface(sys_class_net).is_some()
 }
 
-pub fn wired_connected(nmcli_states: &str) -> bool {
-    wired_connected_device(nmcli_states).is_some()
-}
-
-pub fn wired_connected_device(nmcli_states: &str) -> Option<String> {
-    nmcli_states.lines().find_map(|line| {
-        let f = split_fields(line);
-        let wired = f.get(1).map(|t| t.trim()) == Some("ethernet");
-        let up = f.get(2).map(|s| s.trim()) == Some("connected");
-        (wired && up).then(|| f[0].clone())
-    })
-}
-
-fn nmcli_wired_device() -> Option<String> {
-    let out = Command::new("nmcli")
-        .args(["--terse", "--fields", "DEVICE,TYPE,STATE", "device"])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    wired_connected_device(&String::from_utf8_lossy(&out.stdout))
+fn wired_connected_device(devices: Vec<IfaceInfo>) -> Option<String> {
+    devices
+        .into_iter()
+        .find(|d| d.kind == Kind::Ethernet && d.state == "connected")
+        .map(|d| d.name)
 }
 
 impl Network for NmcliNetwork {
@@ -118,82 +61,60 @@ impl Network for NmcliNetwork {
                 interface,
             });
         }
-        nmcli_wired_device().map(|interface| WiredLink {
+        let interface = wired_connected_device(self.backend.devices().ok()?)?;
+        Some(WiredLink {
             source: "nmcli",
             interface,
         })
     }
 
     fn scan(&self) -> Result<Vec<WifiNetwork>, String> {
-        let out = Command::new("nmcli")
-            .args([
-                "--terse",
-                "--fields",
-                "SSID,SIGNAL,SECURITY",
-                "device",
-                "wifi",
-                "list",
-                "--rescan",
-                "yes",
-            ])
-            .output()
-            .map_err(|_| "NetworkManager is not available".to_string())?;
-        if !out.status.success() {
-            return Err(explain_failure(&String::from_utf8_lossy(&out.stderr)));
+        log::info!("setup: wifi scan started");
+        let started = Instant::now();
+        let found = self.backend.fresh_scan(SCAN_SETTLE);
+        let secs = started.elapsed().as_secs_f32();
+        match &found {
+            Ok(list) => log::info!("setup: wifi scan found {} in {secs:.1} s", list.len()),
+            Err(why) => log::warn!("setup: wifi scan failed after {secs:.1} s: {why}"),
         }
-        Ok(parse_scan(&String::from_utf8_lossy(&out.stdout)))
+        Ok(found?
+            .into_iter()
+            .map(|ap| WifiNetwork {
+                ssid: ap.ssid,
+                signal: ap.signal,
+                secured: ap.secured,
+            })
+            .collect())
     }
 
     fn connect(&self, ssid: &str, password: Option<&str>) -> Result<(), String> {
-        let mut cmd = Command::new("nmcli");
-        cmd.args(["device", "wifi", "connect", ssid]);
-        if let Some(p) = password {
-            cmd.args(["password", p]);
+        let join = Request::WifiConnect {
+            ssid: ssid.into(),
+            hidden: false,
+        };
+        log::info!("setup: wifi join asked of the network helper");
+        let started = Instant::now();
+        let result = match self.backend.request(&join, password, REPLY_LIMIT) {
+            Ok(reply) if reply.is_error() => Err(reply.message),
+            Ok(_) => Ok(()),
+            Err(why) => Err(why),
+        };
+        let secs = started.elapsed().as_secs_f32();
+        match &result {
+            Ok(()) => log::info!("setup: wifi joined in {secs:.1} s"),
+            Err(why) => log::warn!("setup: wifi join failed after {secs:.1} s: {why}"),
         }
-        let out = cmd
-            .output()
-            .map_err(|_| "NetworkManager is not available".to_string())?;
-        if out.status.success() {
-            Ok(())
-        } else {
-            Err(explain_failure(&String::from_utf8_lossy(&out.stderr)))
-        }
+        result
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tv_core::netstatus::parse_devices;
 
-    #[test]
-    fn nmcli_terse_output_is_parsed_with_escaped_colons() {
-        let out =
-            "Hollow Oak 5G:82:WPA2\nCafe\\: Guest:58:\nHidden::WPA2\nOpen One:40:--\nBad:xx:WPA2\n";
-        let nets = parse_scan(out);
-        let names: Vec<_> = nets.iter().map(|n| n.ssid.as_str()).collect();
-        assert_eq!(names, ["Hollow Oak 5G", "Cafe: Guest", "Open One"]);
-        assert!(nets[0].secured);
-        assert!(!nets[1].secured);
-        assert!(!nets[2].secured);
-        assert_eq!(nets[0].signal, 82);
-    }
-
-    #[test]
-    fn failures_get_plain_wording() {
-        assert_eq!(
-            explain_failure(
-                "Error: Connection activation failed: Secrets were required, but not provided."
-            ),
-            "The password was not accepted"
-        );
-        assert_eq!(
-            explain_failure("Error: No network with SSID 'x' found."),
-            "That network is no longer in range"
-        );
-        assert_eq!(
-            explain_failure("boom"),
-            "The box could not join that network"
-        );
+    fn wired(nmcli_states: &str) -> Option<String> {
+        wired_connected_device(parse_devices(nmcli_states))
     }
 
     #[test]
@@ -207,10 +128,10 @@ mod tests {
         let unmanaged = "enp1s0:ethernet:unmanaged\nlo:loopback:unmanaged\n";
         let wifi_only = "wlan0:wifi:connected\nlo:loopback:connected (externally)\n";
         let two = "eth1:ethernet:unavailable\neth0:ethernet:connected\nwlan0:wifi:connected\n";
-        assert_eq!(wired_connected_device(pi_up).as_deref(), Some("end0"));
-        assert_eq!(wired_connected_device(two).as_deref(), Some("eth0"));
+        assert_eq!(wired(pi_up).as_deref(), Some("end0"));
+        assert_eq!(wired(two).as_deref(), Some("eth0"));
         for no in [pi_down, negotiating, preparing, unmanaged, wifi_only, ""] {
-            assert!(wired_connected_device(no).is_none(), "{no}");
+            assert!(wired(no).is_none(), "{no}");
         }
     }
 
@@ -226,17 +147,6 @@ mod tests {
             assert_eq!(carrier_interface(&dir).as_deref(), Some(name));
             let _ = std::fs::remove_dir_all(dir);
         }
-    }
-
-    #[test]
-    fn a_connected_wired_nmcli_device_counts_even_without_a_carrier_reading() {
-        assert!(wired_connected(
-            "end0:ethernet:connected\nwlan0:wifi:disconnected\n"
-        ));
-        assert!(!wired_connected(
-            "eth0:ethernet:unavailable\nwlan0:wifi:connected\n"
-        ));
-        assert!(!wired_connected(""));
     }
 
     #[test]

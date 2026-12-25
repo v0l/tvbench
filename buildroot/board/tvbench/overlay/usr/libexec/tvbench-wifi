@@ -15,6 +15,7 @@ done < "$conf"
 [ -n "$ssid" ] || { echo "no ssid in $conf"; exit 0; }
 [ -z "$country" ] || iw reg set "$country" 2>/dev/null || true
 nmcli -w 30 general status >/dev/null
+nmcli radio wifi on
 nmcli connection delete tvbench-boot >/dev/null 2>&1 || true
 args=(connection add type wifi con-name tvbench-boot ssid "$ssid" connection.autoconnect yes)
 if [ -n "$psk" ]; then

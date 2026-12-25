@@ -3,14 +3,18 @@ use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::netctl::{REPLY_FILE, REQUEST_FILE, Reply, Request, SECRET_FILE};
 use crate::nethelper::read_saved;
 use crate::netstatus::{
-    IfaceInfo, Kind, NetBackend, NetSnapshot, PROBE_PORT, PROBE_TIMEOUT, Tcp, WifiAp,
-    apply_device_show, parse_devices, parse_proc_wireless, parse_speed, parse_wifi_list,
+    IfaceInfo, Kind, NMCLI_SCAN_LIMIT, NetBackend, NetSnapshot, PROBE_PORT, PROBE_TIMEOUT, Tcp,
+    WifiAp, apply_device_show, parse_devices, parse_proc_wireless, parse_speed, parse_wifi_list,
 };
+
+const REPLY_POLL: Duration = Duration::from_millis(100);
 
 pub struct SystemBackend {
     nmcli: PathBuf,
@@ -18,6 +22,7 @@ pub struct SystemBackend {
     proc: PathBuf,
     dir: PathBuf,
     next_id: AtomicU64,
+    turn: Mutex<()>,
 }
 
 impl SystemBackend {
@@ -42,6 +47,62 @@ impl SystemBackend {
             proc: proc.into(),
             dir: dir.into(),
             next_id: AtomicU64::new(start.max(1)),
+            turn: Mutex::new(()),
+        }
+    }
+
+    pub fn devices(&self) -> Result<Vec<IfaceInfo>, String> {
+        self.read_nmcli(&["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"])
+            .map(|out| parse_devices(&out))
+    }
+
+    pub fn request(
+        &self,
+        req: &Request,
+        secret: Option<&str>,
+        limit: Duration,
+    ) -> Result<Reply, String> {
+        let _turn = self.turn.lock().unwrap_or_else(|e| e.into_inner());
+        let sent = Instant::now();
+        let id = self.send(req, secret)?;
+        loop {
+            if let Some(reply) = self.poll().into_iter().find(|r| r.id == id) {
+                return Ok(reply);
+            }
+            if sent.elapsed() >= limit {
+                self.withdraw();
+                return Err("The network service did not answer".into());
+            }
+            std::thread::sleep(REPLY_POLL);
+        }
+    }
+
+    pub fn fresh_scan(&self, settle: Duration) -> Result<Vec<WifiAp>, String> {
+        match self.request(&Request::WifiRescan, None, NMCLI_SCAN_LIMIT) {
+            Ok(r) if r.is_error() => {
+                log::warn!("wifi rescan failed: {}", r.message);
+                return self.scan();
+            }
+            Ok(_) => {}
+            Err(why) => {
+                log::warn!("wifi rescan got no answer: {why}");
+                return self.scan();
+            }
+        }
+        let started = Instant::now();
+        std::thread::sleep(settle);
+        loop {
+            let found = self.scan()?;
+            if !found.is_empty() || started.elapsed() >= NMCLI_SCAN_LIMIT {
+                return Ok(found);
+            }
+            std::thread::sleep(REPLY_POLL);
+        }
+    }
+
+    fn withdraw(&self) {
+        for name in [REQUEST_FILE, SECRET_FILE] {
+            let _ = std::fs::remove_file(self.dir.join(name));
         }
     }
 
@@ -92,8 +153,7 @@ impl SystemBackend {
 
 impl NetBackend for SystemBackend {
     fn snapshot(&self) -> Result<NetSnapshot, String> {
-        let devices = self.read_nmcli(&["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"])?;
-        let mut ifaces = parse_devices(&devices);
+        let mut ifaces = self.devices()?;
         let wifi_list = self
             .read_nmcli(&[
                 "-t",
@@ -302,6 +362,88 @@ esac
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].event, Event::Reverted);
         assert!(b.poll().is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    fn scan_through_the_helper(name: &str, radio: &str) -> (Vec<String>, String) {
+        use crate::nethelper::{Helper, HelperSetup, SystemNmcli};
+        use std::os::unix::fs::MetadataExt;
+        use std::sync::atomic::AtomicBool;
+
+        let root = tree(name);
+        let nmcli = root.join("root-nmcli");
+        let log = root.join("calls");
+        std::fs::write(
+            &nmcli,
+            format!(
+                "#!/bin/sh\necho \"$*\" >> '{}'\ncase \"$*\" in 'device wifi rescan') {radio};; esac\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&nmcli, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut helper = Helper::new(
+            HelperSetup {
+                dir: root.join("run"),
+                state: root.join("pending"),
+                allowed_uids: vec![std::fs::metadata(&root).unwrap().uid()],
+                reply_owner: None,
+                boot: std::time::SystemTime::UNIX_EPOCH,
+            },
+            SystemNmcli::at(&nmcli),
+        );
+        let done = AtomicBool::new(false);
+        let found = std::thread::scope(|s| {
+            s.spawn(|| {
+                while !done.load(Ordering::SeqCst) {
+                    helper.step(Duration::ZERO);
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            });
+            let found = backend(&root).fresh_scan(Duration::ZERO);
+            done.store(true, Ordering::SeqCst);
+            found.unwrap()
+        });
+        let calls = std::fs::read_to_string(&log).unwrap();
+        let _ = std::fs::remove_dir_all(root);
+        (found.into_iter().map(|a| a.ssid).collect(), calls)
+    }
+
+    #[test]
+    fn a_fresh_scan_has_the_helper_turn_the_radio_on_and_reads_the_list_itself() {
+        for (name, radio) in [
+            ("scan-ok", "exit 0"),
+            (
+                "scan-soon",
+                "echo 'Error: Scanning not allowed while unavailable.' >&2; exit 1",
+            ),
+            (
+                "scan-none",
+                "echo 'Error: No Wi-Fi device found.' >&2; exit 1",
+            ),
+        ] {
+            let (found, calls) = scan_through_the_helper(name, radio);
+            assert_eq!(found, ["Hollow Oak 5G", "Cafe: Guest"], "{name}");
+            assert!(
+                calls.contains("radio wifi on\ndevice wifi rescan\n"),
+                "{name}: {calls}"
+            );
+            assert!(!calls.contains("wifi list"), "{name}: {calls}");
+        }
+    }
+
+    #[test]
+    fn a_request_nobody_answers_is_withdrawn_with_its_password() {
+        let root = tree("withdraw");
+        let b = backend(&root);
+        let join = Request::WifiConnect {
+            ssid: "Hollow Oak".into(),
+            hidden: false,
+        };
+        let got = b.request(&join, Some("hunter2 x"), Duration::ZERO);
+        assert_eq!(got.unwrap_err(), "The network service did not answer");
+        assert!(!root.join("run/net-request").exists());
+        assert!(!root.join("run/net-secret").exists());
         let _ = std::fs::remove_dir_all(root);
     }
 

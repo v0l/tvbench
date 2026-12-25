@@ -130,6 +130,22 @@ fn main() -> anyhow::Result<()> {
             }
         };
     }
+    #[cfg(feature = "os")]
+    if tv_app::wifi_cli::is_wifi(&args) {
+        tv_app::logging::init_console();
+        let net = tv_app::setup_boot::system_network();
+        let mut stdin = || std::io::read_to_string(std::io::stdin()).unwrap_or_default();
+        return match tv_app::wifi_cli::run(&args, &*net, &mut stdin) {
+            Ok(out) => {
+                print!("{out}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(2);
+            }
+        };
+    }
     if tv_app::cli::is_command(&args) {
         tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();
