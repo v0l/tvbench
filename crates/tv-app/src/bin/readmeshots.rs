@@ -247,16 +247,27 @@ fn wait_for_guide(st: &mut Stage, app: &mut App) -> Result<()> {
     }
 }
 
-fn real(out: &Path, details: &str, play: &str, query: &str) -> Result<()> {
+fn real(
+    out: &Path,
+    details: &str,
+    play: &str,
+    query: &str,
+    home_downs: usize,
+    play_at: f64,
+) -> Result<()> {
     let gpu = Arc::new(Gpu::headless()?);
     let mut st = Stage::with_gpu(gpu.clone())?;
     st.r.quality = Quality::High;
     let mut app = App::from_config();
+    app.env.data.reporter.observe_only();
     app.wall_clock = Box::new(|| "20:15".to_string());
     app.wait_loaded();
     app.pin_quality_for_run(Quality::High);
     app.open_tab(Destination::Home.index());
     app.wait_loaded();
+    for _ in 0..home_downs {
+        app.player_keys(&[Key::Down]);
+    }
     real_shot(&mut st, &mut app, out, "home")?;
 
     app.open_tab(Destination::Movies.index());
@@ -329,6 +340,23 @@ fn real(out: &Path, details: &str, play: &str, query: &str) -> Result<()> {
         app.playback_phase()
     );
     anyhow::ensure!(seen.is_some(), "{play} never started playing");
+    app.playback.player.seek_to(play_at);
+    let sought = std::time::Instant::now();
+    while sought.elapsed() < PICTURE_WAIT {
+        app.step(1.0 / 60.0);
+        st.begin_frame(1.0 / 60.0);
+        let p = app.paint(&mut st, 1920.0, 1080.0);
+        st.r.render(&p)?;
+        std::thread::sleep(std::time::Duration::from_millis(12));
+        let pos = app.playback_position().unwrap_or(0.0);
+        if pos >= play_at + 2.0 {
+            break;
+        }
+    }
+    println!(
+        "player: sought to {:.1} s",
+        app.playback_position().unwrap_or(0.0)
+    );
     app.player_keys(&[Key::Up]);
     for _ in 0..20 {
         app.step(1.0 / 60.0);
@@ -358,8 +386,10 @@ fn real(out: &Path, details: &str, play: &str, query: &str) -> Result<()> {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "--real") {
-        let [_, out, details, play, query] = args.as_slice() else {
-            anyhow::bail!("usage: readmeshots --real OUT DETAILS_TITLE PLAY_TITLE SEARCH_TEXT");
+        let [_, out, details, play, query, home_downs, play_at] = args.as_slice() else {
+            anyhow::bail!(
+                "usage: readmeshots --real OUT DETAILS_TITLE PLAY_TITLE SEARCH_TEXT HOME_ROWS_DOWN PLAY_AT_SECS"
+            );
         };
         anyhow::ensure!(
             std::env::var_os("TVBENCH_CONFIG_DIR").is_some(),
@@ -367,7 +397,14 @@ fn main() -> Result<()> {
         );
         let out = PathBuf::from(out);
         std::fs::create_dir_all(&out)?;
-        return real(&out, details, play, query);
+        return real(
+            &out,
+            details,
+            play,
+            query,
+            home_downs.parse()?,
+            play_at.parse()?,
+        );
     }
     let out = PathBuf::from(std::env::args().nth(1).unwrap_or("out/readme".into()));
     std::fs::create_dir_all(&out)?;

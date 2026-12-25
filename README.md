@@ -5,7 +5,7 @@ An ad free media centre. One home screen for your own films, shows, live TV and 
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![ci](https://github.com/v0l/tvbench/actions/workflows/ci.yml/badge.svg)](https://github.com/v0l/tvbench/actions/workflows/ci.yml)
 
-![Home screen with a hero and a continue watching row](docs/media/home.webp)
+![Home screen with a hero and a continue watching row](docs/media/readme/home.webp)
 
 tvbench is one app for every screen: Linux desktops, TV boxes such as a Raspberry Pi 5, Android and Android TV, and LG TVs. It is one Rust program that draws every frame on the GPU, so it stays quick on small hardware, and it is driven with a remote, a keyboard, a mouse or touch.
 
@@ -26,19 +26,23 @@ Nothing is built in: no playlists, no portals, no torrent or debrid sources.
 
 **Details and playback.** Artwork, summary, resume, seasons and episodes. "Playback options" shows how this device will play the file and why: the decoder, the audio route, and every option that was refused with the reason.
 
-![Details of a film with its buttons](docs/media/details.webp)
+![Details of a film with its buttons](docs/media/readme/details.webp)
 
 **Player.** Audio tracks, subtitles, chapters, speed and a scrub bar. Dolby Digital, Dolby Digital Plus with Atmos and DTS are passed to your receiver untouched where the output takes them.
 
-![Player with the audio track menu open](docs/media/player.webp)
+![Player with its control bar over a film](docs/media/readme/player.webp)
 
 **Live TV.** A guide grid, channel groups, favourites and number entry.
 
-![Live guide](docs/media/live.webp)
+![Live guide read from a satellite tuner](docs/media/readme/live.webp)
 
 **Search.** An on screen keyboard made for a remote, with results as you type.
 
-![Search with results](docs/media/search.webp)
+![Search with results](docs/media/readme/search.webp)
+
+**Library.** Films and shows from every source in one grid, with resolution and HDR badges.
+
+![Film grid](docs/media/readme/movies.webp)
 
 ## Install
 

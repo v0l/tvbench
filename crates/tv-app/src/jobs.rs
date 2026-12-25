@@ -118,9 +118,15 @@ enum Msg {
 
 pub struct Reporter {
     tx: Sender<Msg>,
+    observing: std::sync::atomic::AtomicBool,
 }
 
 impl Reporter {
+    pub fn observe_only(&self) {
+        self.observing
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub fn new() -> Reporter {
         let (tx, rx) = channel::<Msg>();
         std::thread::spawn(move || {
@@ -133,10 +139,16 @@ impl Reporter {
                 }
             }
         });
-        Reporter { tx }
+        Reporter {
+            tx,
+            observing: std::sync::atomic::AtomicBool::new(false),
+        }
     }
 
     pub fn run(&self, f: impl FnOnce() + Send + 'static) {
+        if self.observing.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         let _ = self.tx.send(Msg::Run(Box::new(f)));
     }
 
@@ -157,6 +169,29 @@ impl Default for Reporter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_observing_reporter_sends_nothing_to_a_source() {
+        let sent = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let r = Reporter::new();
+        let s = sent.clone();
+        r.run(move || {
+            s.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        });
+        r.flush();
+        assert_eq!(sent.load(std::sync::atomic::Ordering::Relaxed), 1);
+        r.observe_only();
+        let s = sent.clone();
+        r.run(move || {
+            s.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        });
+        r.flush();
+        assert_eq!(
+            sent.load(std::sync::atomic::Ordering::Relaxed),
+            1,
+            "progress, watched and session reports are dropped"
+        );
+    }
 
     struct SlowDrop(std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>);
 
