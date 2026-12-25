@@ -6486,7 +6486,7 @@ dependencies = [
 
 [[package]]
 name = "tv-android"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "android-activity",
  "anyhow",
@@ -6504,7 +6504,7 @@ dependencies = [
 
 [[package]]
 name = "tv-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6557,7 +6557,7 @@ dependencies = [
 
 [[package]]
 name = "tv-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -6579,7 +6579,7 @@ dependencies = [
 
 [[package]]
 name = "tv-providers"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -6604,7 +6604,7 @@ dependencies = [
 
 [[package]]
 name = "tv-remote"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -6612,7 +6612,7 @@ dependencies = [
 
 [[package]]
 name = "tv-store"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "log",
  "rusqlite",
@@ -6624,7 +6624,7 @@ dependencies = [
 
 [[package]]
 name = "tv-update"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -6634,11 +6634,11 @@ dependencies = [
 
 [[package]]
 name = "tv-wait"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "tvbench-apt-helper"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "libc",
  "serde",
@@ -6648,7 +6648,7 @@ dependencies = [
 
 [[package]]
 name = "tvbench-flash"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "libc",
  "nix",
@@ -6660,7 +6660,7 @@ dependencies = [
 
 [[package]]
 name = "tvbench-usb"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "egui",
  "egui_bench",
@@ -6890,7 +6890,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vkbd"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "rustix 1.1.6",
@@ -7832,7 +7832,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
