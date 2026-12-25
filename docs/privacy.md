@@ -1,6 +1,8 @@
 # Privacy
 
-tvbench has no account, no telemetry and no ads. The box never contacts a tvbench server, because there is none. It does not report crashes, usage, the media you watch or the devices on your network.
+tvbench has no account, no telemetry and no ads. The box never contacts a tvbench server, because there is none. It does not report crashes, usage, the media you watch or the devices on your network on its own.
+
+A problem report is sent only when you run `tvbench report`. It holds the words you typed, the device report (version, operating system, graphics card, decoders, audio outputs), the count of sources by type, and the log files. Before anything is packed, passwords, tokens, server addresses, IP addresses and your user name are removed; `tvbench report --dry-run DIR` writes exactly what would be sent so you can read it first. The bundle is encrypted on the device, the encrypted file is uploaded to nostr.download, and the key to open it is sent as a Nostr gift wrapped message to the developer's key (`npub1v0lxxxxutpvrelsksy8cdhgfux9l6a42hsj2qzquu2zk7vc9qnkszrqj49`) through public relays. The upload and the wrapped message are each signed with a one time key, so the file server and the relays cannot tell which device sent a report or link two reports. Inside the encrypted message the report is signed with a key made on the device and kept there, so the developer can tell that two reports came from the same device; that key never leaves the device and is left out of a config export.
 
 The only network traffic first boot setup and the Add source screen create on their own is discovery on your local network, started while the source grid is on screen. Every packet is listed here, and none of them leaves the LAN or goes to the internet:
 

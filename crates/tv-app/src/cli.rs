@@ -55,20 +55,20 @@ pub fn app_usage() -> String {
     );
     #[cfg(not(feature = "os"))]
     let ssh = "";
-    #[cfg(feature = "share")]
     let share = format!(
         "\n       {}",
         crate::share_cli::USAGE.replace("usage: ", "")
     );
-    #[cfg(not(feature = "share"))]
-    let share = "";
     format!(
-        "usage: tvbench [--version | --help]\n       tvbench --bench [--bench-headless] [--bench-item ITEM] [--bench-secs N] [--bench-scenario NAME] [--bench-out DIR]\n       {}\n       {}\n       {}\n       {}{ssh}{share}\n       {}",
+        "usage: tvbench [--version | --help]\n       tvbench --bench [--bench-headless] [--bench-item ITEM] [--bench-secs N] [--bench-scenario NAME] [--bench-out DIR]\n       {}\n       {}\n       {}\n       {}\n       {}{ssh}{share}\n       {}",
         USAGE.replace("usage: ", "").replace('\n', "\n       "),
         crate::source_cli::USAGE
             .replace("usage: ", "")
             .replace('\n', "\n       "),
         crate::remote_cli::USAGE.replace("usage: ", ""),
+        crate::report_cli::USAGE
+            .replace("usage: ", "")
+            .replace('\n', "\n       "),
         PLAY_USAGE.replace("usage: ", "").replace('\n', "\n       "),
         "With no arguments tvbench starts the app."
     )

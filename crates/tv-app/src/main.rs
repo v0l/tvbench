@@ -73,6 +73,28 @@ fn main() -> anyhow::Result<()> {
             }
         };
     }
+    if tv_app::report_cli::is_report(&args) {
+        tv_app::logging::init_console();
+        let dir = tv_app::config::config_dir();
+        let (registry, _) = tv_app::data::registry_from_config_dir();
+        let net = tv_app::report_cli::Internet::real();
+        return match tv_app::report_cli::run(
+            &args,
+            &dir,
+            &registry,
+            &tv_app::report_cli::device_text,
+            &net,
+        ) {
+            Ok(out) => {
+                print!("{out}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(2);
+            }
+        };
+    }
     if tv_app::source_cli::is_source(&args) {
         tv_app::logging::init_console();
         let (registry, failures) = tv_app::data::registry_from_config_dir();
@@ -90,7 +112,6 @@ fn main() -> anyhow::Result<()> {
             }
         };
     }
-    #[cfg(feature = "share")]
     if tv_app::share_cli::is_share(&args) {
         tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();
@@ -173,6 +194,8 @@ fn main() -> anyhow::Result<()> {
         None => config_dir.clone(),
     };
     tv_app::logging::init_logging(&log_base);
+    #[cfg(feature = "desktop")]
+    tv_app::clipboard::provide_system(tv_app::window_clipboard::ACCESS);
     if let Some(p) = &config_problem {
         log::error!(
             "{} (logging to {})",

@@ -42,6 +42,8 @@ mod no_glass_copy;
 mod os_updates;
 #[path = "../play_cli.rs"]
 mod play_cli;
+#[path = "../one_app.rs"]
+mod one_app;
 #[path = "../player_boundary.rs"]
 mod player_boundary;
 #[path = "../power_helper.rs"]

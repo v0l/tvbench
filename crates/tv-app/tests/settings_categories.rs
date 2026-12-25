@@ -33,6 +33,7 @@ fn server() -> Arc<FakeServer> {
             },
         ],
         default_sink: Some("alsa_output.usb".into()),
+        unread: None,
     }))
 }
 
@@ -186,6 +187,40 @@ fn journey_settings_audio_test_sound_pick_another_sink_and_restart_keeps_it() {
     let b = app(dir.path());
     assert_eq!(b.env.audio.settings.output, "sink:alsa_output.hdmi");
     assert_eq!(b.env.audio.output_label(), "HDMI Digital Stereo");
+}
+
+#[test]
+fn a_platform_that_plays_the_sound_itself_says_so_on_the_output_and_test_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    let why = lumina_video_core::device_report::Unread::PlatformPlaysIt.reason();
+    a.env.audio = AudioControl::with_host(
+        Arc::new(FakeOutputs::default()),
+        desktop(),
+        Arc::new(FakeServer::new(ServerState {
+            unread: Some(why.clone()),
+            ..Default::default()
+        })),
+    );
+    a.env.audio.load_from(dir.path());
+    let hint = a.env.audio.hint(Row::Output);
+    assert!(
+        hint.to_lowercase().contains(&why.to_lowercase()),
+        "the output row says why it lists nothing: {hint}"
+    );
+    a.env
+        .audio
+        .set_tester(|_, _| Err(lumina_video_core::device_report::TONE_NOT_HERE.to_string()));
+    a.go_to_settings_row(Pref::Audio(Row::TestSound));
+    a.press(Key::Select);
+    settle_until(&mut a, |a| a.env.audio.last_test.is_some());
+    assert!(
+        a.env
+            .audio
+            .hint(Row::TestSound)
+            .contains(lumina_video_core::device_report::TONE_NOT_HERE),
+        "the test row gives the reason, not a silent nothing"
+    );
 }
 
 #[test]

@@ -79,13 +79,13 @@ pub fn audio_route(
 }
 
 pub fn use_app_sink(audio: &AudioControl) {
+    use lumina_video_core::output_choice::{OutputChoice, choose};
     use tv_core::audio::settings::SinkTarget;
-    let id = match &audio.resolved.target {
-        SinkTarget::SystemDefault | SinkTarget::Unset => None,
-        SinkTarget::Named(n) => lumina_video_core::audio_output::find_output_id(n),
-        SinkTarget::Alsa(d) => Some(lumina_video_core::audio_output::alsa_output_id(d)),
-    };
-    lumina_video_core::audio_output::set_preferred_output(id);
+    choose(&match &audio.resolved.target {
+        SinkTarget::SystemDefault | SinkTarget::Unset => OutputChoice::Default,
+        SinkTarget::Named(n) => OutputChoice::Named(n.clone()),
+        SinkTarget::Alsa(d) => OutputChoice::Alsa(d.clone()),
+    });
 }
 
 #[cfg(all(feature = "os", target_os = "linux"))]

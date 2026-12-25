@@ -228,6 +228,62 @@ fn ask(
     Ok(out)
 }
 
+fn publish(relay: &str, event: &Event, deadline: Duration) -> Result<(), String> {
+    let until = Instant::now() + deadline;
+    let mut ws = connect(relay, deadline)?;
+    ws.send(Message::text(ClientMessage::event(event.clone()).as_json()))
+        .map_err(|e| e.to_string())?;
+    let answer = loop {
+        if Instant::now() >= until {
+            break Err(format!("no answer within {} ms", deadline.as_millis()));
+        }
+        let text = match ws.read() {
+            Ok(Message::Text(t)) => t,
+            Ok(Message::Close(_)) => break Err("the relay closed the connection".into()),
+            Ok(_) => continue,
+            Err(e) => break Err(e.to_string()),
+        };
+        match RelayMessage::from_json(text.as_bytes()) {
+            Ok(RelayMessage::Ok {
+                event_id,
+                status,
+                message,
+            }) if event_id == event.id => {
+                break if status {
+                    Ok(())
+                } else {
+                    Err(message.into_owned())
+                };
+            }
+            Ok(RelayMessage::Notice(message)) => break Err(message.into_owned()),
+            _ => {}
+        }
+    };
+    let _ = ws.close(None);
+    answer
+}
+
+pub fn publish_all(
+    relays: &[String],
+    event: &Event,
+    deadline: Duration,
+) -> Vec<(String, Result<(), String>)> {
+    std::thread::scope(|s| {
+        let sent: Vec<_> = relays
+            .iter()
+            .map(|relay| s.spawn(move || (relay.clone(), publish(relay, event, deadline))))
+            .collect();
+        sent.into_iter()
+            .zip(relays)
+            .map(|(thread, relay)| {
+                thread
+                    .join()
+                    .unwrap_or_else(|_| (relay.clone(), Err("the publish stopped".into())))
+            })
+            .collect()
+    })
+}
+
 pub fn ask_all(
     relays: &[String],
     filter: &Filter,

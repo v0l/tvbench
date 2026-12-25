@@ -1,4 +1,3 @@
-#[cfg(feature = "desktop")]
 use tv_core::outlook::DecoderCap;
 use tv_core::outlook::{DecoderCaps, Measurement};
 
@@ -35,7 +34,6 @@ pub fn codec_of_decoder(element: &str) -> Option<&'static str> {
     }
 }
 
-#[cfg(feature = "desktop")]
 pub fn cap_of_entry(e: &hwmedia::CodecCaps) -> Option<DecoderCap> {
     if e.media != hwmedia::Media::Video
         || e.direction != hwmedia::Direction::Decode
@@ -52,7 +50,6 @@ pub fn cap_of_entry(e: &hwmedia::CodecCaps) -> Option<DecoderCap> {
     })
 }
 
-#[cfg(feature = "desktop")]
 pub fn hardware_decoder_caps() -> Vec<DecoderCap> {
     let mut out: Vec<DecoderCap> = Vec::new();
     for cap in hwmedia::default_backend()
@@ -109,7 +106,6 @@ pub fn measurements_in(dir: &std::path::Path) -> Vec<Measurement> {
         .collect()
 }
 
-#[cfg(feature = "desktop")]
 pub fn probe() -> DecoderCaps {
     DecoderCaps {
         known: true,
@@ -118,18 +114,12 @@ pub fn probe() -> DecoderCaps {
     }
 }
 
-#[cfg(not(feature = "desktop"))]
-pub fn probe() -> DecoderCaps {
-    DecoderCaps::default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::bench::model::Meta;
     use crate::bench::summary::{Stats, Summary};
 
-    #[cfg(feature = "desktop")]
     #[test]
     fn a_hardware_decode_entry_becomes_a_capability_and_others_do_not() {
         let mut e = hwmedia::CodecCaps::new(
