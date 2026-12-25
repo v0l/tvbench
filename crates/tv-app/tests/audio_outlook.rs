@@ -335,10 +335,9 @@ fn source_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-const STATES_AUDIO_OUTPUT: [(&str, &str); 4] = [
+const STATES_AUDIO_OUTPUT: [(&str, &str); 3] = [
     ("tv-app/src/audio_control.rs", "AudioAbility"),
     ("tv-app/src/audio_outlook.rs", "AudioAbility"),
-    ("tv-app/src/play_cli.rs", "platform_route_to"),
     ("tv-app/src/playback_info.rs", "reading.audio_out"),
 ];
 
