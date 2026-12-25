@@ -29,8 +29,7 @@ impl SysLinkNetwork {
     }
 
     pub fn online(&self) -> bool {
-        !up_interfaces(&self.root).is_empty()
-            || (!readable(&self.root) && (self.route)().is_some())
+        !up_interfaces(&self.root).is_empty() || (!readable(&self.root) && (self.route)().is_some())
     }
 }
 

@@ -88,8 +88,7 @@ pub fn use_app_sink(audio: &AudioControl) {
     });
 }
 
-pub type ModeReader =
-    fn(&Path) -> Option<(Vec<tv_core::refresh::Mode>, tv_core::refresh::Mode)>;
+pub type ModeReader = fn(&Path) -> Option<(Vec<tv_core::refresh::Mode>, tv_core::refresh::Mode)>;
 
 static CONNECTOR_MODES: std::sync::OnceLock<ModeReader> = std::sync::OnceLock::new();
 

@@ -48,9 +48,6 @@ const WINDOW_SETUP_FILES: &[&str] = &[
     "tv-android/src/lib.rs",
 ];
 
-const OPEN_SWITCHES_ISSUE: u32 = 3632;
-const OPEN_SWITCHES: &[(&str, usize)] = &[];
-
 const APP_CRATES: &[&str] = &[
     "tv-app",
     "tv-android",
@@ -159,24 +156,13 @@ fn a_platform_switch_appears_only_in_window_setup() {
         if WINDOW_SETUP_FILES.contains(&file.as_str()) {
             continue;
         }
-        match OPEN_SWITCHES.iter().find(|(open, _)| open == file) {
-            Some((_, known)) if n <= known => {}
-            Some((_, known)) => new.push(format!("{file}: {n} switches, {known} were known")),
-            None => new.push(format!("{file}: {n} switches")),
-        }
+        new.push(format!("{file}: {n} switches"));
     }
     assert!(
         new.is_empty(),
         "a platform switch outside window setup (see AGENTS.md, Every feature is on every platform). \
          Write one function that answers on every platform, or says why not: {new:?}"
     );
-    for (file, known) in OPEN_SWITCHES {
-        let now = found.get(*file).copied().unwrap_or(0);
-        assert_eq!(
-            now, *known,
-            "{file} now has {now} switches, issue {OPEN_SWITCHES_ISSUE} listed {known}: lower or remove its entry"
-        );
-    }
 }
 
 #[test]
