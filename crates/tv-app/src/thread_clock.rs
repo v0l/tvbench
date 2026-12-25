@@ -81,18 +81,15 @@ pub fn parse_switches(status: &str) -> Switches {
     s
 }
 
-#[cfg(target_os = "linux")]
 fn thread_cpu_ns() -> (u64, u64) {
-    let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap_or_default();
-    let mut f = text
-        .split_whitespace()
-        .map(|v| v.parse::<u64>().unwrap_or(0));
-    (f.next().unwrap_or(0), f.next().unwrap_or(0))
-}
-
-#[cfg(not(target_os = "linux"))]
-fn thread_cpu_ns() -> (u64, u64) {
-    (0, 0)
+    let cpu = cpu_time::ThreadTime::try_now()
+        .map(|t| t.as_duration().as_nanos() as u64)
+        .unwrap_or(0);
+    let runq = std::fs::read_to_string("/proc/thread-self/schedstat")
+        .ok()
+        .and_then(|t| t.split_whitespace().nth(1)?.parse().ok())
+        .unwrap_or(0);
+    (cpu, runq)
 }
 
 fn thread_switches() -> Switches {
@@ -169,8 +166,7 @@ mod tests {
         let a = mark();
         let mut x = 0u64;
         let mut spent = Span::between(&a, &mark());
-        let measured = cfg!(target_os = "linux");
-        while (measured && spent.cpu_ms < 20.0) || (!measured && spent.wall_ms < 20.0) {
+        while spent.cpu_ms < 20.0 {
             for _ in 0..10_000 {
                 x = x.wrapping_add(1);
             }

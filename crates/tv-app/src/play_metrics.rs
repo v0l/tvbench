@@ -79,15 +79,10 @@ impl ProcessMeter {
     }
 }
 
-#[cfg(target_os = "linux")]
 fn process_cpu_secs() -> Option<f64> {
-    let t = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
-    Some(t.tv_sec as f64 + t.tv_nsec as f64 / 1e9)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn process_cpu_secs() -> Option<f64> {
-    None
+    cpu_time::ProcessTime::try_now()
+        .ok()
+        .map(|t| t.as_duration().as_secs_f64())
 }
 
 fn av_offset_ms(r: &PipelineReading) -> Option<i64> {
