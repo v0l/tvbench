@@ -4,7 +4,7 @@ use std::time::Duration;
 use tv_core::registry::Registry;
 use tv_report::{Network, Parts, Received, Sent};
 
-pub const USAGE: &str = "usage: tvbench report [--describe TEXT] [--dry-run DIR] [--to NPUB] [--json]\n       tvbench report open --key-file FILE [--out DIR] [--json]";
+pub const USAGE: &str = "usage: tvbench report [--describe TEXT] [--dry-run DIR] [--to NPUB] [--json]\n       tvbench report open --key-file FILE [--out DIR] [--json]\n       tvbench report viewer FILE";
 
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 const RELAY_TIMEOUT: Duration = Duration::from_secs(6);
@@ -229,6 +229,9 @@ pub fn run(
     if words.first() == Some(&"open") {
         return open(&words[1..], net);
     }
+    if words.first() == Some(&"viewer") {
+        return viewer(&words[1..]);
+    }
     known(&words, &["--describe", "--dry-run", "--to"], &["--json"])?;
     let json = words.contains(&"--json");
     let parts = parts(
@@ -261,6 +264,20 @@ impl tv_report::KeyStore for SenderKey {
     fn store(&self, secret: &str) -> Result<(), String> {
         self.0.set(tv_report::SENDER_KEY, secret)
     }
+}
+
+fn viewer(words: &[&str]) -> Result<String, String> {
+    let [file] = words else {
+        return Err(USAGE.to_string());
+    };
+    if file.starts_with("--") {
+        return Err(USAGE.to_string());
+    }
+    std::fs::write(file, tv_report::VIEWER_PAGE).map_err(|e| format!("{file}: {e}"))?;
+    Ok(format!(
+        "{file} written ({} bytes). Open it in a browser and enter the key reports are sent to.\n",
+        tv_report::VIEWER_PAGE.len()
+    ))
 }
 
 fn open(words: &[&str], net: &dyn Network) -> Result<String, String> {
@@ -423,6 +440,9 @@ mod tests {
             "report --dry-run",
             "report open",
             "report open --nope x",
+            "report viewer",
+            "report viewer --out",
+            "report viewer a b",
         ] {
             assert_eq!(
                 run(&words(bad), &dir, &registry, &device, &Offline).expect_err(bad),
@@ -430,6 +450,26 @@ mod tests {
                 "{bad}"
             );
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_viewer_command_writes_the_one_page_and_needs_no_network() {
+        let dir = config_with_a_log("viewer", "");
+        let file = dir.join("reports.html");
+        let said = run(
+            &[words("report viewer"), vec![file.display().to_string()]].concat(),
+            &dir,
+            &Registry::default(),
+            &String::new,
+            &Offline,
+        )
+        .expect("written");
+        assert!(said.contains("reports.html written"), "{said}");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            tv_report::VIEWER_PAGE
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
