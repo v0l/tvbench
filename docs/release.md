@@ -39,4 +39,6 @@ To list tvbench, the owner does one of these, by hand:
 - host the manifest and point a repository `packages` entry at its `manifestUri`, then add the repository in Homebrew Channel under Settings, Repositories,
 - or ask the community repository (`repo.webosbrew.org`) to add the app with a `packages/io.v0l.tvbench.yml` whose `manifestUrl` is `releases/latest/download/io.v0l.tvbench.manifest.json`, following its own contribution guide.
 
+The listing's screenshots are the demo library pictures, which carry no studio artwork: [home](media/home.webp), [details](media/details.webp), [player](media/player.webp), [live](media/live.webp) and [search](media/search.webp). Their addresses are in the listing, so do not move or rename them.
+
 Nothing in the repository opens a pull request or posts anywhere.
