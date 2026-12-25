@@ -24,7 +24,8 @@ Builds the Android and Android TV APK: cargo-ndk for the Rust library, Gradle
 for the activity and lumina's ExoPlayer bridge, then zipalign and apksigner.
 Output: dist/android/tvbench-<version>-android-<abi>.apk
 
-  ABI=arm64-v8a   device ABI (default), or x86_64 for the emulator
+  ABI=arm64-v8a   device ABI (default), armeabi-v7a for 32 bit boxes such as
+                  Chromecast with Google TV, or x86_64 for the emulator
   RELEASE=1       release build, not debuggable
   KEYSTORE KEYSTORE_PASS KEY_PASS KEY_ALIAS   sign with this key, the debug key otherwise
 HELP
@@ -33,9 +34,10 @@ fi
 if [ -n "${RELEASE:-}" ]; then FLAG=--release; TASK=assembleRelease; VARIANT=release; else FLAG=; TASK=assembleDebug; VARIANT=debug; fi
 ABI=${ABI:-arm64-v8a}
 case "$ABI" in
-    arm64-v8a) TRIPLE=aarch64-linux-android ;;
-    x86_64) TRIPLE=x86_64-linux-android ;;
-    *) echo "ABI must be arm64-v8a or x86_64, not $ABI" >&2; exit 1 ;;
+    arm64-v8a) TRIPLE=aarch64-linux-android; CLANG_TRIPLE=$TRIPLE ;;
+    armeabi-v7a) TRIPLE=arm-linux-androideabi; CLANG_TRIPLE=armv7a-linux-androideabi ;;
+    x86_64) TRIPLE=x86_64-linux-android; CLANG_TRIPLE=$TRIPLE ;;
+    *) echo "ABI must be arm64-v8a, armeabi-v7a or x86_64, not $ABI" >&2; exit 1 ;;
 esac
 
 JNI=$TARGET/android-jni
@@ -44,7 +46,7 @@ LLVM=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64
 SYSROOT=$LLVM/sysroot
 CLANG_INCLUDE=$(ls -d "$LLVM"/lib/clang/*/include | sort -V | tail -1)
 export LIBCLANG_PATH=${LIBCLANG_PATH:-$(ls -d /usr/lib/llvm-*/lib | sort -V | tail -1)}
-export BINDGEN_EXTRA_CLANG_ARGS="--target=${TRIPLE}26 -isysroot $SYSROOT -I$SYSROOT/usr/include -I$SYSROOT/usr/include/$TRIPLE -I$CLANG_INCLUDE"
+export BINDGEN_EXTRA_CLANG_ARGS="--target=${CLANG_TRIPLE}26 -isysroot $SYSROOT -I$SYSROOT/usr/include -I$SYSROOT/usr/include/$TRIPLE -I$CLANG_INCLUDE"
 cargo ndk --platform 26 -t "$ABI" -o "$JNI" build --lib -p tv-android $FLAG
 LIB=$JNI/$ABI/libtvbench.so
 [ -f "$LIB" ] || { echo "cargo ndk did not produce $LIB" >&2; exit 1; }
