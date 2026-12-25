@@ -40,15 +40,21 @@ pub struct Limits {
     pub budget_bytes: u64,
 }
 
-pub fn memory_for_art(available: u64, group_free: Option<u64>) -> u64 {
-    group_free.map_or(available, |free| available.min(free))
+pub fn memory_for_art(available: u64, total: u64, group: Option<(u64, u64)>) -> u64 {
+    match group {
+        Some((limit, free)) if limit < total => available.min(free),
+        _ => available,
+    }
 }
 
 pub fn mem_available_bytes() -> Option<u64> {
     let mut system = sysinfo::System::new().ok()?;
     system.refresh_memory();
-    let group_free = system.cgroup_limits().map(|g| g.free_memory);
-    Some(memory_for_art(system.available_memory(), group_free)).filter(|bytes| *bytes > 0)
+    let group = system
+        .cgroup_limits()
+        .map(|g| (g.total_memory, g.free_memory));
+    let bytes = memory_for_art(system.available_memory(), system.total_memory(), group);
+    Some(bytes).filter(|bytes| *bytes > 0)
 }
 
 impl Limits {
