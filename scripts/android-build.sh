@@ -77,6 +77,10 @@ LUMINA_REV=$(sed -n 's/.*lumina-video.git", rev = "\([0-9a-f]*\)".*/\1/p' crates
 LUMINA_DIR=$(ls -d "$HOME"/.cargo/git/checkouts/lumina-video-*/"${LUMINA_REV:0:7}" | head -1)
 [ -d "$LUMINA_DIR/android/lumina-video-bridge" ] || { echo "no lumina checkout for $LUMINA_REV" >&2; exit 1; }
 export LUMINA_BRIDGE_DIR=$LUMINA_DIR/android/lumina-video-bridge
+GLASS_REV=$(sed -n 's/^glass_bench = .*glass_bench", rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml | head -1)
+GLASS_DIR=$(ls -d "$HOME"/.cargo/git/checkouts/glass_bench-*/"${GLASS_REV:0:7}" 2>/dev/null | head -1)
+[ -d "$GLASS_DIR/crates/glass_bench/android" ] || { echo "no glass_bench checkout for $GLASS_REV" >&2; exit 1; }
+export GLASS_BENCH_ANDROID_DIR=$GLASS_DIR/crates/glass_bench/android
 printf 'sdk.dir=%s\n' "$SDK" > "$GRADLE_DIR/local.properties"
 
 VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml | head -1)
@@ -109,6 +113,8 @@ for abi in $ABIS; do
 done
 [ "$(grep -c 'lib/.*/libtvbench.so' <<<"$LISTING")" = "$(wc -w <<<"$ABIS")" ] || { echo "APK carries a native library for an ABI that was not asked for" >&2; exit 1; }
 grep -q "classes.*dex" <<<"$LISTING" || { echo "APK has no code, the activity and the ExoPlayer bridge are missing" >&2; exit 1; }
+BRIDGED=$("$BT/dexdump" "$APK" 2>/dev/null | grep -c "Lorg/glassbench/text/TextBridge;" || true)
+[ "$BRIDGED" -gt 0 ] || { echo "APK has no org.glassbench.text.TextBridge, the soft keyboard sends no text" >&2; exit 1; }
 BADGING=$("$BT/aapt2" dump badging "$APK")
 grep -q "application-icon-[0-9]*:'res/" <<<"$BADGING" || { echo "APK has no launcher icon" >&2; exit 1; }
 grep -q "leanback-launchable-activity" <<<"$BADGING" || { echo "APK is not launchable on Android TV" >&2; exit 1; }

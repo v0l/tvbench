@@ -3,8 +3,10 @@ mod phone;
 
 use glass_bench_core::focus::Key;
 use glass_bench_core::geom::Rect;
-use glass_bench_core::input::TouchPhase;
+use glass_bench_core::input::{Event, Ime, TouchPhase};
 use glass_bench_core::scale::MIN_TOUCH_DP;
+use glass_bench_core::text_field::TextState;
+use glass_bench_core::text_focus::KeyboardHint;
 use phone::{PHONES, Phone};
 use tv_app::nav::Destination;
 use tv_app::scenes::violations;
@@ -29,7 +31,11 @@ fn targets(p: &Phone) -> Vec<(tv_app::view_search::Cell, Rect)> {
 }
 
 fn field(p: &Phone) -> Rect {
-    p.app.phone_search().expect("phone search").phone_field().unwrap()
+    p.app
+        .phone_search()
+        .expect("phone search")
+        .phone_field()
+        .unwrap()
 }
 
 fn cards(p: &Phone) -> Vec<Rect> {
@@ -48,7 +54,6 @@ fn search(p: &mut Phone, query: &str) {
     p.app.wait_loaded();
     p.frames(4);
 }
-
 
 #[test]
 fn the_ime_is_asked_for_on_a_phone_and_not_on_a_tv() {
@@ -81,8 +86,14 @@ fn the_search_field_is_full_width_and_touch_sized() {
             "{w}x{h}: the field {r:?} is not the column {column}"
         );
         assert!(r.h >= MIN_TOUCH_DP, "{w}x{h}: the field {r:?} is short");
-        assert!(r.y >= safe[1], "{w}x{h}: the field {r:?} under the status bar");
-        assert!(r.bottom() < h / density, "{w}x{h}: the field {r:?} off screen");
+        assert!(
+            r.y >= safe[1],
+            "{w}x{h}: the field {r:?} under the status bar"
+        );
+        assert!(
+            r.bottom() < h / density,
+            "{w}x{h}: the field {r:?} off screen"
+        );
     }
 }
 
@@ -103,7 +114,10 @@ fn results_are_readable_cards_that_scroll_by_touch() {
         let dh = h / density;
         assert!(first.x >= safe[0] - 0.5 && first.right() <= dw - safe[2] + 0.5);
         assert!(first.y >= safe[1], "{w}x{h}: {first:?}");
-        assert!(first.bottom() + TITLE_SIZE * 2.0 <= dh, "{w}x{h}: {first:?}");
+        assert!(
+            first.bottom() + TITLE_SIZE * 2.0 <= dh,
+            "{w}x{h}: {first:?}"
+        );
 
         let first_below = all
             .iter()
@@ -122,7 +136,11 @@ fn results_are_readable_cards_that_scroll_by_touch() {
             "{w}x{h}: the card below the fold did not come up: {:?}",
             moved[first_below]
         );
-        assert_eq!(p.app.screen_name(), "search", "{w}x{h}: a drag left the screen");
+        assert_eq!(
+            p.app.screen_name(),
+            "search",
+            "{w}x{h}: a drag left the screen"
+        );
     }
 }
 
@@ -183,7 +201,8 @@ fn back_closes_the_keyboard_before_leaving_search() {
             p.app.screen_name(),
             "search",
             "{}x{}: back leaves search",
-            w, h
+            w,
+            h
         );
     }
 }
@@ -199,7 +218,12 @@ fn a_tap_on_the_field_brings_the_keyboard_back() {
     p.touch(TouchPhase::Started, x, y);
     p.touch(TouchPhase::Ended, x, y);
     p.frames(3);
-    assert!(p.app.ime_wanted(), "a tap on the field reopens the keyboard");
+    assert!(
+        p.app.ime_wanted(),
+        "a tap on the field reopens the keyboard"
+    );
+    assert!(p.app.take_ime_show(), "the tap asks the keyboard to show");
+    assert!(!p.app.take_ime_show());
 }
 
 #[test]
@@ -207,7 +231,8 @@ fn there_is_no_letter_keys_grid_on_a_phone() {
     let p = open(PHONES[0]);
     let t = targets(&p);
     assert!(
-        t.iter().all(|(c, _)| *c == tv_app::view_search::Cell::Field),
+        t.iter()
+            .all(|(c, _)| *c == tv_app::view_search::Cell::Field),
         "empty search draws no cards: {:?}",
         t.len()
     );
@@ -262,7 +287,10 @@ fn write_stills_of_the_phone_search_screen() {
         still(&mut p, "phone_search_empty");
         search(&mut p, "Shelf");
         still(&mut p, "phone_search_results");
-        p.drag((w / density * 0.5, h / density * 0.75), (w / density * 0.5, h / density * 0.25));
+        p.drag(
+            (w / density * 0.5, h / density * 0.75),
+            (w / density * 0.5, h / density * 0.25),
+        );
         p.frames(30);
         still(&mut p, "phone_search_scrolled");
     }
@@ -303,6 +331,63 @@ fn the_focused_field_and_card_have_a_visible_focus_state() {
         _ => false,
     });
     assert!(ring, "no focus ring around the field {f:?}");
+}
+
+#[test]
+fn the_system_keyboard_text_reaches_the_search_field() {
+    let mut p = open(PHONES[0]);
+    let composed = TextState {
+        text: "shelf".into(),
+        anchor: 5,
+        caret: 5,
+        marked: Some((0, 5)),
+    };
+    p.app.input(Event::Ime(Ime::Replace(composed)));
+    p.frames(3);
+    assert_eq!(p.app.search_query(), "shelf");
+    let committed = TextState {
+        text: "shelf".into(),
+        anchor: 5,
+        caret: 5,
+        marked: None,
+    };
+    p.app.input(Event::Ime(Ime::Replace(committed.clone())));
+    p.frames(3);
+    assert_eq!(p.app.search_query(), "shelf");
+    assert_eq!(p.app.ime_field(), Some((KeyboardHint::Text, committed)));
+    p.app.wait_loaded();
+    p.frames(4);
+    assert!(!p.app.search_results().is_empty());
+}
+
+#[test]
+fn the_field_state_sent_to_the_keyboard_follows_our_own_edits() {
+    let mut p = open(PHONES[0]);
+    let typed = TextState {
+        text: "shelf".into(),
+        anchor: 5,
+        caret: 5,
+        marked: None,
+    };
+    p.app.input(Event::Ime(Ime::Replace(typed)));
+    p.frames(3);
+    let before = p
+        .app
+        .ime_field()
+        .expect("the field while the keyboard is up");
+    assert_eq!(before.1.text, "shelf");
+    p.app.backspace();
+    p.frames(3);
+    let after = p
+        .app
+        .ime_field()
+        .expect("the field while the keyboard is up");
+    assert_eq!(after.1.text, "shel");
+    assert_eq!(after.1.caret, 4);
+    assert_ne!(before, after);
+    p.app.back_pressed();
+    p.frames(3);
+    assert_eq!(p.app.ime_field(), None);
 }
 
 #[test]
