@@ -83,3 +83,12 @@ pub fn paint(
         edges,
     }
 }
+
+pub fn scaled(g: FieldGeom, k: f32) -> FieldGeom {
+    FieldGeom {
+        rect: Rect::new(g.rect.x * k, g.rect.y * k, g.rect.w * k, g.rect.h * k),
+        text_x: g.text_x * k,
+        caret_x: g.caret_x * k,
+        edges: g.edges.into_iter().map(|(b, x)| (b, x * k)).collect(),
+    }
+}

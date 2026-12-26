@@ -3,6 +3,7 @@ use glass_bench_core::input::Point;
 use glass_bench_core::router::{self, Target};
 
 use super::App;
+use crate::app::Page;
 
 impl App {
     pub(super) fn pointer_over(&mut self, p: Point) {
@@ -113,6 +114,11 @@ impl App {
         self.finish(pending);
         if routed == router::Routed::Handled {
             self.drag_field = true;
+            if let Page::Search(s) = &mut self.screen
+                && s.phone_on()
+            {
+                s.kb_reopen();
+            }
         }
     }
 

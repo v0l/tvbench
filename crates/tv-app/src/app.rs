@@ -3413,8 +3413,17 @@ impl App {
         }
     }
 
+    pub fn phone_search(&self) -> Option<&SearchView> {
+        match &self.screen {
+            Page::Search(s) if s.phone_on() => Some(s),
+            _ => None,
+        }
+    }
+
     pub fn on_phone(&self) -> bool {
-        self.phone_home().is_some() || self.phone_library().is_some()
+        self.phone_home().is_some()
+            || self.phone_library().is_some()
+            || self.phone_search().is_some()
     }
 
     pub fn settle(&mut self, secs: f32) {

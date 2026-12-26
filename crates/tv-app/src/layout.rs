@@ -151,6 +151,10 @@ impl Layout {
     }
 }
 
+pub fn phone_of(lay: &Layout, screen: &ScreenFacts) -> Option<PhoneScreen> {
+    screen.phone(lay.w * lay.scale, lay.h * lay.scale)
+}
+
 pub fn parse_size(s: &str) -> Option<(f32, f32)> {
     let (w, h) = s.split_once('x')?;
     let (w, h) = (w.parse::<f32>().ok()?, h.parse::<f32>().ok()?);

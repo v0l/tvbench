@@ -68,7 +68,7 @@ impl App {
         let f = match &self.screen {
             _ if self.details.last().is_some() => self.details.last()?.focus(),
             Page::Home(v) => crate::nav::Screen::grid(v.as_ref()).focus(),
-            Page::Search(v) => v.grid.focus(),
+            Page::Search(v) => v.phone_focus().unwrap_or_else(|| v.grid.focus()),
             Page::Settings(v) => v.active_grid().focus(),
             Page::Library(v) => crate::nav::Screen::grid(v.as_ref()).focus(),
             Page::Live(v) => v.grid.focus(),

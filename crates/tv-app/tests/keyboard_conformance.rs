@@ -259,7 +259,7 @@ fn registry() -> Vec<Entry> {
             name: "search",
             open: open_search_keys,
             shape: search_shape,
-            sources: &["view_search.rs"],
+            sources: &["view_search/keys.rs"],
             start: (0, 0),
         },
         Entry {

@@ -43,6 +43,8 @@ mod phone_details;
 mod phone_home;
 #[path = "../phone_library.rs"]
 mod phone_library;
+#[path = "../phone_search.rs"]
+mod phone_search;
 #[path = "../screensaver.rs"]
 mod screensaver;
 #[path = "../scroll_anchor.rs"]

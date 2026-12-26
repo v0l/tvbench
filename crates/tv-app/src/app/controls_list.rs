@@ -90,6 +90,7 @@ impl App {
                 None => match &self.screen {
                     Page::Home(v) => v.phone_unlit(),
                     Page::Library(v) => v.phone_unlit(),
+                    Page::Search(v) => v.phone_unlit(),
                     _ => false,
                 },
             };

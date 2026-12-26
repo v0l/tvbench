@@ -4,10 +4,14 @@ use glass_bench_core::router;
 use glass_bench_core::text_field::Edit;
 
 use super::App;
+use crate::app::Page;
 
 impl App {
     pub fn ime_wanted(&self) -> bool {
-        self.text_entry_active()
+        match &self.screen {
+            Page::Search(s) => s.phone_on() && s.phone_kb_open(),
+            _ => self.text_entry_active(),
+        }
     }
 
     pub fn field_caret_x(&self) -> Option<f32> {
@@ -32,6 +36,16 @@ impl App {
     }
 
     pub fn ime_area(&self) -> Option<glass_bench_core::geom::Rect> {
+        if let Some(s) = self.phone_search() {
+            let r = s.phone_field()?;
+            let k = s.phone_screen_facts()?.density;
+            return Some(glass_bench_core::geom::Rect::new(
+                r.x * k,
+                r.y * k,
+                r.w * k,
+                r.h * k,
+            ));
+        }
         let g = self.field_geom()?;
         let lay = self.env.layout;
         let (x, y) = (g.text_x + g.caret_x, g.rect.y);
