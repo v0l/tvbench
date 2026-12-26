@@ -594,7 +594,12 @@ fn assert_space_moves_caret(entry: &Entry, size: (f32, f32), press: impl Fn(&mut
     app.input(Event::Text("a".into()));
     let before = caret_x(&mut app, &mut st, size, &what);
     let text = app.field_text().unwrap();
-    press(&mut app);
+    if app.source_ui().is_some_and(|u| u.phone_screen().is_some()) {
+        assert!(app.ime_wanted(), "{what}: no system keyboard");
+        app.input(Event::Text(" ".into()));
+    } else {
+        press(&mut app);
+    }
     let after = caret_x(&mut app, &mut st, size, &what);
     assert_eq!(
         app.field_text().unwrap(),

@@ -206,9 +206,9 @@ impl SourceFlow {
 
     pub fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
         self.ui.hits.hold_scroll();
-        self.ui.touched(via);
+        self.ui.pointed(&self.editor, row, via);
         if self.editor.keyboard().is_some() {
-            if !self.ui.entry_focus(row, via) {
+            if self.ui.phone_screen().is_none() {
                 self.handle(Event::FocusCell(row, col));
             }
         } else {

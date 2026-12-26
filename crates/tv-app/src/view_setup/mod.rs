@@ -324,14 +324,11 @@ impl SetupView {
 
     pub fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) {
         self.hits().hold_scroll();
-        self.source_ui.touched(via);
+        if let Some(ed) = self.setup.editor() {
+            self.source_ui.pointed(ed, row, via);
+        }
         let event = match self.setup.keyboard() {
-            Some(_)
-                if matches!(self.setup.screen, Screen::Sources)
-                    && self.source_ui.entry_focus(row, via) =>
-            {
-                return;
-            }
+            Some(_) if self.source_ui().is_some_and(|u| u.phone_screen().is_some()) => return,
             Some(_) => Event::FocusCell(row, col),
             None => Event::Highlight(row),
         };

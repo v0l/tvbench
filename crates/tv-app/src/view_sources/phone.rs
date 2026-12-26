@@ -146,12 +146,18 @@ impl SourceUi {
         }
     }
 
-    pub(crate) fn touched(&mut self, via: FocusVia) {
-        if let Some(p) = &mut self.phone
-            && via == FocusVia::Tap
-        {
-            p.page.lit = false;
+    pub(crate) fn pointed(&mut self, ed: &Editor, row: usize, via: FocusVia) {
+        if let Some(p) = &mut self.phone {
+            p.page.focus_at(row, 0, via);
+            if via == FocusVia::Tap {
+                p.page.lit = false;
+            }
+            p.followed = Some((discriminant(&ed.stage), row));
         }
+    }
+
+    pub(crate) fn phone_unlit(&self) -> bool {
+        self.phone.as_ref().is_some_and(|p| !p.page.lit)
     }
 
     pub(crate) fn phone_scroll(&mut self, dy: f32, touch: bool) -> Option<bool> {
@@ -166,14 +172,6 @@ impl SourceUi {
             p.enter(&ed.stage);
             p.page.step(dt);
         }
-    }
-
-    pub(crate) fn entry_focus(&mut self, row: usize, via: FocusVia) -> bool {
-        let Some(p) = &mut self.phone else {
-            return false;
-        };
-        p.page.focus_at(row, 0, via);
-        true
     }
 
     pub(crate) fn entry_key(&mut self, key: Key, kb: &Keyboard) -> Option<Option<(usize, usize)>> {
