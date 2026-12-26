@@ -127,6 +127,9 @@ impl App {
     }
 
     pub fn focus_menu(&mut self) {
+        if self.phone_home().is_some() {
+            return;
+        }
         self.shell.region = Some(Region::Menu);
         self.shell.menu_tab = self.destination().index();
         self.view_mut().show_focus(false);
@@ -314,6 +317,12 @@ impl App {
     pub(super) fn show_menu(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {
         self.shell.hits.begin();
         self.shell.banner = None;
+        if self.phone_home().is_some() {
+            if self.shell.region == Some(Region::Menu) {
+                self.focus_content();
+            }
+            return;
+        }
         let rects = ui::nav(st, p, &self.shell.anim, Some(0), self.destination().index());
         for (i, r) in rects.iter().enumerate() {
             self.shell.hits.tab(*r, i);

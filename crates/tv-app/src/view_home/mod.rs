@@ -1,4 +1,7 @@
 mod paint;
+mod phone;
+
+pub use phone::{Cell, Filter, Phone};
 
 use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::geom::Rect;
@@ -66,6 +69,7 @@ pub enum Outcome {
     OpenPlaybackOptions(Box<MediaItem>, MediaId),
     OpenChannels,
     PlayLive(MediaId),
+    Go(crate::nav::Destination),
     OpenTuner,
     OpenScan,
 }
@@ -132,6 +136,7 @@ pub struct HomeView {
     fit_rows: usize,
     hits: Hits,
     io: PageIo,
+    phone: Option<Box<phone::Phone>>,
 }
 
 fn wide_row(r: &HomeRow) -> bool {
@@ -223,6 +228,7 @@ impl HomeView {
             fit_rows: 1,
             hits: crate::ui::hits(),
             io: PageIo::default(),
+            phone: None,
         };
         v.anim.sync(&v.grid, true);
         v.retarget(true, false);
@@ -369,6 +375,10 @@ impl HomeView {
 
     pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.fit(&env.layout);
+        self.sync_phone(env);
+        if self.phone.is_some() {
+            return self.phone_key(key, env);
+        }
         let before = self.grid.focus();
         let a = self.grid.press(key);
         match a {
@@ -403,7 +413,10 @@ impl HomeView {
 
 impl crate::nav::Screen for HomeView {
     fn grid(&self) -> &FocusGrid {
-        &self.grid
+        match &self.phone {
+            Some(p) => &p.grid,
+            None => &self.grid,
+        }
     }
 
     fn show_focus(&mut self, on: bool) {
@@ -421,6 +434,9 @@ impl Surface for HomeView {
     }
 
     fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
+        if self.phone.is_some() {
+            return self.phone_focus_at(row, col, via);
+        }
         let before = self.grid.focus();
         if !self.grid.focus_at(row, col) {
             return false;
@@ -441,6 +457,9 @@ impl Surface for HomeView {
     }
 
     fn navigate(&mut self, n: glass_bench_core::focus::Nav) -> bool {
+        if let Some(p) = &mut self.phone {
+            return p.grid.navigate(n);
+        }
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {
@@ -454,6 +473,10 @@ impl Surface for HomeView {
     }
 
     fn scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) -> bool {
+        if self.phone.is_some() {
+            let scale = self.io.env.layout.scale;
+            return self.phone_scroll(dy, touch, scale);
+        }
         self.sync_extents(self.io.env.reduced);
         if dx.abs() > dy.abs() {
             let Some(row) = self.hits.row_at(at.y).filter(|r| *r >= self.first_row) else {
@@ -465,6 +488,9 @@ impl Surface for HomeView {
     }
 
     fn type_ahead(&mut self, c: char) -> bool {
+        if self.phone.is_some() {
+            return false;
+        }
         let f = self.grid.focus();
         if f.row < self.first_row {
             return false;
@@ -496,6 +522,9 @@ impl PageSurface for HomeView {
     }
 
     fn scroll_bar(&self, lay: &Layout) -> Option<(&Scroller, Rect)> {
+        if self.phone.is_some() {
+            return None;
+        }
         Some((
             &self.yscroll,
             Rect::new(lay.right(), 220.0, 60.0, lay.h - 300.0),

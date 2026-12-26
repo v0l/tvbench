@@ -36,6 +36,7 @@ pub struct Env {
     pub data: Data,
     pub settings: Settings,
     pub layout: Layout,
+    pub screen: crate::layout::ScreenFacts,
     pub updates: crate::updates::UpdateCheck,
     #[cfg(feature = "os")]
     pub os_updates: crate::os_updates::OsUpdates,
@@ -460,6 +461,7 @@ impl App {
             data,
             settings: Settings::default(),
             layout: Layout::design(),
+            screen: Default::default(),
             updates: crate::updates::UpdateCheck::new(None),
             #[cfg(feature = "os")]
             os_updates: crate::os_updates::OsUpdates::absent(),
@@ -1337,6 +1339,11 @@ impl App {
                 self.details.push(view);
                 log::info!("details pushed, depth {}", self.details.len());
             }
+            Outcome::Go(to) => {
+                self.switch_tab(to.index());
+                self.focus_content();
+                self.shell.jump_from = Some(shell::JumpOrigin::Home);
+            }
             Outcome::FocusMenu => {
                 if self.details.is_empty() {
                     self.focus_menu();
@@ -1857,6 +1864,10 @@ impl App {
                 Page::Home(h) if !h.empty => Some((h.grid.focus(), h.hide)),
                 _ => None,
             };
+            let phone = match &mut self.screen {
+                Page::Home(h) => h.take_phone(),
+                _ => None,
+            };
             let mut view = HomeView::build_with_apps(
                 rows,
                 problems,
@@ -1866,6 +1877,7 @@ impl App {
             if let Some((f, hide)) = was.or(self.saved_focus.take()) {
                 view.restore_focus(f, hide);
             }
+            view.put_phone(phone);
             if matches!(self.screen, Page::Home(_)) {
                 self.screen = Page::Home(Box::new(view));
             }
@@ -2939,6 +2951,7 @@ impl App {
         st.tex.view = (w as u32, h as u32);
         st.tex.ui_scale = lay.scale;
         self.set_input_width(w);
+        self.set_input_screen(w, h);
         self.env.layout = lay;
         p.push_scale_about(0.0, 0.0, lay.scale);
         let m = self.env.settings.overscan as f32 * 0.01;
@@ -3355,6 +3368,29 @@ impl App {
 
     pub fn set_input_width(&mut self, w: f32) {
         self.input.set_width(w);
+    }
+
+    pub fn set_screen_facts(&mut self, density: f32, safe_dp: [f32; 4]) {
+        self.env.screen = crate::layout::ScreenFacts::new(density, safe_dp);
+    }
+
+    fn set_input_screen(&mut self, w: f32, h: f32) {
+        let facts = self.env.screen;
+        self.input.set_scale(glass_bench_core::Scale::fit_touch(
+            w,
+            h,
+            crate::layout::DESIGN_H,
+            crate::layout::MIN_W,
+            facts.density,
+        ));
+        self.input.set_safe_area(facts.safe.into());
+    }
+
+    pub fn phone_home(&self) -> Option<&HomeView> {
+        match &self.screen {
+            Page::Home(h) if h.is_phone() => Some(h),
+            _ => None,
+        }
     }
 
     pub fn settle(&mut self, secs: f32) {
