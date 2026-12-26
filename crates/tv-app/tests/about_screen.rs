@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use glass_bench::winit_keys::{key_name, mods_of};
 use glass_bench_render::Gpu;
 use glass_bench_ui::QrModules;
 use tv_app::app::App;
 use tv_app::device_input::InputRouter;
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
-use glass_bench::winit_keys::{key_name, mods_of};
 use tv_core::about::{self, DONATE_ADDRESS, REPO_URL};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 

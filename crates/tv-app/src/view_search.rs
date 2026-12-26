@@ -22,8 +22,8 @@ use glass_bench_core::text_field::{Edit, TextField};
 mod keys;
 mod phone;
 pub use keys::KEY_ROWS;
-pub use phone::Cell;
 use keys::{key_char, key_grid, key_row, paint_keys};
+pub use phone::Cell;
 
 const PITCH_Y: f32 = 424.0;
 const CLIP_TOP: f32 = 150.0;
@@ -162,7 +162,6 @@ impl SearchView {
             self.rebuild_grid(old);
         }
     }
-
 
     fn rebuild_grid(&mut self, old_cols: usize) {
         let before = self.grid.focus();

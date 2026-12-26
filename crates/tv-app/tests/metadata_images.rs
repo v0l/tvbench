@@ -15,9 +15,12 @@ use tv_core::metadata::*;
 use tv_core::registry::Registry;
 
 fn png(w: u32, h: u32, shade: u8) -> Vec<u8> {
-    let img = image::RgbaImage::from_fn(w, h, |x, y| image::Rgba([shade, (x % 255) as u8, (y % 255) as u8, 255]));
+    let img = image::RgbaImage::from_fn(w, h, |x, y| {
+        image::Rgba([shade, (x % 255) as u8, (y % 255) as u8, 255])
+    });
     let mut out = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
     out
 }
 
@@ -81,7 +84,12 @@ impl MetadataService for Svc {
     fn attribution(&self) -> &'static str {
         ""
     }
-    fn search(&self, _: SearchKind, title: &str, year: Option<u16>) -> MetadataResult<Vec<Candidate>> {
+    fn search(
+        &self,
+        _: SearchKind,
+        title: &str,
+        year: Option<u16>,
+    ) -> MetadataResult<Vec<Candidate>> {
         Ok(vec![Candidate {
             service: TMDB.into(),
             id: title.replace(' ', "_"),
@@ -126,7 +134,9 @@ fn setup(base: &str, on: bool) -> (Enricher, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let config = tv_core::store::config_store(dir.path()).unwrap();
     let library = tv_core::store::library_store(dir.path()).unwrap();
-    let svc = Arc::new(Svc { base: base.to_string() });
+    let svc = Arc::new(Svc {
+        base: base.to_string(),
+    });
     let services: Services = Arc::new(move |_| Some(svc.clone() as Arc<dyn MetadataService>));
     let e = Enricher::new(config, library, services, system_clock());
     if on {
@@ -164,18 +174,37 @@ fn a_poster_and_a_backdrop_are_fetched_once_and_resized_once_into_the_real_cache
     queue(&e, &["Quiet_Harbour_2020"]);
     drain(&mut w);
     let hits = server.hits.lock().unwrap().clone();
-    assert_eq!(hits.iter().filter(|l| l.contains("poster.png")).count(), 1, "{hits:?}");
-    assert_eq!(hits.iter().filter(|l| l.contains("backdrop.png")).count(), 1, "{hits:?}");
-    let line = hits.iter().find(|l| l.contains("poster.png")).unwrap().clone();
+    assert_eq!(
+        hits.iter().filter(|l| l.contains("poster.png")).count(),
+        1,
+        "{hits:?}"
+    );
+    assert_eq!(
+        hits.iter().filter(|l| l.contains("backdrop.png")).count(),
+        1,
+        "{hits:?}"
+    );
+    let line = hits
+        .iter()
+        .find(|l| l.contains("poster.png"))
+        .unwrap()
+        .clone();
     let path = line.split_whitespace().nth(1).unwrap().to_string();
     let poster = format!("{}{}", server.base, path);
     let backdrop = poster.replace("poster.png", "backdrop.png");
     let probe = DiskCache::new(cache_dir.path().to_path_buf(), 1 << 30);
-    let p = probe.get(&key_for(&poster, 240, 360)).expect("poster at the card size");
+    let p = probe
+        .get(&key_for(&poster, 240, 360))
+        .expect("poster at the card size");
     assert_eq!((p.w, p.h), (240, 360));
-    let b = probe.get(&key_for(&backdrop, 512, 288)).expect("backdrop at the backdrop size");
+    let b = probe
+        .get(&key_for(&backdrop, 512, 288))
+        .expect("backdrop at the backdrop size");
     assert_eq!((b.w, b.h), (512, 288));
-    assert!(probe.get(&key_for(&poster, 600, 900)).is_none(), "the full size is never kept");
+    assert!(
+        probe.get(&key_for(&poster, 600, 900)).is_none(),
+        "the full size is never kept"
+    );
 
     e.library().clear_metadata().unwrap();
     drain(&mut w);
@@ -193,7 +222,10 @@ fn the_cache_cap_evicts_the_least_recently_used_image_first() {
     let (e, _d) = setup(&server.base, true);
     let cache_dir = tempfile::tempdir().unwrap();
     let one = (8 + 240 * 360 * 4) as u64;
-    let images = Arc::new(DiskImages::with_cap(cache_dir.path().to_path_buf(), one * 3));
+    let images = Arc::new(DiskImages::with_cap(
+        cache_dir.path().to_path_buf(),
+        one * 3,
+    ));
     let mut w = Worker::new(&e, Arc::new(Up), images.clone());
     let titles = ["Alpha_One", "Beta_Two", "Gamma_Three", "Delta_Four"];
     for t in titles {
@@ -204,7 +236,11 @@ fn the_cache_cap_evicts_the_least_recently_used_image_first() {
     let probe = DiskCache::new(cache_dir.path().to_path_buf(), 1 << 30);
     let has = |t: &str| {
         probe
-            .get(&key_for(&format!("{}/{t}/poster.png", server.base), 240, 360))
+            .get(&key_for(
+                &format!("{}/{t}/poster.png", server.base),
+                240,
+                360,
+            ))
             .is_some()
     };
     assert!(!has("Alpha_One"), "the oldest poster should be gone");
@@ -225,7 +261,10 @@ fn no_image_is_fetched_when_the_source_setting_is_off() {
         .unwrap();
     drain(&mut w);
     assert!(server.hits.lock().unwrap().is_empty());
-    assert!(!images.has(&format!("{}/Forced/poster.png", server.base), ImageKind::Poster));
+    assert!(!images.has(
+        &format!("{}/Forced/poster.png", server.base),
+        ImageKind::Poster
+    ));
 }
 
 #[test]
@@ -241,7 +280,9 @@ fn opening_details_queues_that_item_ahead_of_everything_else() {
             )
         })
         .collect();
-    e.library().work_push_many("folder", &others, "item", 50, 1).unwrap();
+    e.library()
+        .work_push_many("folder", &others, "item", 50, 1)
+        .unwrap();
     let mut a = App::with_data(Data::new(Registry::new()));
     a.start_metadata_with(
         e.clone(),
@@ -253,7 +294,11 @@ fn opening_details_queues_that_item_ahead_of_everything_else() {
         },
     );
     set_mode(e.config(), "folder", Mode::Off).unwrap();
-    let item = MediaItem::new(MediaId::new("folder", "focused"), MediaKind::Movie, "Focused Film");
+    let item = MediaItem::new(
+        MediaId::new("folder", "focused"),
+        MediaKind::Movie,
+        "Focused Film",
+    );
     a.open_details_item(item);
     for _ in 0..60 {
         a.step(1.0 / 60.0);
@@ -263,7 +308,11 @@ fn opening_details_queues_that_item_ahead_of_everything_else() {
         "nothing is queued while the setting is off"
     );
     set_mode(e.config(), "folder", Mode::Tmdb).unwrap();
-    let item = MediaItem::new(MediaId::new("folder", "focused2"), MediaKind::Movie, "Focused Film");
+    let item = MediaItem::new(
+        MediaId::new("folder", "focused2"),
+        MediaKind::Movie,
+        "Focused Film",
+    );
     a.open_details_item(item);
     let mut found = None;
     tv_wait::until("the details item to be queued", || {
@@ -272,7 +321,10 @@ fn opening_details_queues_that_item_ahead_of_everything_else() {
         found.is_some()
     });
     let row = found.expect("the details item was queued");
-    assert!(row.priority >= tv_store::work::PRIORITY_DETAILS || row.state != tv_store::WorkState::Pending);
+    assert!(
+        row.priority >= tv_store::work::PRIORITY_DETAILS
+            || row.state != tv_store::WorkState::Pending
+    );
     let counts = Arc::new(AtomicUsize::new(0));
     let _ = counts;
     tv_app::config::override_config_dir_on_this_thread(None);

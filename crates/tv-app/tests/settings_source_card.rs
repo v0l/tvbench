@@ -45,8 +45,14 @@ fn the_source_card_stacks_its_name_above_five_buttons_that_fit_and_are_touchable
             }
         }
         for (c, r) in rects.iter().enumerate() {
-            let (x, y, rw, rh) = (r.x * lay.scale, r.y * lay.scale, r.w * lay.scale, r.h * lay.scale);
-            let overlaps = name.1 < x + rw && x < name.1 + name.3 && name.2 < y + rh && y < name.2 + name.4;
+            let (x, y, rw, rh) = (
+                r.x * lay.scale,
+                r.y * lay.scale,
+                r.w * lay.scale,
+                r.h * lay.scale,
+            );
+            let overlaps =
+                name.1 < x + rw && x < name.1 + name.3 && name.2 < y + rh && y < name.2 + name.4;
             if overlaps {
                 failures.push(format!("{w}x{h}: the name overlaps button {c}"));
             }

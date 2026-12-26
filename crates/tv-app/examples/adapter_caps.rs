@@ -15,15 +15,24 @@ fn main() {
     ];
     for adapter in adapters {
         let info = adapter.get_info();
-        println!("adapter {} backend {:?} type {:?} driver {}", info.name, info.backend, info.device_type, info.driver);
+        println!(
+            "adapter {} backend {:?} type {:?} driver {}",
+            info.name, info.backend, info.device_type, info.driver
+        );
         println!("features {:?}", adapter.features());
         let limits = adapter.limits();
-        println!("max_texture_dimension_2d {}", limits.max_texture_dimension_2d);
+        println!(
+            "max_texture_dimension_2d {}",
+            limits.max_texture_dimension_2d
+        );
         println!("max_buffer_size {}", limits.max_buffer_size);
         println!("downlevel {:?}", adapter.get_downlevel_capabilities().flags);
         for f in formats {
             let caps = adapter.get_texture_format_features(f);
-            println!("format {:?} usages {:?} flags {:?}", f, caps.allowed_usages, caps.flags);
+            println!(
+                "format {:?} usages {:?} flags {:?}",
+                f, caps.allowed_usages, caps.flags
+            );
         }
     }
 }

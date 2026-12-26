@@ -184,13 +184,7 @@ pub struct StatsHits {
     pub cols: Vec<Rect>,
 }
 
-pub fn panel_height(
-    lay: &Layout,
-    placed: &Placed,
-    content_h: f32,
-    m: &Metrics,
-    top: f32,
-) -> f32 {
+pub fn panel_height(lay: &Layout, placed: &Placed, content_h: f32, m: &Metrics, top: f32) -> f32 {
     let room = (placed.bar.y - m.gap * 2.0 - top.max(0.0)).max(m.min_h);
     let cap = (lay.full.h * MAX_HEIGHT_FRACTION).min(room);
     (m.head + content_h + m.foot).min(cap)
@@ -286,7 +280,15 @@ struct Frame<'a> {
     metrics: Metrics,
 }
 
-fn build_row(t: &mut Tree, n: usize, r: &Row, narrow: bool, col_w: f32, focused: bool, m: &Metrics) {
+fn build_row(
+    t: &mut Tree,
+    n: usize,
+    r: &Row,
+    narrow: bool,
+    col_w: f32,
+    focused: bool,
+    m: &Metrics,
+) {
     let button_w = r.action.map_or(0.0, |_| m.action_w + 16.0);
     let ih = if narrow { m.narrow_row_h } else { m.row_h };
     t.list_row(ROW.index(n as u32))
@@ -348,7 +350,10 @@ fn build_column(t: &mut Tree, idx: usize, f: &Frame) {
                 t.spacer().flex(0.0).h(ih);
             }
             Item::Title(title) => {
-                t.row().h(f.metrics.title_row_h).w(f.col_w).align(Align::Center);
+                t.row()
+                    .h(f.metrics.title_row_h)
+                    .w(f.col_w)
+                    .align(Align::Center);
                 t.spacer().flex(0.0).w(16.0);
                 t.label(title)
                     .role(Role::Body)
@@ -363,7 +368,15 @@ fn build_column(t: &mut Tree, idx: usize, f: &Frame) {
             }
             Item::Row(r, narrow) => {
                 let focused = f.focus_in[idx] == Some(row_no);
-                build_row(t, f.base[idx] + row_no, r, narrow, f.col_w, focused, &f.metrics);
+                build_row(
+                    t,
+                    f.base[idx] + row_no,
+                    r,
+                    narrow,
+                    f.col_w,
+                    focused,
+                    &f.metrics,
+                );
                 row_no += 1;
             }
         }

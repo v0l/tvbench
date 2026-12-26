@@ -15,6 +15,9 @@ fn main() {
         std::thread::sleep(Duration::from_millis(50));
     }
     for a in core.media_info().audio_tracks {
-        println!("{} id={:?} lang={:?} title={:?}", a.index, a.id, a.language, a.title);
+        println!(
+            "{} id={:?} lang={:?} title={:?}",
+            a.index, a.id, a.language, a.title
+        );
     }
 }

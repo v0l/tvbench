@@ -36,7 +36,11 @@ fn over(alpha: f32, bg: [f32; 3]) -> [f32; 3] {
 }
 
 fn needed(font_px: f32) -> f32 {
-    if font_px < LARGE_TEXT_PX { AA_SMALL } else { AA_LARGE }
+    if font_px < LARGE_TEXT_PX {
+        AA_SMALL
+    } else {
+        AA_LARGE
+    }
 }
 
 fn check(high: bool) -> Vec<String> {
@@ -68,7 +72,10 @@ fn check(high: bool) -> Vec<String> {
         let (row, _) = a.focused().unwrap();
         let rect = a.slot_rect(row, 0).unwrap();
         let s = Layout::new(w, h, 0).scale;
-        let (px, py) = (((rect.x + 6.0) * s) as usize, (rect.center().1 * s) as usize);
+        let (px, py) = (
+            ((rect.x + 6.0) * s) as usize,
+            (rect.center().1 * s) as usize,
+        );
         let i = (py * fw as usize + px) * 4;
         let bg = [0, 1, 2].map(|k| rgba[i + k] as f32 / 255.0);
         let boxes = st.r.measured_text_boxes(&p);
@@ -82,11 +89,17 @@ fn check(high: bool) -> Vec<String> {
             })
             .collect();
         if inside.is_empty() {
-            failures.push(format!("{kind} high={high}: no text inside the focused row"));
+            failures.push(format!(
+                "{kind} high={high}: no text inside the focused row"
+            ));
         }
         for b in inside {
             let font = b.4 / 1.25;
-            let alpha = if b.0 == pref.label() { LABEL_ALPHA } else { DIM_ALPHA };
+            let alpha = if b.0 == pref.label() {
+                LABEL_ALPHA
+            } else {
+                DIM_ALPHA
+            };
             let r = ratio(over(alpha, bg), bg);
             if r < needed(font) {
                 failures.push(format!(

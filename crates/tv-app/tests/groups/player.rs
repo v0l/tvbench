@@ -22,6 +22,8 @@ mod info_panel_reach;
 mod info_panel_window_edge;
 #[path = "../overlay_effect_stills.rs"]
 mod overlay_effect_stills;
+#[path = "../phone_player.rs"]
+mod phone_player;
 #[path = "../play_claim.rs"]
 mod play_claim;
 #[path = "../playback_info_panel.rs"]
@@ -36,8 +38,6 @@ mod player_flow;
 mod player_pointer;
 #[path = "../quality_parity.rs"]
 mod quality_parity;
-#[path = "../phone_player.rs"]
-mod phone_player;
 #[path = "../real_probe.rs"]
 mod real_probe;
 #[path = "../stalled_open.rs"]

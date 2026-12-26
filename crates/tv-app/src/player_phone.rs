@@ -10,9 +10,7 @@ use crate::overlay_view::{
 use crate::phone_page::{PAD, TOUCH};
 use crate::playback::{Flow, Phase};
 use crate::stage::Stage;
-use crate::transport_bar::{
-    SeekStyle, TabStyle, show_seek_style, show_subtitle, show_tabs_style,
-};
+use crate::transport_bar::{SeekStyle, TabStyle, show_seek_style, show_subtitle, show_tabs_style};
 use crate::ui::{self, glass, ink};
 
 const BAR_VPAD: f32 = 12.0;
@@ -59,7 +57,6 @@ pub struct PhoneGeom {
     pub seek: Rect,
     pub chips: Vec<(Chip, Rect)>,
     pub cols: usize,
-    pub portrait: bool,
 }
 
 fn inner(phone: &PhoneScreen) -> (f32, f32) {
@@ -110,7 +107,6 @@ pub fn place(v: &View, phone: &PhoneScreen) -> PhoneGeom {
         seek,
         chips,
         cols,
-        portrait: phone.height >= phone.width,
     }
 }
 
@@ -164,7 +160,10 @@ pub fn paint(
                 _ => String::new(),
             };
             let reduced = st.reduced;
-            let centre = (phone.width * 0.5, (phone.height * 0.42).min(ceiling - 84.0) + 42.0);
+            let centre = (
+                phone.width * 0.5,
+                (phone.height * 0.42).min(ceiling - 84.0) + 42.0,
+            );
             st.cards.busy_pill_look(
                 p,
                 crate::phone_page::sheet_look(),
@@ -175,7 +174,10 @@ pub fn paint(
             );
         }
         if let Some(sk) = skip_label(s) {
-            let right_top = (phone.width - phone.safe[2] - PAD, (ceiling - 88.0).max(phone.safe[1]));
+            let right_top = (
+                phone.width - phone.safe[2] - PAD,
+                (ceiling - 88.0).max(phone.safe[1]),
+            );
             hits.skip = Some(to_design(
                 st.cards.skip_button_look(
                     p,
@@ -203,7 +205,11 @@ pub fn paint(
                     crate::phone_page::sheet_look(),
                     rect,
                     &[
-                        crate::overlay_cards::CardLine::new(&head, glass_bench_widgets::Role::Body, 1),
+                        crate::overlay_cards::CardLine::new(
+                            &head,
+                            glass_bench_widgets::Role::Body,
+                            1,
+                        ),
                         crate::overlay_cards::CardLine::new(
                             &n.title,
                             glass_bench_widgets::Role::Title,
@@ -273,16 +279,19 @@ pub fn paint(
                 level_bar(p, &skin, track, level);
             }
         }
-        if card_open
-            && let Some(info) = v.programme
-        {
+        if card_open && let Some(info) = v.programme {
             let rect = Rect::new(geom.bar.x, geom.bar.y - 16.0 - card_h, geom.bar.w, card_h);
             st.programme_card.summary(p, rect, info, true, 1.0);
             hits.programme = Some(to_design(rect, k));
         }
         hits.bar = Some(to_design(geom.bar, k));
-        hits.seek = Some(to_design(geom.seek_row, k));
-        hits.chips = geom.chips.iter().map(|(c, r)| (*c, to_design(*r, k))).collect();
+        let track = Rect::new(geom.seek.x, geom.seek_row.y, geom.seek.w, geom.seek_row.h);
+        hits.seek = Some(to_design(track, k));
+        hits.chips = geom
+            .chips
+            .iter()
+            .map(|(c, r)| (*c, to_design(*r, k)))
+            .collect();
         p.pop_alpha();
     }
     if s.phase == Phase::Paused
@@ -348,7 +357,11 @@ pub fn paint(
                 ),
                 seek: geom.seek,
             };
-            (sheet_bottom + crate::info_panel::PHONE.gap, sheet_top + tab_space, tabbed.then_some(tp))
+            (
+                sheet_bottom + crate::info_panel::PHONE.gap,
+                sheet_top + tab_space,
+                tabbed.then_some(tp),
+            )
         };
         let menu_placed = Placed {
             chips: geom.chips.clone(),
@@ -372,7 +385,12 @@ pub fn paint(
                     (panel.rect, Vec::new())
                 }
                 None => (
-                    Rect::new(menu_placed.bar.x, menu_placed.bar.y - 24.0, menu_placed.bar.w, 0.0),
+                    Rect::new(
+                        menu_placed.bar.x,
+                        menu_placed.bar.y - 24.0,
+                        menu_placed.bar.w,
+                        0.0,
+                    ),
                     Vec::new(),
                 ),
             }
@@ -395,7 +413,12 @@ pub fn paint(
                     (rect, rows)
                 }
                 None => (
-                    Rect::new(menu_placed.bar.x, menu_placed.bar.y - 24.0, menu_placed.bar.w, 0.0),
+                    Rect::new(
+                        menu_placed.bar.x,
+                        menu_placed.bar.y - 24.0,
+                        menu_placed.bar.w,
+                        0.0,
+                    ),
                     Vec::new(),
                 ),
             }
@@ -407,11 +430,19 @@ pub fn paint(
         };
         if let Some(tp) = &tabs {
             let tab_hits = show_tabs_style(st, p, v, *menu, tp, accent, PHONE_TABS);
-            hits.tabs = tab_hits.into_iter().map(|(m, r)| (m, to_design(r, k))).collect();
+            hits.tabs = tab_hits
+                .into_iter()
+                .map(|(m, r)| (m, to_design(r, k)))
+                .collect();
         }
         hits.menu_rect = Some(to_design(rect, k));
-        hits.menu = rows.into_iter().map(|(i, r)| (i, to_design(r, k))).collect();
+        hits.menu = rows
+            .into_iter()
+            .map(|(i, r)| (i, to_design(r, k)))
+            .collect();
         hits.list_area = areas.into_iter().map(|r| to_design(r, k)).collect();
+        hits.list_unit = k;
+        hits.menu_row = mp.row_h * k;
     }
     p.pop_transform();
     hits

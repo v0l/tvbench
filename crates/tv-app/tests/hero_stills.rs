@@ -30,7 +30,8 @@ impl Fetcher for Fake {
             let px = x as f32 * sw as f32 / w as f32;
             let py = y as f32 * sh as f32 / h as f32;
             let grid = (px % 96.0 < 2.0 || py % 96.0 < 2.0) as u8 * 180;
-            let ring = (((fx - 0.5).powi(2) + ((fy - 0.5) * 0.5625).powi(2)).sqrt() * sw as f32 / 12.0)
+            let ring = (((fx - 0.5).powi(2) + ((fy - 0.5) * 0.5625).powi(2)).sqrt() * sw as f32
+                / 12.0)
                 .sin()
                 > 0.0;
             let base = if ring { 70 } else { 20 };
@@ -75,7 +76,11 @@ fn shot(dir: &str, name: &str, src: (u32, u32), win: (u32, u32), before: bool) {
     }
     let it = item(src);
     let mut bd = Backdrop::default();
-    let want = if before { 512 } else { win.0.min(src.0).min(3840) };
+    let want = if before {
+        512
+    } else {
+        win.0.min(src.0).min(3840)
+    };
     let (w, h) = (win.0 as f32, win.1 as f32);
     st.tex.view = win;
     st.tex.ui_scale = 1.0;
@@ -92,7 +97,11 @@ fn shot(dir: &str, name: &str, src: (u32, u32), win: (u32, u32), before: bool) {
     }
     let mut p = Painter::new(w, h);
     bd.paint(&mut st, &mut p, Rect::new(0.0, 0.0, w, h), (0.0, 0.0));
-    p.fill(Rect::new(0.0, h * 0.6, w, h * 0.4), 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
+    p.fill(
+        Rect::new(0.0, h * 0.6, w, h * 0.4),
+        0.0,
+        Color::new(0.0, 0.0, 0.0, 0.35),
+    );
     st.r.render(&p).unwrap();
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     glass_bench_render::image_out::write_png(
@@ -113,7 +122,13 @@ fn hero_stills_when_asked() {
     for (src, label) in [((1920, 1080), "src1080"), ((3840, 2160), "src2160")] {
         for win in [(1280, 720), (1920, 1080), (3840, 2160), (390, 844)] {
             for (before, tag) in [(true, "before"), (false, "after")] {
-                shot(&dir, &format!("hero_{label}_{}x{}_{tag}", win.0, win.1), src, win, before);
+                shot(
+                    &dir,
+                    &format!("hero_{label}_{}x{}_{tag}", win.0, win.1),
+                    src,
+                    win,
+                    before,
+                );
             }
         }
     }

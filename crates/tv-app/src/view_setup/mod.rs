@@ -1,9 +1,9 @@
 mod paint;
 
-use glass_bench_render::Painter;
 use glass_bench_core::focus::Key;
 use glass_bench_core::geom::Rect;
 use glass_bench_core::motion::{Spring, Tween, curve, spring_cfg, time};
+use glass_bench_render::Painter;
 use tv_core::setup::Runner;
 use tv_core::setup::machine::{Event, Screen, Setup};
 

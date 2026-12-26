@@ -1,5 +1,8 @@
 use glass_bench_core::focus::Key;
 
+pub const SKIP_BACK_SECS: f64 = 10.0;
+pub const SKIP_FORWARD_SECS: f64 = 30.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chip {
     PlayPause,
@@ -473,8 +476,8 @@ impl Overlay {
                     Action::None
                 }
             }
-            Some(Chip::Back10) => Action::SeekBy(-10.0),
-            Some(Chip::Forward30) => Action::SeekBy(30.0),
+            Some(Chip::Back10) => Action::SeekBy(-SKIP_BACK_SECS),
+            Some(Chip::Forward30) => Action::SeekBy(SKIP_FORWARD_SECS),
             Some(Chip::Volume) => Action::ToggleMute,
             Some(Chip::Audio) => open(self, Menu::Audio),
             Some(Chip::Subtitles) => open(self, Menu::Subtitles),

@@ -48,7 +48,8 @@ fn a_copy_of_the_real_config_imports_once_and_keeps_its_settings() {
         .collect();
     println!("first start {first:?}, providers {ids:?}");
     assert!(!ids.is_empty());
-    let book = tv_providers::tuner::book::ChannelBook::load(&tv_providers::tuner::book::path_for("sat"));
+    let book =
+        tv_providers::tuner::book::ChannelBook::load(&tv_providers::tuner::book::path_for("sat"));
     println!("channel book: {} services", book.services.len());
     assert!(book.services.len() >= 500);
     let mut names: Vec<String> = std::fs::read_dir(&dir)
@@ -69,7 +70,8 @@ fn a_copy_of_the_real_config_imports_once_and_keeps_its_settings() {
     println!("second start {second:?}, providers {again}");
     assert_eq!(again, ids.len());
     assert_eq!(app.env.settings.scroll_anchor, 0.5);
-    let book = tv_providers::tuner::book::ChannelBook::load(&tv_providers::tuner::book::path_for("sat"));
+    let book =
+        tv_providers::tuner::book::ChannelBook::load(&tv_providers::tuner::book::path_for("sat"));
     assert!(book.services.len() >= 500);
     assert!(tv_core::store::take_import_reports(&dir).is_empty());
     let _ = std::fs::remove_dir_all(dir);

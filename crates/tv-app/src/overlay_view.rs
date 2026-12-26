@@ -41,6 +41,8 @@ pub struct PlayerHits {
     pub panel_back: Option<Rect>,
     pub tabs: Vec<(Menu, Rect)>,
     pub list_area: Vec<Rect>,
+    pub list_unit: f32,
+    pub menu_row: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -501,6 +503,8 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         hits.menu_rect = Some(rect);
         hits.menu = rows;
         hits.list_area = areas;
+        hits.list_unit = 1.0;
+        hits.menu_row = MENU_ROW_H;
     }
     hits
 }
@@ -651,7 +655,17 @@ pub fn show_menu(
         _ => usize::MAX,
     };
     let title = menu_title(menu);
-    let MenuPlace { w, head, row_h, top, look, full_w, room_slack, min_rows, gap } = *place;
+    let MenuPlace {
+        w,
+        head,
+        row_h,
+        top,
+        look,
+        full_w,
+        room_slack,
+        min_rows,
+        gap,
+    } = *place;
     let room = (placed.bar.y - room_slack - top).max(row_h * min_rows as f32);
     let rows_fit = (((room - head - 24.0) / row_h).floor() as usize).max(min_rows);
     let total = items.len();

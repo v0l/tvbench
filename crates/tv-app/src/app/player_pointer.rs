@@ -4,6 +4,7 @@ use glass_bench_core::input::{Device, Point};
 use glass_bench_core::scale::DOUBLE_TAP_DP;
 
 use super::App;
+use crate::overlay::{SKIP_BACK_SECS, SKIP_FORWARD_SECS};
 
 impl App {
     pub fn register_seek_bar(&mut self) {
@@ -113,6 +114,11 @@ impl App {
         if self.controls.overlay.focus.menu().is_some() {
             return false;
         }
+        if self.second_tap(p) {
+            self.controls.tap = None;
+            self.skip_by_tap(x);
+            return true;
+        }
         let on_control = hits.chips.iter().any(|(_, r)| r.contains(x, y))
             || hits.skip.is_some_and(|r| r.contains(x, y))
             || hits.card.is_some_and(|r| r.contains(x, y))
@@ -122,26 +128,9 @@ impl App {
             self.controls.tap = None;
             return false;
         }
-        let on_bar = hits.bar.is_some_and(|r| r.contains(x, y));
-        let double = !on_bar
-            && self.controls.tap.is_some_and(|(t, tx, ty)| {
-                let reach = self.env.screen.density * DOUBLE_TAP_DP;
-                self.now - t <= TAP_MAX_SECS
-                    && ((p.x - tx).powi(2) + (p.y - ty).powi(2)).sqrt() <= reach
-            });
-        if double {
+        if hits.bar.is_some_and(|r| r.contains(x, y)) {
             self.controls.tap = None;
-            let live = self
-                .playback
-                .session
-                .as_ref()
-                .is_some_and(|s| s.live);
             self.controls.overlay.idle = 0.0;
-            if !live {
-                let half = self.env.layout.w * 0.5;
-                let step = if x < half { -10.0 } else { 30.0 };
-                self.playback.player.seek(step);
-            }
             return true;
         }
         self.controls.tap = Some((self.now, p.x, p.y));
@@ -152,6 +141,27 @@ impl App {
             self.controls.overlay.show(&cx);
         }
         true
+    }
+
+    pub(super) fn second_tap(&self, p: Point) -> bool {
+        let reach = self.env.screen.density * DOUBLE_TAP_DP;
+        self.playback.is_active()
+            && self.controls.tap.is_some_and(|(t, x, y)| {
+                self.now - t <= TAP_MAX_SECS && (p.x - x).hypot(p.y - y) <= reach
+            })
+    }
+
+    fn skip_by_tap(&mut self, x: f32) {
+        self.controls.overlay.idle = 0.0;
+        if self.playback_is_live() {
+            return;
+        }
+        let step = if x < self.env.layout.w * 0.5 {
+            -SKIP_BACK_SECS
+        } else {
+            SKIP_FORWARD_SECS
+        };
+        self.playback.player.seek(step);
     }
 
     pub(super) fn player_seek(&mut self, fraction: f32, released: bool) {
@@ -196,16 +206,15 @@ impl App {
             return;
         };
         let areas = self.player_hits.list_area.clone();
+        let (unit, row) = (self.player_hits.list_unit, self.player_hits.menu_row);
         let Some(col) = areas.iter().position(|r| r.contains(x, y)) else {
             return;
         };
         self.controls.overlay.idle = 0.0;
         if menu == crate::overlay::Menu::Stats {
-            self.controls.info_scroll[col.min(1)].scroll(dy, touch);
+            self.controls.info_scroll[col.min(1)].scroll(dy / unit, touch);
         } else {
-            self.controls
-                .menu_scroll
-                .scroll(dy / crate::overlay_view::MENU_ROW_H, touch);
+            self.controls.menu_scroll.scroll(dy / row, touch);
         }
     }
 }

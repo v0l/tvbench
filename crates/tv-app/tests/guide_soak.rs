@@ -11,7 +11,8 @@ use tv_providers::tuner::{
     FrontendCaps, Reading, System, TsStream, Tune, TunerBackend, TunerError,
 };
 
-const CAPTURE: &[u8] = include_bytes!("../../tv-providers/tests/fixtures/satip/astra_10847_v_tables.ts");
+const CAPTURE: &[u8] =
+    include_bytes!("../../tv-providers/tests/fixtures/satip/astra_10847_v_tables.ts");
 
 struct Air;
 struct Feed {
@@ -45,7 +46,11 @@ impl TunerBackend for Air {
         })
     }
     fn open(&self, tune: &Tune, _pids: &[u16]) -> Result<Box<dyn TsStream>, TunerError> {
-        let data = if tune.freq_khz == 10_847_000 { CAPTURE.to_vec() } else { Vec::new() };
+        let data = if tune.freq_khz == 10_847_000 {
+            CAPTURE.to_vec()
+        } else {
+            Vec::new()
+        };
         Ok(Box::new(Feed { data, at: 0 }))
     }
     fn stream_url(&self, _tune: &Tune, _pids: &[u16]) -> String {
@@ -83,7 +88,10 @@ fn thread_ticks() -> u64 {
 #[test]
 #[ignore]
 fn live_screen_with_the_guide_worker_keeps_memory_flat_and_idles_quietly() {
-    let secs: u64 = std::env::var("TVBENCH_SOAK_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(180);
+    let secs: u64 = std::env::var("TVBENCH_SOAK_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(180);
     let dir = std::env::temp_dir().join(format!("tvb-soak-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -111,7 +119,12 @@ fn live_screen_with_the_guide_worker_keeps_memory_flat_and_idles_quietly() {
             hd: false,
         });
     }
-    ChannelBook { services, ..ChannelBook::default() }.save(&book::path_for("bg")).unwrap();
+    ChannelBook {
+        services,
+        ..ChannelBook::default()
+    }
+    .save(&book::path_for("bg"))
+    .unwrap();
     let mut r = Registry::new();
     r.add_instance(
         ProviderEntry {
@@ -147,7 +160,12 @@ fn live_screen_with_the_guide_worker_keeps_memory_flat_and_idles_quietly() {
         std::thread::sleep(Duration::from_millis(250));
         let t = start.elapsed().as_secs();
         if t >= next_print {
-            println!("t={t}s rss={} kB threads={} steps_started={}", rss_kb(), threads(), a.guide.steps_started);
+            println!(
+                "t={t}s rss={} kB threads={} steps_started={}",
+                rss_kb(),
+                threads(),
+                a.guide.steps_started
+            );
             next_print += 5;
         }
         if idle_from.is_none() && t >= 20 {

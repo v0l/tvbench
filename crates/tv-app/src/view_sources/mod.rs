@@ -3,10 +3,10 @@ mod rows;
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use glass_bench_render::Painter;
 use glass_bench_core::focus::{Focus, Key, Nav};
 use glass_bench_core::geom::Rect;
 use glass_bench_core::motion::{Spring, Tween, curve, spring_cfg, time};
+use glass_bench_render::Painter;
 use tv_core::registry::Registry;
 use tv_core::sources::editor::{
     Editor, Effect, Event, Mode, Outcome, Reply, Stage, TestState, run_effect,
