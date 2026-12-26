@@ -565,48 +565,51 @@ fn conform(w: f32, h: f32, screens: &[&str]) {
 }
 
 macro_rules! walked_at {
-    ($long:ident, $rest:ident, $size:expr) => {
-        #[test]
-        fn $long() {
-            let (w, h) = SIZES[$size];
-            conform(w, h, &SCREENS[..LONG_LISTS]);
-        }
+    ($at:ident, $size:expr, $($long:ident $screen:literal),+) => {
+        mod $at {
+            use super::*;
 
-        #[test]
-        fn $rest() {
-            let (w, h) = SIZES[$size];
-            conform(w, h, &SCREENS[LONG_LISTS..]);
+            $(
+                #[test]
+                fn $long() {
+                    let (w, h) = SIZES[$size];
+                    conform(w, h, &SCREENS[$screen..=$screen]);
+                }
+            )+
+
+            #[test]
+            fn every_row_reaches_the_anchor_line_down_to_the_last() {
+                let (w, h) = SIZES[$size];
+                conform(w, h, &SCREENS[LONG_LISTS..]);
+            }
+
+            const _: () = assert!([$($screen),+].len() == LONG_LISTS);
         }
     };
 }
 
-walked_at!(
-    long_lists_reach_the_anchor_line_at_1280x720,
-    every_row_reaches_the_anchor_line_down_to_the_last_at_1280x720,
-    0
-);
-walked_at!(
-    long_lists_reach_the_anchor_line_at_1920x1080,
-    every_row_reaches_the_anchor_line_down_to_the_last_at_1920x1080,
-    1
-);
-walked_at!(
-    long_lists_reach_the_anchor_line_at_3840x2160,
-    every_row_reaches_the_anchor_line_down_to_the_last_at_3840x2160,
-    2
-);
-walked_at!(
-    long_lists_reach_the_anchor_line_at_390x844,
-    every_row_reaches_the_anchor_line_down_to_the_last_at_390x844,
-    3
-);
-walked_at!(
-    long_lists_reach_the_anchor_line_at_412x900,
-    every_row_reaches_the_anchor_line_down_to_the_last_at_412x900,
-    4
-);
-walked_at!(
-    long_lists_reach_the_anchor_line_at_2560x1440,
-    every_row_reaches_the_anchor_line_down_to_the_last_at_2560x1440,
-    5
+macro_rules! walked_at_each_size {
+    ($($at:ident $size:literal),+) => {
+        $(
+            walked_at!(
+                $at,
+                $size,
+                home100_reaches_the_anchor_line 0,
+                library_big_reaches_the_anchor_line 1,
+                movies_big_reaches_the_anchor_line 2,
+                live_list545_reaches_the_anchor_line 3,
+                live_grid545_reaches_the_anchor_line 4
+            );
+        )+
+        const _: () = assert!([$($size),+].len() == SIZES.len());
+    };
+}
+
+walked_at_each_size!(
+    at_1280x720 0,
+    at_1920x1080 1,
+    at_3840x2160 2,
+    at_390x844 3,
+    at_412x900 4,
+    at_2560x1440 5
 );

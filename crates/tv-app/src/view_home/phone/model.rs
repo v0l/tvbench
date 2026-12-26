@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use tv_core::media::MediaItem;
 use tv_core::provider::RowRole;
 
@@ -14,7 +16,7 @@ pub(super) struct Model {
 }
 
 fn entries(rows: &[HomeRow], roles: &[RowRole], filter: Filter) -> Vec<(usize, usize)> {
-    let mut seen = Vec::new();
+    let mut seen = HashSet::new();
     let mut out = Vec::new();
     for role in roles {
         for (r, row) in rows.iter().enumerate() {
@@ -25,8 +27,7 @@ fn entries(rows: &[HomeRow], roles: &[RowRole], filter: Filter) -> Vec<(usize, u
                 continue;
             }
             for (i, b) in items.iter().enumerate() {
-                if filter.keeps(&b.item.kind) && !seen.contains(&b.item.id) {
-                    seen.push(b.item.id.clone());
+                if filter.keeps(&b.item.kind) && seen.insert(&b.item.id) {
                     out.push((r, i));
                 }
             }
