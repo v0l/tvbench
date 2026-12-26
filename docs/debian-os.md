@@ -1,6 +1,6 @@
 # Debian OS
 
-The Debian image is a Raspberry Pi OS Lite (Debian 13, trixie, arm64) image with the tvbench packages installed on top. Nothing here has run on a Pi yet, see [status.md](status.md). The image is booted in qemu by `scripts/check-debian-image.sh --boot`, see Boot test below.
+The Debian image is a Raspberry Pi OS Lite (Debian 13, trixie, arm64) image with the tvbench packages installed on top. Nothing here has run on a Pi yet, see [status.md](status.md). The image is booted in qemu by `scripts/check-debian-boot.sh`, see Boot test below.
 
 ## Build
 
@@ -13,7 +13,7 @@ All of it runs inside an arm64 Linux machine as root. The image build refuses an
 | package check | `scripts/check-deb.sh plain.deb os.deb` | fails if the plain package holds OS code or the OS package lacks it |
 | image | `TVBENCH_SSH_KEYS=key.pub scripts/build rpi5 --release` | `dist/rpi5/tvbench-rpi5.img` |
 | image check | `scripts/check-rpi-image.sh IMAGE SOURCE_TABLE` | mounts the image read only and checks it |
-| boot test | `scripts/check-debian-image.sh --boot IMAGE` | boots the image in qemu and checks ssh, first boot, failed units and the launcher |
+| boot test | `scripts/check-debian-boot.sh IMAGE` | boots the image in qemu and checks ssh, first boot, failed units and the launcher |
 | script tests | `scripts/test-debian-scripts.sh` | bash, shellcheck, deb contents, maintainer scripts in a fake root |
 
 `build-deb.sh` refuses a binary that `file` does not report as aarch64. `build-rpi-image.sh` unpacks the official Lite image (about 536 MB) into `TVBENCH_CACHE_DIR`, checks its published sha256, installs the two packages over the unpacked root with `dpkg`, and writes the result.
@@ -24,7 +24,7 @@ Raspberry Pi OS Lite arm64 from `downloads.raspberrypi.com/raspios_lite_arm64/im
 
 First boot on this image is cloud-init with the NoCloud source, `seedfrom: file:///boot/firmware`, set in `/etc/cloud/cloud.cfg.d/99_raspberry-pi.cfg` and read from `user-data`, `meta-data` and `network-config` on the boot partition. This was read from the image itself, because the Raspberry Pi documentation site refused automated reads.
 
-The builder removes the three seed files, creates `/etc/cloud/cloud-init.disabled`, disables `userconfig.service`, `sshswitch.service` and `avahi-daemon.service`, and masks `getty@tty1.service` so no login prompt or user wizard appears. `scripts/check-debian-image.sh` mounts the finished image and asserts each of these.
+The builder removes the three seed files, creates `/etc/cloud/cloud-init.disabled`, disables `userconfig.service`, `sshswitch.service` and `avahi-daemon.service`, and masks `getty@tty1.service` so no login prompt or user wizard appears. `scripts/check-rpi-image.sh` mounts the finished image and asserts each of these.
 
 ## Paths
 
@@ -42,7 +42,7 @@ The Buildroot layout (read only root, a `/data` partition, `/boot` as the FAT pa
 
 ## Flashing
 
-The image is 4,185,915,392 bytes, so the card must be 8 GB or larger. The image has its own partition table (FAT boot partition and an ext4 root) and the root grows to the card on first boot (check the card with `scripts/verify-card.sh` before ejecting). The Pi 5 in use has a Buildroot card already in it, so flash a second card and keep that one as the way back. `TVBENCH_SSH_KEYS` must be the real public key, and `scripts/check-debian-image.sh` compares its fingerprint with the one in the image.
+The image is 4,185,915,392 bytes, so the card must be 8 GB or larger. The image has its own partition table (FAT boot partition and an ext4 root) and the root grows to the card on first boot (check the card with `scripts/verify-card.sh` before ejecting). The Pi 5 in use has a Buildroot card already in it, so flash a second card and keep that one as the way back. `TVBENCH_SSH_KEYS` must be the real public key, and `scripts/check-rpi-image.sh` compares its fingerprint with the one in the image.
 
 Read the key in the image without mounting it (the root partition starts at sector 1064960, byte 545259520):
 
@@ -91,7 +91,7 @@ Lintian on both packages reports only warnings: `maintainer-script-calls-systemc
 
 ## Kernel and drivers
 
-The image carries `linux-image-rpi-2712` 6.18.65. Its modules include `vc4`, `v3d`, `rpi-hevc-dec` and `cec`, which `scripts/check-debian-image.sh` asserts. Whether HEVC decodes through V4L2 stateless on a Pi 5, the 10 bit HDMI link and CEC standby are not verified on hardware.
+The image carries `linux-image-rpi-2712` 6.18.65. Its modules include `vc4`, `v3d`, `rpi-hevc-dec` and `cec`, which `scripts/check-rpi-image.sh` asserts. Whether HEVC decodes through V4L2 stateless on a Pi 5, the 10 bit HDMI link and CEC standby are not verified on hardware.
 
 ## Updates and recovery
 
@@ -113,7 +113,7 @@ A Pi 5 cannot be emulated, so `scripts/qemu-boot-debian.sh` boots the same root 
 
 Proven in qemu: ssh with the user's key, first boot key generation, the unit and group set, journald persistence. The launcher starts without cage and presents through KMS. Under qemu on virtio-gpu there is no V3D, so it takes the dumb buffer readback path and wrote the first frame marker once the virtio-gpu module was loaded; the launcher waits up to `TVBENCH_CARD_WAIT_SECS` (default 60) for a DRM card, because the module loads after the unit starts. The qemu harness used to mask `boot-firmware.mount` on the kernel command line. `local-fs.target` requires that mount, so a masked unit made systemd refuse the whole target in about two boots out of three, and the generated `usr-lib-modules-*.mount` for the modules disk then never started, so `virtio_gpu` never loaded and `/dev/dri` never existed. The harness now leaves it unmasked: the mount comes from `/etc/fstab` and the virtual disk has the same boot partition. `check-debian-boot.sh` asserts that the modules mount is active and that a DRM card appears within 60 s, with a clear failure line instead of a timeout.
 
-Image `f73ac4fce3d6018459b9563a3d6040f36cfe11cc3969b29a5882608d7d9ea1e8` (the debs of the final head, no cage) through `scripts/check-debian-image.sh --boot`, three runs in a row on the same image, each exit 0 with ssh accepting the key, the modules mount active, a DRM card present, `tvbench.service` active as user tvbench and the first frame marker `/run/tvbench/first-frame` present. Proven only on the Pi: V3D and vc4, HDR and the 10 bit link, HEVC hardware decode, CEC, the Pi kernel and firmware, the root resize on a real card.
+Image `f73ac4fce3d6018459b9563a3d6040f36cfe11cc3969b29a5882608d7d9ea1e8` (the debs of the final head, no cage) through `scripts/check-debian-boot.sh`, three runs in a row on the same image, each exit 0 with ssh accepting the key, the modules mount active, a DRM card present, `tvbench.service` active as user tvbench and the first frame marker `/run/tvbench/first-frame` present. Proven only on the Pi: V3D and vc4, HDR and the 10 bit link, HEVC hardware decode, CEC, the Pi kernel and firmware, the root resize on a real card.
 
 ## Known failures
 
@@ -128,13 +128,13 @@ tvbench.service: Control process exited, code=exited, status=216/GROUP
 ```
 
 - The image ships no ssh host keys and `/etc/machine-id` is empty but present, so Debian's `ConditionFirstBoot` key generation never runs. The fix is `tvbench-first-boot.service`, keyed on the missing `/etc/ssh/ssh_host_ed25519_key` file, `Before=ssh.service`, running `ssh-keygen -A`.
-- The Buildroot unit named a group `seat` that Debian does not have (seatd runs with `-g video`). The group is dropped from the unit and the postinst. `check-debian-image.sh` now fails when a tvbench unit names a group missing from the image's `/etc/group`.
+- The Buildroot unit named a group `seat` that Debian does not have (seatd runs with `-g video`). The group is dropped from the unit and the postinst. `check-rpi-image.sh` now fails when a tvbench unit names a group missing from the image's `/etc/group`.
 
 `/etc/tvbench` does not exist on purpose: configuration is in `/var/lib/tvbench/config` and the optional `/boot/firmware/tvbench.env`.
 
 ## Boot test
 
-`scripts/check-debian-image.sh --boot image.img` boots the image under `qemu-system-aarch64 -M virt` through `scripts/qemu-boot-debian.sh`. A Pi 5 cannot be emulated, so it boots the image's own root partition (`root=/dev/vda2`) with the Debian generic arm64 kernel and initrd from the Debian cloud image, the kernel modules of that kernel as a second read only disk, user networking with `hostfwd` to port 22, `virtio-gpu-pci` and a serial log. Run it inside an arm64 machine with TCG and give it minutes. It needs the private key matching `TVBENCH_SSH_KEYS` (default `~/.ssh/agents.pub`, key `~/.ssh/agents`).
+`scripts/check-debian-boot.sh image.img` boots the image under `qemu-system-aarch64 -M virt` through `scripts/qemu-boot-debian.sh`. A Pi 5 cannot be emulated, so it boots the image's own root partition (`root=/dev/vda2`) with the Debian generic arm64 kernel and initrd from the Debian cloud image, the kernel modules of that kernel as a second read only disk, user networking with `hostfwd` to port 22, `virtio-gpu-pci` and a serial log. Run it inside an arm64 machine with TCG and give it minutes. It needs the private key matching `TVBENCH_SSH_KEYS` (default `~/.ssh/agents.pub`, key `~/.ssh/agents`).
 
 The boot units that need the Pi (the swap file loop and zram swap) are masked on the kernel command line, because the generic kernel has no Pi device tree and no `/dev/mmcblk0p1`.
 
@@ -151,7 +151,7 @@ First Debian image on a Pi 5, found by reading the Pi's journal and reproduced u
 | Symptom | Cause | Fix |
 |---|---|---|
 | nothing listens on port 22, ssh.service failed | `/etc/ssh` had no host keys. Raspberry Pi OS makes them in `regenerate_ssh_host_keys` and `sshd-keygen`, both guarded by `ConditionFirstBoot=yes`, which is false because the image already has `/etc/machine-id`. `sshd: no hostkeys available` | `tvbench-first-boot.service` runs `ssh-keygen -A` before `ssh.service` whenever `/etc/ssh/ssh_host_ed25519_key` is missing |
-| tvbench.service `status=216/GROUP`, `Failed to determine supplementary groups` | the unit listed the group `seat`, which does not exist on Debian (the seatd package has no such group, seatd serves the `video` group) | `build-deb.sh` drops `seat` from `SupplementaryGroups` and the postinst, and `check-debian-image.sh` checks that every group a tvbench unit names exists in the image's `/etc/group` |
+| tvbench.service `status=216/GROUP`, `Failed to determine supplementary groups` | the unit listed the group `seat`, which does not exist on Debian (the seatd package has no such group, seatd serves the `video` group) | `build-deb.sh` drops `seat` from `SupplementaryGroups` and the postinst, and `check-rpi-image.sh` checks that every group a tvbench unit names exists in the image's `/etc/group` |
 
 ## Parity checklist
 
