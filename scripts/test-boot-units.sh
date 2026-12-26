@@ -390,5 +390,11 @@ rm -rf "$ssh/data"
 ln -s "$ssh/root" "$ssh/data"
 switch allowed && bad "a symlinked ssh directory is accepted"
 
+for check in modules cec ssh; do
+    if "$repo/scripts/check-$check.sh" "$work/no-build-output" >/dev/null 2>&1; then
+        bad "check-$check.sh passes when the build output is missing"
+    fi
+done
+
 [ "$fail" = 0 ] && echo "test-boot-units: ok"
 exit "$fail"

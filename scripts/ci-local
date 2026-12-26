@@ -14,6 +14,10 @@ if ! cargo nextest --version >/dev/null 2>&1; then
     echo "cargo-nextest is missing: cargo install --locked cargo-nextest" >&2
     exit 1
 fi
+if ! cargo deny --version >/dev/null 2>&1; then
+    echo "cargo-deny is missing: cargo install --locked cargo-deny" >&2
+    exit 1
+fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -33,6 +37,8 @@ step scripts/check-pins.sh
 step scripts/test-check-pins.sh
 step scripts/check-workflow-pins.sh
 step scripts/test-workflow-pins.sh
+step cargo deny --locked check
+step scripts/check-no-gpl-ffmpeg.sh
 step scripts/check-aur-urls.sh
 step scripts/check-test-time.sh
 step scripts/check-duplicates.sh

@@ -1,0 +1,57 @@
+[advisories]
+version = 2
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+unused-ignored-advisory = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0150", reason = "audiopus_sys is unmaintained with no patched release, reached through opus in lumina-video-core" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained with no patched release, reached through glass_bench and winit" },
+    { id = "RUSTSEC-2026-0253", reason = "lru before 0.18.2, required by glyphon 0.12.0, the latest glyphon" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no patched release, used by tv-app and tv-providers" },
+    { id = "RUSTSEC-2026-0574", reason = "heapless before 0.9.4, required by gix in egui_bench 0.10.0, tvbench-usb only" },
+    { id = "RUSTSEC-2026-0575", reason = "heapless before 0.9.4, required by gix in egui_bench 0.10.0, tvbench-usb only" },
+    { id = "RUSTSEC-2026-0576", reason = "heapless before 0.9.4, required by gix in egui_bench 0.10.0, tvbench-usb only" },
+    { id = "RUSTSEC-2026-0577", reason = "heapless before 0.9.4, required by gix in egui_bench 0.10.0, tvbench-usb only" },
+    { id = "RUSTSEC-2026-0578", reason = "heapless before 0.9.4, required by gix in egui_bench 0.10.0, tvbench-usb only" },
+    { id = "RUSTSEC-2026-0579", reason = "heapless before 0.9.4, required by gix in egui_bench 0.10.0, tvbench-usb only" },
+    { id = "RUSTSEC-2026-0580", reason = "heapless before 0.9.4, required by gix in egui_bench 0.10.0, tvbench-usb only" },
+    { id = "RUSTSEC-2026-0581", reason = "heapless before 0.9.4, required by gix in egui_bench 0.10.0, tvbench-usb only" },
+    { id = "RUSTSEC-2026-0582", reason = "heapless before 0.9.4, required by gix in egui_bench 0.10.0, tvbench-usb only" },
+]
+
+[bans]
+multiple-versions = "allow"
+
+[licenses]
+version = 2
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "OFL-1.1",
+    "Unicode-3.0",
+    "Unlicense",
+    "WTFPL",
+    "Zlib",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = [
+    "https://github.com/v0l/glass_bench",
+    "https://github.com/v0l/hwmedia",
+    "https://github.com/v0l/lumina-video.git",
+    "https://github.com/v0l/sharebench",
+]

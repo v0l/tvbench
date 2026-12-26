@@ -27,4 +27,33 @@ while IFS= read -r line; do
     fi
 done < <(grep -nE '(curl|wget|Invoke-WebRequest)[^#]*https?://' "$dir"/*.yml "$dir"/*.yaml 2>/dev/null || true)
 
+actions=$(dirname "$dir")/actions
+while IFS= read -r line; do
+    file=${line%%:*}
+    rest=${line#*:}
+    lineno=${rest%%:*}
+    value=$(sed -E "s/^[0-9]+:[ -]*uses: *//; s/[\"']//g" <<<"$rest")
+    action=${value%% *}
+    case "$action" in ./*) continue ;; esac
+    if ! grep -qE '@[0-9a-f]{40}$' <<<"$action"; then
+        echo "check-workflow-pins: ${file#"$(dirname "$dir")"/}:$lineno: $action is not pinned to a full commit sha" >&2
+        status=1
+    elif ! grep -qE ' # *[^ ]' <<<"$value"; then
+        echo "check-workflow-pins: ${file#"$(dirname "$dir")"/}:$lineno: $action has no comment naming the version" >&2
+        status=1
+    fi
+done < <(grep -rHnE --include='*.yml' --include='*.yaml' '^[ -]*uses:' "$dir" "$actions" 2>/dev/null || true)
+
+for f in "$dir"/*.yml "$dir"/*.yaml; do
+    [ -e "$f" ] || continue
+    granted=$(awk '/^permissions:/ { on = 1; print; next } /^[^ #]/ { on = 0 } on' "$f")
+    if [ -z "$granted" ]; then
+        echo "check-workflow-pins: $(basename "$f") has no workflow level permissions, so every job gets the repo default" >&2
+        status=1
+    elif grep -q 'write' <<<"$granted"; then
+        echo "check-workflow-pins: $(basename "$f") grants write to every job: move it to the job that needs it" >&2
+        status=1
+    fi
+done
+
 exit "$status"
