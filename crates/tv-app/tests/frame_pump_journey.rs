@@ -145,10 +145,25 @@ fn the_busy_toast_box_does_not_overlap_the_menu_or_the_clock_at_each_size() {
             .filter(|b| b.0.len() > 8 && text.contains(b.0.as_str()))
             .collect();
         assert!(!toast.is_empty(), "{w}x{h}: the toast was not painted");
-        let menu = a.menu_rect().expect("menu");
+        match a.menu_rect() {
+            Some(menu) => {
+                for t in &toast {
+                    let t = (t.1, t.2, t.3, t.4);
+                    assert!(!overlaps(t, menu), "{w}x{h}: toast overlaps the menu");
+                }
+            }
+            None => {
+                let home = a.phone_home().expect("a menu or the phone home");
+                for (cell, r) in home.phone_targets().iter().take(6) {
+                    for t in &toast {
+                        let t = (t.1, t.2, t.3, t.4);
+                        assert!(!overlaps(t, *r), "{w}x{h}: toast overlaps {cell:?}");
+                    }
+                }
+            }
+        }
         for t in &toast {
             let t = (t.1, t.2, t.3, t.4);
-            assert!(!overlaps(t, menu), "{w}x{h}: toast overlaps the menu");
             assert!(
                 t.0 >= 16.0 && t.0 + t.2 <= w - 16.0,
                 "{w}x{h}: outside the safe area"

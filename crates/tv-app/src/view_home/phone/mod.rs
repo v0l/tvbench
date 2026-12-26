@@ -20,16 +20,15 @@ const PAD: f32 = 16.0;
 const CELL_GAP: f32 = 10.0;
 const CELL_MIN_W: f32 = 104.0;
 const POSTER_ASPECT: f32 = 1.5;
+const POSTER_GAP: f32 = 10.0;
 const RESUME_H: f32 = 210.0;
 const TOUCH: f32 = 48.0;
 const LINK_W: f32 = 72.0;
-const FAB: f32 = 60.0;
 const SETTINGS_W: f32 = 92.0;
 const CHIP_W: [f32; 4] = [56.0, 86.0, 82.0, 66.0];
 const CHIP_GAP: f32 = 8.0;
 const TITLE_W: f32 = 96.0;
 const ONE_ROW_W: f32 = 600.0;
-const CAPTION_H: f32 = 40.0;
 const CARD_RADIUS: f32 = 14.0;
 const TALL: f32 = 1_000_000.0;
 const PAGE: Id = Id::new("phone-page");
@@ -115,10 +114,10 @@ pub struct Phone {
     pub(super) screen: PhoneScreen,
     lens: Vec<usize>,
     targets: Vec<(Cell, Rect)>,
-    reveal: bool,
-    keyed: bool,
+    solid: Vec<(usize, usize)>,
+    reveal: Option<tv_core::scroll::ScrollSpec>,
+    lit: bool,
     pane: Pane,
-    fixed: Pane,
 }
 
 impl Phone {
@@ -131,17 +130,16 @@ impl Phone {
             screen,
             lens: Vec::new(),
             targets: Vec::new(),
-            reveal: false,
-            keyed: false,
+            solid: Vec::new(),
+            reveal: None,
+            lit: false,
             pane: Pane::new(),
-            fixed: Pane::new(),
         }
     }
 
     pub(super) fn step(&mut self, dt: f32) {
         self.scroll.step(dt);
         self.pane.step(dt);
-        self.fixed.step(dt);
     }
 
     fn inner_w(&self) -> f32 {
@@ -165,6 +163,16 @@ impl Phone {
         model
     }
 
+    fn follow(&mut self, cell: Cell) {
+        let Some(spec) = self.reveal else {
+            return;
+        };
+        let r = self.pane.ui.responses.get(cell.id()).rect;
+        self.scroll.set_extent(spec.extent(), spec.view_height);
+        self.scroll
+            .scroll_to(tv_core::scroll::scroll_target(&spec, r.y, r.h));
+    }
+
     fn choose(&mut self, filter: Filter) {
         self.filter = filter;
         self.all_resume = false;
@@ -172,20 +180,28 @@ impl Phone {
     }
 }
 
+fn pill_fill(a: f32) -> Stack {
+    Stack::new().with(Fx::Fill {
+        tone: Tone::Paper,
+        a,
+    })
+}
+
+fn focused_style() -> SurfaceStyle {
+    SurfaceStyle::new(pill_fill(0.22).with(Fx::Border {
+        tone: Tone::Paper,
+        w: 3.0,
+        a: 1.0,
+        grow: 3.0,
+    }))
+}
+
 fn look() -> Look {
     let mut look = ui::look();
     look.theme.type_scale.button = 14.0;
-    let fill = |a| {
-        Stack::new().with(Fx::Fill {
-            tone: Tone::Paper,
-            a,
-        })
-    };
     look.set(
         Surface::Pill,
-        SurfaceStyle::new(fill(0.09))
-            .active(fill(0.95))
-            .focus(fill(0.95)),
+        SurfaceStyle::new(pill_fill(0.09)).active(pill_fill(0.95)),
     );
     look
 }

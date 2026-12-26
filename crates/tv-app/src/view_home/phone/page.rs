@@ -35,14 +35,16 @@ pub(super) fn button(
     on: bool,
     focus: Option<Cell>,
 ) {
-    let b = t.button(cell.id(), text).size(w, h).flex(0.0).selected(on);
-    let b = if matches!(cell, Cell::SeeAll | Cell::LibraryAll) {
-        b.surface_none()
-    } else {
-        b
-    };
-    if focus != Some(cell) {
-        b.passive();
+    let b = t
+        .button(cell.id(), text)
+        .size(w, h)
+        .flex(0.0)
+        .selected(on)
+        .passive();
+    if focus == Some(cell) {
+        b.effects(focused_style());
+    } else if matches!(cell, Cell::SeeAll | Cell::LibraryAll) {
+        b.surface_none();
     }
 }
 
@@ -60,21 +62,11 @@ fn space(t: &mut Tree, h: f32) {
     t.spacer().h(h).flex(0.0);
 }
 
-fn art(t: &mut Tree, cell: Cell, w: f32, h: f32, focus: Option<Cell>) {
-    let b = t.custom(cell.id(), w, h).flex(0.0);
-    if focus == Some(cell) {
-        b.focusable();
-    }
+fn art(t: &mut Tree, cell: Cell, w: f32, h: f32) {
+    t.custom(cell.id(), w, h).flex(0.0);
 }
 
-fn posters(
-    t: &mut Tree,
-    view: &HomeView,
-    m: &Model,
-    list: &[(usize, usize)],
-    w: f32,
-    f: Option<Cell>,
-) {
+fn posters(t: &mut Tree, view: &HomeView, m: &Model, list: &[(usize, usize)], w: f32) {
     let cw = (w - CELL_GAP * (m.cols as f32 - 1.0)) / m.cols as f32;
     for line in list.chunks(m.cols) {
         t.row().w(w).gap(Space::None).align(Align::Start);
@@ -86,8 +78,8 @@ fn posters(
                 t.spacer().w(CELL_GAP).flex(0.0);
             }
             t.col().w(cw).gap(Space::None).flex(0.0);
-            art(t, Cell::Item(at.0, at.1), cw, cw * POSTER_ASPECT, f);
-            space(t, 4.0);
+            art(t, Cell::Item(at.0, at.1), cw, cw * POSTER_ASPECT);
+            space(t, POSTER_GAP);
             label(t, &it.title, 12.0, cw);
             let year = it.year.map(|y| y.to_string()).unwrap_or_default();
             soft(t, &year, 11.0, cw);
@@ -101,7 +93,7 @@ fn posters(
 fn resume(t: &mut Tree, it: &MediaItem, w: f32, focus: Option<Cell>) {
     let inner = w - PAD * 2.0;
     t.stack().w(w).h(RESUME_H).flex(0.0);
-    art(t, Cell::Details, w, RESUME_H, focus);
+    art(t, Cell::Details, w, RESUME_H);
     t.col()
         .w(w)
         .h(RESUME_H)
@@ -154,6 +146,9 @@ pub(super) fn messages(view: &HomeView, env: &Env) -> Vec<(String, String)> {
             "No network.".to_string(),
             format!("{}. Waiting for it.", why.detail()),
         ));
+    }
+    if let Some(text) = env.metadata_view.chip() {
+        out.push((text.to_string(), String::new()));
     }
     if view.loading {
         out.push(("Loading".to_string(), String::new()));
@@ -213,13 +208,16 @@ pub(super) fn page(
     let wide = w >= ONE_ROW_W;
     t.row().w(w).h(TOUCH).gap(Space::None).align(Align::Center);
     let chips_w = CHIP_W.iter().sum::<f32>() + CHIP_GAP * 3.0;
+    let lead = SETTINGS_W + TOUCH + CHIP_GAP;
     if wide {
         label(t, "tvbench", 17.0, TITLE_W);
         chips(t, chips_w, filter, focus);
-        t.spacer().w(w - TITLE_W - chips_w - SETTINGS_W).flex(0.0);
+        t.spacer().w(w - TITLE_W - chips_w - lead).flex(0.0);
     } else {
-        label(t, "tvbench", 17.0, w - SETTINGS_W);
+        label(t, "tvbench", 17.0, w - lead);
     }
+    button(t, Cell::Search, "", TOUCH, TOUCH, false, focus);
+    t.spacer().w(CHIP_GAP).flex(0.0);
     button(
         t,
         Cell::Settings,
@@ -239,11 +237,13 @@ pub(super) fn page(
     space(t, if wide { 8.0 } else { 14.0 });
     for (title, hint) in notes {
         label(t, title, 17.0, w);
-        t.label(hint)
-            .role(Role::Hint)
-            .text_size(13.0)
-            .w(w)
-            .wrap_lines(3);
+        if !hint.is_empty() {
+            t.label(hint)
+                .role(Role::Hint)
+                .text_size(13.0)
+                .w(w)
+                .wrap_lines(3);
+        }
         space(t, 12.0);
     }
     if let Some(it) = m.resume.and_then(|at| item(&view.rows, at)) {
@@ -254,7 +254,7 @@ pub(super) fn page(
         space(t, 4.0);
         resume(t, it, w, focus);
         space(t, 14.0);
-        posters(t, view, m, &m.more_resume, w, focus);
+        posters(t, view, m, &m.more_resume, w);
     }
     if !view.empty {
         heading(
@@ -268,7 +268,7 @@ pub(super) fn page(
         if m.grid.is_empty() {
             soft(t, "Nothing new here yet.", 13.0, w);
         }
-        posters(t, view, m, &m.grid, w, focus);
+        posters(t, view, m, &m.grid, w);
     }
     if !view.apps.is_empty() {
         heading(t, "Apps", None, w, focus);
@@ -293,6 +293,6 @@ pub(super) fn page(
             space(t, CELL_GAP);
         }
     }
-    space(t, FAB + PAD * 2.0 + CAPTION_H);
+    space(t, PAD * 2.0);
     t.end();
 }

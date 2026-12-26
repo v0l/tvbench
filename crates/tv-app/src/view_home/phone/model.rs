@@ -54,7 +54,10 @@ impl Model {
         );
         let first = (!resume.is_empty()).then(|| resume.remove(0));
         let grid = entries(&view.rows, &[RowRole::Latest, RowRole::Collection], filter);
-        let mut cells = vec![vec![Cell::Settings], Filter::ALL.map(Cell::Filter).to_vec()];
+        let mut cells = vec![
+            vec![Cell::Search, Cell::Settings],
+            Filter::ALL.map(Cell::Filter).to_vec(),
+        ];
         if first.is_some() {
             if !resume.is_empty() {
                 cells.push(vec![Cell::SeeAll]);
@@ -77,7 +80,6 @@ impl Model {
         for line in apps.chunks(cols) {
             cells.push(line.to_vec());
         }
-        cells.push(vec![Cell::Search]);
         Model {
             cols,
             resume: first,

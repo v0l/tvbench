@@ -638,7 +638,7 @@ pub fn card_in(
     let tag = tag_for(item);
     let progress = if marked { item.progress() } else { None };
     let art = glass_bench_ui::CardArt {
-        title: &item.title,
+        title: if marked { &item.title } else { "" },
         from: pa,
         to: pb,
         image: ready.map(|r| glass_bench_ui::CardImage {

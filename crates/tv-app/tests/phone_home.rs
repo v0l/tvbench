@@ -105,9 +105,9 @@ fn every_phone_target_is_touch_sized_inside_the_safe_area() {
                 "{w}x{h} {cell:?}: {r:?} crosses a side inset"
             );
         }
-        let search = p.rect(Cell::Search);
-        assert!(search.bottom() <= dh - safe[3], "{w}x{h}: {search:?}");
+        assert!(p.rect(Cell::Search).y >= safe[1], "{w}x{h}");
         assert!(p.rect(Cell::Settings).y >= safe[1], "{w}x{h}");
+        assert!(dh > safe[1] + safe[3]);
     }
 }
 
@@ -179,9 +179,9 @@ fn every_section_is_reachable_by_touch_and_back_returns_home() {
 }
 
 #[test]
-fn a_drag_scrolls_the_page_under_the_search_button() {
+fn a_drag_scrolls_the_page() {
     let mut p = Phone::new(390.0, 844.0, 1.0, [0.0; 4]);
-    let (chips, search) = (p.rect(Cell::Filter(Filter::All)), p.rect(Cell::Search));
+    let chips = p.rect(Cell::Filter(Filter::All));
     p.touch(TouchPhase::Started, Point { x: 200.0, y: 700.0 });
     for y in [650.0, 560.0, 450.0, 300.0] {
         p.touch(TouchPhase::Moved, Point { x: 200.0, y });
@@ -190,7 +190,6 @@ fn a_drag_scrolls_the_page_under_the_search_button() {
     p.touch(TouchPhase::Ended, Point { x: 200.0, y: 300.0 });
     p.frames(30);
     assert!(p.rect(Cell::Filter(Filter::All)).y < chips.y - 200.0);
-    assert_eq!(p.rect(Cell::Search), search);
     assert_eq!(p.app.details_open(), 0);
 }
 

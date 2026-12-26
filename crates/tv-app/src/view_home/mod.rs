@@ -420,6 +420,7 @@ impl crate::nav::Screen for HomeView {
     }
 
     fn show_focus(&mut self, on: bool) {
+        self.phone_show_focus(on);
         if on {
             self.anim.sync(&self.grid, false);
         } else {

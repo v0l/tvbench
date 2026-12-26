@@ -75,7 +75,7 @@ fn home_focused_row_stays_on_the_anchor_line_while_moving_down() {
         let walked = walk(&mut a, &mut st, w, h, 8);
         let mut at_anchor = 0;
         for (n, row, f) in &walked {
-            if *n >= 2 && *row <= 5 {
+            if *n >= 2 && *row <= walked[0].1 + 4 {
                 assert!(
                     (f - tv_core::scroll::ANCHOR).abs() < 0.12,
                     "{w}x{h} down {n} row {row}: focused row centre at {f:.2} of the screen height"

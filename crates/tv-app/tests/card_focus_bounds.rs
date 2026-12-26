@@ -50,22 +50,26 @@ fn measure(app: &App, p: &Painter, w: f32, h: f32) -> Option<Measure> {
     let lay = Layout::new(w, h, 0);
     let (row, col) = app.focused()?;
     let slot = app.slot_rect(row, col)?;
-    let grow = 1.0 + tv_app::ui::skin().theme.card.focus_scale_gain;
     let (x0, x1) = (slot.x * lay.scale, slot.right() * lay.scale);
-    let mid_y = (slot.y + (slot.h - CAPTION) * 0.5) * lay.scale;
-    let tall = (slot.h - CAPTION) * lay.scale * grow;
-    let card = p
-        .panel_rects()
-        .into_iter()
-        .find(|r| {
-            let (cx, cy) = r.center();
-            (r.h - tall).abs() < 1.5
-                && (cy - mid_y).abs() < 2.0
-                && cx + r.w * 0.5 > x0
-                && cx - r.w * 0.5 < x1
-                && r.x < (x0 + x1) * 0.5
-                && r.right() > (x0 + x1) * 0.5
-        })?;
+    let (caption, grow) = if app.phone_home().is_some() {
+        (0.0, 1.0)
+    } else {
+        (
+            CAPTION,
+            1.0 + tv_app::ui::skin().theme.card.focus_scale_gain,
+        )
+    };
+    let mid_y = (slot.y + (slot.h - caption) * 0.5) * lay.scale;
+    let tall = (slot.h - caption) * lay.scale * grow;
+    let card = p.panel_rects().into_iter().find(|r| {
+        let (cx, cy) = r.center();
+        (r.h - tall).abs() < 1.5
+            && (cy - mid_y).abs() < 2.0
+            && cx + r.w * 0.5 > x0
+            && cx - r.w * 0.5 < x1
+            && r.x < (x0 + x1) * 0.5
+            && r.right() > (x0 + x1) * 0.5
+    })?;
     let (cx, _) = card.center();
     let reach = p
         .ring_rects()
@@ -126,6 +130,21 @@ fn open(tab: usize, first_card_row: usize) -> App {
     app
 }
 
+fn on_a_card(app: &App) -> bool {
+    let Some(home) = app.phone_home() else {
+        return true;
+    };
+    let Some(slot) = app.focused().and_then(|f| app.slot_rect(f.0, f.1)) else {
+        return false;
+    };
+    let k = app.env.screen.density / app.env.layout.scale;
+    home.phone_targets().iter().any(|(cell, r)| {
+        matches!(cell, tv_app::view_home::Cell::Item(..))
+            && (r.x * k - slot.x).abs() < 1.0
+            && (r.y * k - slot.y).abs() < 1.0
+    })
+}
+
 fn step(app: &mut App, st: &mut Stage, w: f32, h: f32, key: Key) -> bool {
     let before = app.focused();
     app.press(key);
@@ -145,7 +164,7 @@ fn a_focused_or_hovered_card_never_grows_past_the_window() {
             let mut seen = 0;
             let mut report = |how: &str, app: &App, p: &Painter, rest_over: f32| {
                 let (row, col) = app.focused().unwrap();
-                if row < first {
+                if row < first || !on_a_card(app) {
                     return;
                 }
                 let Some(m) = measure(app, p, w, h) else {
@@ -173,8 +192,7 @@ fn a_focused_or_hovered_card_never_grows_past_the_window() {
                     let p = frame(&mut app, &mut st, w, h);
                     report("focus", &app, &p, 0.0);
                     let row = app.focused().unwrap().0;
-                    if !step(&mut app, &mut st, w, h, Key::Right)
-                        || app.focused().unwrap().0 != row
+                    if !step(&mut app, &mut st, w, h, Key::Right) || app.focused().unwrap().0 != row
                     {
                         break;
                     }
@@ -193,7 +211,8 @@ fn a_focused_or_hovered_card_never_grows_past_the_window() {
                     };
                     app.input(Event::PointerMoved(Point { x: 1.0, y: 1.0 }));
                     let before = frame(&mut app, &mut st, w, h);
-                    let rest_over = rest(&app, &before, w, h, at).map_or(0.0, |r| overflow(r, w, h));
+                    let rest_over =
+                        rest(&app, &before, w, h, at).map_or(0.0, |r| overflow(r, w, h));
                     app.input(Event::PointerMoved(Point {
                         x: at.x - 1.0,
                         y: at.y,

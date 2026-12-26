@@ -69,7 +69,7 @@ impl App {
             }
         }
         let lit = self.lit_slot();
-        let active = self.active_slot();
+        let active = self.active_slots();
         let cut = lit
             .filter(|at| !top.hits().shown_items().any(|(r, c, _)| (r, c) == *at))
             .and_then(|(r, c)| Some((r, c, top.hits().rect_of(r, c)?)));
@@ -78,14 +78,17 @@ impl App {
             Control::new(format!("{row},{col}"), r)
                 .group(format!("{:.0} high", r.h))
                 .focused(lit == Some((row, col)))
-                .active(active == Some((row, col)))
+                .active(active.contains(&(row, col)))
         }));
         out
     }
 
     fn lit_slot(&self) -> Option<(usize, usize)> {
         if !self.top().is_flow() {
-            return self.focused().filter(|_| !self.menu_has_focus());
+            let unlit = matches!(&self.screen, Page::Home(v) if v.phone_unlit());
+            return self
+                .focused()
+                .filter(|_| !self.menu_has_focus() && !(unlit && self.details.is_empty()));
         }
         if let Some(cell) = self.osk_focus() {
             return Some(cell);
@@ -103,14 +106,15 @@ impl App {
             .map(|(row, col, _)| (row, col))
     }
 
-    fn active_slot(&self) -> Option<(usize, usize)> {
+    fn active_slots(&self) -> Vec<(usize, usize)> {
         if self.top().is_flow() || !self.details.is_empty() {
-            return None;
+            return Vec::new();
         }
         match &self.screen {
-            Page::Library(v) => Some((0, v.filter_index())),
-            Page::Live(v) => Some((0, v.selected_chip())),
-            _ => None,
+            Page::Library(v) => vec![(0, v.filter_index())],
+            Page::Live(v) => vec![(0, v.selected_chip())],
+            Page::Home(v) => v.phone_solid().to_vec(),
+            _ => Vec::new(),
         }
     }
 
