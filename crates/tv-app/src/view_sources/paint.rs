@@ -1,4 +1,5 @@
 use super::*;
+use tv_core::sources::editor::PickItem;
 
 impl SourceUi {
     pub(super) fn draw_pick(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
@@ -77,13 +78,7 @@ impl SourceUi {
         p.push_clip(view);
         if detected > 0 || ed.is_detecting() || !summary.is_empty() {
             let ly = top - shift;
-            let label = if ed.is_detecting() {
-                ed.search_status()
-            } else if detected > 0 {
-                "Found on your network".to_string()
-            } else {
-                "Nothing usable found on your network".to_string()
-            };
+            let label = pick_heading(ed);
             ui::text_at(p, (x, ly), &label, (30.0, 700, 0.8), Some(w - 120.0), 1);
             for (i, line) in summary.iter().enumerate() {
                 ui::text_at(
@@ -119,11 +114,7 @@ impl SourceUi {
         ui::text_at(
             p,
             (x, ty),
-            if detected > 0 || ed.is_detecting() || !summary.is_empty() {
-                "Or pick a kind of source"
-            } else {
-                "Pick a kind of source"
-            },
+            kinds_heading(detected > 0 || ed.is_detecting() || !summary.is_empty()),
             (30.0, 700, 0.8),
             Some(w),
             1,
@@ -149,43 +140,11 @@ impl SourceUi {
         st: &mut Canvas,
         p: &mut Painter,
         r: Rect,
-        item: tv_core::sources::editor::PickItem,
+        item: PickItem,
         focused: bool,
         reduced: bool,
     ) {
-        use tv_core::sources::editor::PickItem;
-        let (icon, title, sub, note) = match item {
-            PickItem::Detected(i) => {
-                let d = &ed.detected()[i];
-                (
-                    Some(d.icon),
-                    d.found.label.clone(),
-                    d.found.detail.clone(),
-                    d.kind_title.to_string(),
-                )
-            }
-            PickItem::Type(i) => {
-                let t = &ed.types()[i];
-                (
-                    Some(t.icon),
-                    t.title.to_string(),
-                    String::new(),
-                    t.description.to_string(),
-                )
-            }
-            PickItem::Address => (
-                Some("network"),
-                ADDRESS_TITLE.to_string(),
-                String::new(),
-                "Type the host of a server the search did not find".to_string(),
-            ),
-            PickItem::Skip => (
-                None,
-                "Skip for now".to_string(),
-                String::new(),
-                "Go to Home and add a source later in Settings".to_string(),
-            ),
-        };
+        let (_, title, sub, note) = pick_text(ed, item);
         let detected = matches!(item, PickItem::Detected(_));
         let placed = st.pick_cards.show(
             slot,
@@ -206,34 +165,7 @@ impl SourceUi {
         } else {
             txt(0.95)
         };
-        match icon {
-            Some(k) => {
-                let device = match item {
-                    PickItem::Detected(i) => ed.detected()[i].found.values.get("icon_url"),
-                    _ => None,
-                };
-                let ready = device.and_then(|u| st.icon_for(u));
-                match ready {
-                    Some(r) => {
-                        glass_bench_ui::cover_image(
-                            p,
-                            glass_bench_ui::CoverLayer {
-                                tex: r.tex,
-                                size: r.size,
-                                fade: r.fade,
-                            },
-                            badge,
-                            badge.h * 0.28,
-                            (0.5, 0.5),
-                            Hue::Image.color(),
-                            1.0,
-                        );
-                    }
-                    None => crate::glyphs::icon_badge(p, badge, k),
-                }
-            }
-            None => crate::glyphs::skip_glyph(p, badge, main),
-        }
+        pick_badge(ed, st, p, badge, item, main);
         if focused && ui::high_contrast() {
             ui::look().ring(p, r.inflate(5.0), 40.0, 5.0, Hue::FocusRing.color());
         }
@@ -350,5 +282,95 @@ impl SourceUi {
                 line_color,
             },
         );
+    }
+}
+
+pub(super) fn pick_heading(ed: &Editor) -> String {
+    if ed.is_detecting() {
+        ed.search_status()
+    } else if !ed.detected().is_empty() {
+        "Found on your network".into()
+    } else {
+        "Nothing usable found on your network".into()
+    }
+}
+
+pub(super) fn kinds_heading(searched: bool) -> &'static str {
+    if searched {
+        "Or pick a kind of source"
+    } else {
+        "Pick a kind of source"
+    }
+}
+
+pub(super) fn pick_text(
+    ed: &Editor,
+    item: PickItem,
+) -> (Option<&'static str>, String, String, String) {
+    match item {
+        PickItem::Detected(i) => {
+            let d = &ed.detected()[i];
+            (
+                Some(d.icon),
+                d.found.label.clone(),
+                d.found.detail.clone(),
+                d.kind_title.to_string(),
+            )
+        }
+        PickItem::Type(i) => {
+            let t = &ed.types()[i];
+            (
+                Some(t.icon),
+                t.title.to_string(),
+                String::new(),
+                t.description.to_string(),
+            )
+        }
+        PickItem::Address => (
+            Some("network"),
+            ADDRESS_TITLE.to_string(),
+            String::new(),
+            "Type the host of a server the search did not find".to_string(),
+        ),
+        PickItem::Skip => (
+            None,
+            "Skip for now".to_string(),
+            String::new(),
+            "Go to Home and add a source later in Settings".to_string(),
+        ),
+    }
+}
+
+pub(super) fn pick_badge(
+    ed: &Editor,
+    st: &mut Canvas,
+    p: &mut Painter,
+    badge: Rect,
+    item: PickItem,
+    ink: glass_bench_core::geom::Color,
+) {
+    let Some(kind) = pick_text(ed, item).0 else {
+        crate::glyphs::skip_glyph(p, badge, ink);
+        return;
+    };
+    let device = match item {
+        PickItem::Detected(i) => ed.detected()[i].found.values.get("icon_url"),
+        _ => None,
+    };
+    match device.and_then(|u| st.icon_for(u)) {
+        Some(r) => glass_bench_ui::cover_image(
+            p,
+            glass_bench_ui::CoverLayer {
+                tex: r.tex,
+                size: r.size,
+                fade: r.fade,
+            },
+            badge,
+            badge.h * 0.28,
+            (0.5, 0.5),
+            Hue::Image.color(),
+            1.0,
+        ),
+        None => crate::glyphs::icon_badge(p, badge, kind),
     }
 }

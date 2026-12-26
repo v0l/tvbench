@@ -85,6 +85,7 @@ pub struct PhonePage<C> {
     cells: Vec<Vec<C>>,
     targets: Vec<(C, Rect)>,
     reveal: Option<ScrollSpec>,
+    resume: Option<f32>,
     frame: Frame,
     pane: Pane,
 }
@@ -103,6 +104,7 @@ impl<C: PhoneCell> PhonePage<C> {
             cells: Vec::new(),
             targets: Vec::new(),
             reveal: None,
+            resume: None,
             frame: Frame::default(),
             pane: Pane::new(),
         }
@@ -209,7 +211,12 @@ impl<C: PhoneCell> PhonePage<C> {
     }
 
     pub fn to_top(&mut self) {
+        self.resume = None;
         self.scroll.restore(ScrollSnapshot { offset: 0.0 });
+    }
+
+    pub fn resume_at(&mut self, offset: f32) {
+        self.resume = Some(offset);
     }
 
     pub fn scroll_by(&mut self, dy: f32, touch: bool, design_scale: f32) -> bool {
@@ -292,6 +299,9 @@ impl<C: PhoneCell> PhonePage<C> {
         self.scroll.set_reduced(reduced);
         self.scroll
             .set_extent(if self.lit { spec.extent() } else { content }, view_h);
+        if let Some(offset) = self.resume.take() {
+            self.scroll.restore(ScrollSnapshot { offset });
+        }
         self.reveal = Some(spec);
         self.frame = Frame {
             origin: (left + PAD, top - self.scroll.offset() + self.pulled()),

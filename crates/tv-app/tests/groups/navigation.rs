@@ -47,6 +47,8 @@ mod phone_library;
 mod phone_live;
 #[path = "../phone_search.rs"]
 mod phone_search;
+#[path = "../phone_sources.rs"]
+mod phone_sources;
 #[path = "../screensaver.rs"]
 mod screensaver;
 #[path = "../scroll_anchor.rs"]

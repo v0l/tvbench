@@ -120,17 +120,12 @@ impl Surface for SetupLayer<'_> {
     fn hits(&self) -> &Hits {
         self.0.hits()
     }
-    fn focus_at(&mut self, row: usize, col: usize, _via: FocusVia) -> bool {
-        self.0.hits().hold_scroll();
-        if self.0.in_text_entry() {
-            self.0.handle(SetupEvent::FocusCell(row, col));
-        } else {
-            self.0.handle(SetupEvent::Highlight(row));
-        }
+    fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
+        self.0.focus_at(row, col, via);
         true
     }
     fn navigate(&mut self, n: Nav) -> bool {
-        self.0.handle(SetupEvent::Nav(n));
+        self.0.nav(n);
         true
     }
     fn press(&mut self, key: Key) -> Reaction {
@@ -142,7 +137,10 @@ impl Surface for SetupLayer<'_> {
         Reaction::Handled
     }
     fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, touch: bool) -> bool {
-        scroll_flow(self.0.hits(), dy, FLOW_ROW_PITCH, touch)
+        self.0
+            .source_ui_mut()
+            .and_then(|u| u.phone_scroll(dy, touch))
+            .unwrap_or_else(|| scroll_flow(self.0.hits(), dy, FLOW_ROW_PITCH, touch))
     }
     fn field(&self) -> Option<&TextField> {
         self.0.field()
@@ -161,8 +159,8 @@ impl Surface for SourcesLayer<'_> {
     fn hits(&self) -> &Hits {
         self.0.hits()
     }
-    fn focus_at(&mut self, row: usize, col: usize, _via: FocusVia) -> bool {
-        self.0.focus_at(row, col)
+    fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
+        self.0.focus_at(row, col, via)
     }
     fn navigate(&mut self, n: Nav) -> bool {
         self.0.nav(n);
@@ -177,7 +175,10 @@ impl Surface for SourcesLayer<'_> {
         Reaction::Handled
     }
     fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, touch: bool) -> bool {
-        scroll_flow(self.0.hits(), dy, FLOW_ROW_PITCH, touch)
+        self.0
+            .ui_mut()
+            .phone_scroll(dy, touch)
+            .unwrap_or_else(|| scroll_flow(self.0.hits(), dy, FLOW_ROW_PITCH, touch))
     }
     fn field(&self) -> Option<&TextField> {
         self.0.field()
