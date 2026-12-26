@@ -258,10 +258,8 @@ impl SearchView {
     pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.fit(&env.layout);
         self.sync_phone(env);
-        if self.phone.is_some() {
-            if let Some(out) = self.phone_key(key, env) {
-                return out;
-            }
+        if let Some(out) = self.phone_key(key, env) {
+            return out;
         }
         let before = self.grid.focus();
         match self.grid.press(key) {
@@ -495,10 +493,8 @@ impl Surface for SearchView {
     }
 
     fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
-        if self.phone.is_some() {
-            if let Some(moved) = self.phone_focus_at(row, col, via) {
-                return moved;
-            }
+        if let Some(moved) = self.phone_focus_at(row, col, via) {
+            return moved;
         }
         if !self.grid.focus_at(row, col) {
             return false;

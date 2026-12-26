@@ -49,14 +49,6 @@ fn search(p: &mut Phone, query: &str) {
     p.frames(4);
 }
 
-fn at_result(p: &mut Phone, i: usize) {
-    let r = cards(p)
-        .get(i)
-        .copied()
-        .unwrap_or_else(|| panic!("no result card {i}"));
-    p.tap_rect(r);
-    p.frames(3);
-}
 
 #[test]
 fn the_ime_is_asked_for_on_a_phone_and_not_on_a_tv() {
@@ -265,7 +257,7 @@ fn still(p: &mut Phone, name: &str) {
 #[test]
 fn write_stills_of_the_phone_search_screen() {
     for at in [PHONES[0], PHONES[1], PHONES[2], PHONES[3]] {
-        let (w, h, density, safe) = at;
+        let (w, h, density, _) = at;
         let mut p = open(at);
         still(&mut p, "phone_search_empty");
         search(&mut p, "Shelf");

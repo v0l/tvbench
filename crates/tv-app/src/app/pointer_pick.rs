@@ -114,10 +114,10 @@ impl App {
         self.finish(pending);
         if routed == router::Routed::Handled {
             self.drag_field = true;
-            if let Page::Search(s) = &mut self.screen {
-                if s.phone_on() {
-                    s.kb_reopen();
-                }
+            if let Page::Search(s) = &mut self.screen
+                && s.phone_on()
+            {
+                s.kb_reopen();
             }
         }
     }
