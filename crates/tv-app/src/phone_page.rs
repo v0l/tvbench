@@ -22,6 +22,9 @@ pub const CARD_RADIUS: f32 = 14.0;
 const TALL: f32 = 1_000_000.0;
 const PAGE: Id = Id::new("phone-page");
 
+pub type Under<'a, C> = &'a mut dyn FnMut(&mut Painter, C, (usize, usize), Rect);
+pub type Over<'a, C> = &'a mut dyn FnMut(&mut Painter, &[(C, Rect)]);
+
 pub trait PhoneCell: Copy + PartialEq {
     fn id(self) -> Id;
 }
@@ -35,6 +38,7 @@ pub struct PhonePage<C> {
     pub screen: PhoneScreen,
     pub grid: FocusGrid,
     pub lit: bool,
+    pub head: f32,
     scroll: Scroller,
     cells: Vec<Vec<C>>,
     targets: Vec<(C, Rect)>,
@@ -49,6 +53,7 @@ impl<C: PhoneCell> PhonePage<C> {
             screen,
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
             lit: false,
+            head: 0.0,
             scroll: ui::scroller(),
             cells: Vec::new(),
             targets: Vec::new(),
@@ -149,8 +154,12 @@ impl<C: PhoneCell> PhonePage<C> {
         };
         let r = self.pane.ui.responses.get(cell.id()).rect;
         self.scroll.set_extent(spec.extent(), spec.view_height);
-        self.scroll
-            .scroll_to(tv_core::scroll::scroll_target(&spec, r.y, r.h));
+        let top = self.grid.focus().row == 0 && r.y + r.h <= spec.view_height;
+        self.scroll.scroll_to(if top {
+            0.0
+        } else {
+            tv_core::scroll::scroll_target(&spec, r.y, r.h)
+        });
     }
 
     pub fn to_top(&mut self) {
@@ -177,9 +186,12 @@ impl<C: PhoneCell> PhonePage<C> {
         let reduced = env.settings.reduced;
         let at = Rect::new(left + PAD, 0.0, self.inner_w(), TALL);
         self.pane.layout_with(look(), at, reduced, build);
+        let top = top + self.head;
         let view_h = (h - top).max(1.0);
         let content = self.pane.ui.responses.get(PAGE).rect.h + bottom;
-        let spec = ScrollSpec::new(content, view_h, ui::scroll_anchor())
+        let k = self.screen.density / env.layout.scale;
+        let anchor = env.layout.anchor_within(top * k, view_h * k);
+        let spec = ScrollSpec::new(content, view_h, anchor)
             .end_at_anchor()
             .scroll_when_short();
         self.scroll.set_reduced(reduced);
@@ -189,7 +201,7 @@ impl<C: PhoneCell> PhonePage<C> {
         self.frame = Frame {
             origin: (left + PAD, top - self.scroll.offset()),
             window: Rect::new(0.0, top, w, view_h),
-            k: self.screen.density / env.layout.scale,
+            k,
         };
     }
 
@@ -207,13 +219,7 @@ impl<C: PhoneCell> PhonePage<C> {
         p.pop_transform();
     }
 
-    pub fn paint(
-        &mut self,
-        p: &mut Painter,
-        hits: &mut Hits,
-        under: &mut dyn FnMut(&mut Painter, C, (usize, usize), Rect),
-        over: &mut dyn FnMut(&mut Painter, &[(C, Rect)]),
-    ) {
+    pub fn paint(&mut self, p: &mut Painter, hits: &mut Hits, under: Under<C>, over: Over<C>) {
         let Frame { origin, window, k } = self.frame;
         let clip = Rect::new(0.0, window.y * k, window.w * k, window.h * k);
         hits.begin();

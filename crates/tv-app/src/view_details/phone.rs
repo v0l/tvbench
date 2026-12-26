@@ -2,6 +2,7 @@ use glass_bench_core::scroll::FocusVia;
 use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
 
 use super::*;
+use crate::layout::PhoneScreen;
 use crate::phone_page::{
     self, CARD_RADIUS, PAD, PhoneCell, PhonePage, TOUCH, art, badges, button, card_skin, label,
     para, soft, space,
@@ -161,7 +162,9 @@ impl DetailsView {
             (Some(screen), Some(p)) => p.screen = screen,
             (Some(screen), None) => {
                 log::info!("details layout phone {screen:?}");
-                self.phone = Some(Box::new(PhonePage::new(screen)));
+                let mut page = PhonePage::new(screen);
+                page.head = TOUCH;
+                self.phone = Some(Box::new(page));
             }
             (None, Some(_)) => {
                 log::info!("details layout tv");
@@ -192,6 +195,10 @@ impl DetailsView {
 
     pub fn phone_placed(&self, id: Id) -> Option<Rect> {
         self.phone.as_ref()?.placed(id)
+    }
+
+    pub(crate) fn phone_screen(&self) -> Option<PhoneScreen> {
+        self.phone.as_ref().map(|p| p.screen)
     }
 
     pub(crate) fn phone_unlit(&self) -> bool {

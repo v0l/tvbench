@@ -135,6 +135,28 @@ fn a_tap_on_a_season_opens_it_and_a_swipe_from_the_edge_goes_back() {
 }
 
 #[test]
+fn the_back_pill_is_finger_sized_clear_of_the_hero_and_goes_back() {
+    for at in PHONES {
+        let (w, h, density, safe) = at;
+        let mut p = open(at, LONG_MOVIE);
+        p.drag((w / density * 0.5, 200.0), (w / density * 0.5, 260.0));
+        p.frames(20);
+        let design = tv_app::layout::Layout::new(w, h, 0).scale / density;
+        let r = p.app.back_control_rect().expect("a back pill");
+        let r = Rect::new(r.x * design, r.y * design, r.w * design, r.h * design);
+        assert!(r.w >= MIN_TOUCH_DP - 0.1, "{w}x{h}: {r:?}");
+        assert!(r.h >= MIN_TOUCH_DP - 0.1, "{w}x{h}: {r:?}");
+        assert!(r.x >= safe[0] && r.y >= safe[1], "{w}x{h}: {r:?}");
+        for (cell, t) in targets(&p) {
+            assert!(t.y >= r.bottom() || t.bottom() <= safe[1], "{w}x{h} {cell:?}");
+        }
+        p.tap_rect(r);
+        p.frames(20);
+        assert_eq!(p.app.details_open(), 0, "{w}x{h}");
+    }
+}
+
+#[test]
 fn a_tap_on_play_starts_playback() {
     let mut p = open(PHONES[0], LONG_MOVIE);
     while targets(&p)[0].1.bottom() > 800.0 {
