@@ -118,7 +118,10 @@ fn a_drag_reaches_the_last_title_and_the_fling_carries_on() {
             p.frames(30);
             guard += 1;
         }
-        assert!(reaches_last(&p, safe), "{w}x{h}: never reached the last title");
+        assert!(
+            reaches_last(&p, safe),
+            "{w}x{h}: never reached the last title"
+        );
         assert_eq!(p.app.details_open(), 0, "{w}x{h}: a scroll opened details");
     }
 }
@@ -182,7 +185,11 @@ fn a_long_press_on_a_poster_offers_favourite_and_shows_a_toast() {
             toast.contains("favourite"),
             "{w}x{h}: long press gave {toast:?}"
         );
-        assert_eq!(p.app.details_open(), 0, "{w}x{h}: a long press opened details");
+        assert_eq!(
+            p.app.details_open(),
+            0,
+            "{w}x{h}: a long press opened details"
+        );
     }
 }
 
@@ -204,7 +211,10 @@ fn a_tv_sized_window_keeps_the_tv_library() {
     for (w, h, density) in [(1280.0, 800.0, 1.0), (1920.0, 1080.0, 1.0)] {
         let p = open(w, h, density, [0.0; 4]);
         assert!(p.app.phone_library().is_none(), "{w}x{h}");
-        assert!(p.app.slot_rect(0, 0).is_some(), "{w}x{h}: the TV filter row");
+        assert!(
+            p.app.slot_rect(0, 0).is_some(),
+            "{w}x{h}: the TV filter row"
+        );
     }
 }
 
@@ -226,4 +236,3 @@ fn returns_visible(p: &Phone, top: f32, bottom: f32) -> Rect {
         .find(|r| r.y >= top + 40.0 && r.bottom() <= bottom - 40.0)
         .expect("a poster in the middle of the screen")
 }
-

@@ -30,7 +30,9 @@ impl PhoneCell for Cell {
         match self {
             Cell::Filter(i) => Id::new("phone-library-filter").index(i as u32),
             Cell::Sort(i) => Id::new("phone-library-sort").index(i as u32),
-            Cell::Item(r, c) => Id::new("phone-library-item").index(r as u32).index(c as u32),
+            Cell::Item(r, c) => Id::new("phone-library-item")
+                .index(r as u32)
+                .index(c as u32),
         }
     }
 }
@@ -185,12 +187,7 @@ impl LibraryView {
         }
     }
 
-    pub(crate) fn phone_focus_at(
-        &mut self,
-        row: usize,
-        col: usize,
-        via: FocusVia,
-    ) -> Option<bool> {
+    pub(crate) fn phone_focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> Option<bool> {
         let p = self.phone.as_mut()?;
         Some(p.page.focus_at(row, col, via))
     }
@@ -200,7 +197,12 @@ impl LibraryView {
             return;
         };
         let lay = env.layout;
-        self.backdrop.paint(st, p, lay.full, ui::ambient_drift(st, self.t, env.settings.reduced));
+        self.backdrop.paint(
+            st,
+            p,
+            lay.full,
+            ui::ambient_drift(st, self.t, env.settings.reduced),
+        );
         glass_bench_ui::dimmed_backdrop(p, &ui::skin(), lay.full, 0.9, 0.62);
 
         self.phone_cells(&mut phone);
@@ -236,7 +238,9 @@ impl LibraryView {
         };
         phone
             .page
-            .layout(env, &mut |t: &mut Tree, _: &Responses, _: &Query| body.build(t));
+            .layout(env, &mut |t: &mut Tree, _: &Responses, _: &Query| {
+                body.build(t)
+            });
 
         let skin = card_skin();
         let all = &self.all;
@@ -318,7 +322,12 @@ impl Body<'_> {
             phone_page::soft(t, "Loading", 13.0, w);
         } else if self.empty {
             phone_page::label(t, "Nothing here yet.", 17.0, w);
-            phone_page::soft(t, "Add a source in Settings or pick another filter.", 13.0, w);
+            phone_page::soft(
+                t,
+                "Add a source in Settings or pick another filter.",
+                13.0,
+                w,
+            );
         } else {
             self.posters(t);
         }

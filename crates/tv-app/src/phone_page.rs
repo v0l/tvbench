@@ -63,7 +63,11 @@ pub fn switch<T: HasScreen, F: FnOnce(PhoneScreen) -> T>(
         None => {
             if slot.is_some() {
                 let lay = env.layout;
-                log::info!("{what} layout tv {}x{}", lay.w * lay.scale, lay.h * lay.scale);
+                log::info!(
+                    "{what} layout tv {}x{}",
+                    lay.w * lay.scale,
+                    lay.h * lay.scale
+                );
                 *slot = None;
             }
         }
