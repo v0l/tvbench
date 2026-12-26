@@ -5,8 +5,8 @@ cuts=$src/cuts
 mkdir -p "$cuts/bbb_hls"
 bbb=$src/src/big_buck_bunny_1080p_h264.mov
 tos=$src/src/ToS-4k-1920.mov
-[ -f "$bbb" ] || { echo "missing $bbb, see docs/playback-fixtures.md" >&2; exit 1; }
-[ -f "$tos" ] || { echo "missing $tos, see docs/playback-fixtures.md" >&2; exit 1; }
+[ -f "$bbb" ] || { echo "missing $bbb: unzip big_buck_bunny_1080p_h264.mov from download.blender.org into $src/src" >&2; exit 1; }
+[ -f "$tos" ] || { echo "missing $tos: unzip ToS-4k-1920.mov from download.blender.org into $src/src" >&2; exit 1; }
 ff="ffmpeg -nostdin -loglevel error -y"
 
 $ff -ss 60 -t 30 -i "$bbb" -map 0:v:0 -map 0:a:0 -c copy -movflags +faststart "$cuts/bbb_h264_1080p_aac.mp4"

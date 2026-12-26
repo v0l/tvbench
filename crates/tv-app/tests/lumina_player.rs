@@ -247,6 +247,41 @@ fn lumina_player_resumes_from_a_start_offset() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+fn resumed_fixture(video: &std::path::Path) -> bool {
+    Command::new("ffmpeg")
+        .args(["-y", "-loglevel", "error"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=20"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=20",
+        ])
+        .args([
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-g",
+            "50",
+            "-keyint_min",
+            "50",
+            "-sc_threshold",
+            "0",
+            "-c:a",
+            "ac3",
+            "-b:a",
+            "192k",
+            "-ac",
+            "2",
+            "-shortest",
+        ])
+        .arg(video)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
 #[test]
 fn a_resumed_25_fps_mkv_shows_frames_at_the_resume_point_within_two_seconds() {
     let Some(gpu) = lavapipe_gpu() else {
@@ -255,10 +290,7 @@ fn a_resumed_25_fps_mkv_shows_frames_at_the_resume_point_within_two_seconds() {
     let dir = std::env::temp_dir().join(format!("tvb-resume-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let video = dir.join("resume.mkv");
-    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../scripts/make-resume-fixture.sh");
-    let made = Command::new(script).arg(&video).output();
-    if !made.map(|o| o.status.success()).unwrap_or(false) {
+    if !resumed_fixture(&video) {
         return;
     }
     lumina_video_core::audio_output::set_null_output(true);
@@ -312,10 +344,7 @@ fn a_resumed_mkv_on_the_real_sink_path_is_in_sync_within_two_seconds() {
     let dir = std::env::temp_dir().join(format!("tvb-resume-real-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let video = dir.join("resume.mkv");
-    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../scripts/make-resume-fixture.sh");
-    let made = Command::new(script).arg(&video).output();
-    let ready = made.map(|o| o.status.success()).unwrap_or(false);
+    let ready = resumed_fixture(&video);
     let mut to_sync = None;
     if ready {
         lumina_video_core::audio_output::set_null_output(false);

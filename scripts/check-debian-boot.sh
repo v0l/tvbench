@@ -1,7 +1,7 @@
 #!/bin/bash
 set -uo pipefail
 
-img=${1:?usage: check-debian-image.sh --boot image.img}
+img=${1:?usage: check-debian-boot.sh image.img [out-dir]}
 here=$(cd "$(dirname "$0")" && pwd)
 key=${TVBENCH_SSH_KEY:-$HOME/.ssh/agents}
 pub=${TVBENCH_SSH_KEYS:-$key.pub}
