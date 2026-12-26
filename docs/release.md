@@ -1,6 +1,6 @@
 # Release
 
-A release is a pushed `v*` tag. `.github/workflows/release.yml` builds the webOS package and a `release` job attaches it with `SHA256SUMS`. A manual run of the workflow (`workflow_dispatch` with a `tag`) is a dry run: it builds everything and publishes nothing. The Pi image and the Debian packages are built by their own scripts (see [image.md](image.md) and [debian-os.md](debian-os.md)).
+A release is a pushed `v*` tag. `.github/workflows/release.yml` builds the webOS package and a `release` job attaches it with `SHA256SUMS`. A manual run of the workflow (`workflow_dispatch` with a `tag`) is a dry run: it builds everything and publishes nothing. The `build` job makes the Debian packages and the `image` job makes `tvbench-<version>-rpi5.img.xz` and `tvbench-<version>-rpi4.img.xz` from the arm64 package with `scripts/build rpi5` and `scripts/build rpi4` (see [build.md](build.md)). A released image holds no root ssh key; a local build takes one from `TVBENCH_SSH_KEYS`.
 
 ## Jobs
 
