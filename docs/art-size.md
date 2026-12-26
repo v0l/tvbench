@@ -10,7 +10,7 @@ The texture width is the window width in physical pixels, rounded up to the next
 |---|---|
 | The source image width | Jellyfin reports `Width` per image, kept in `Image::size`. Art is never upscaled. |
 | The GPU's largest texture | `wgpu::Limits::max_texture_dimension_2d` from the device the `Stage` was built on. |
-| The memory budget | One eighth of `MemAvailable` from `/proc/meminfo`, shared by two live backdrop groups (the current hero and the next). On the webos feature `MemAvailable` is clamped to 300 MB, the figure recorded in [webos.md](webos.md). A group is the full texture plus the 512 wide placeholder, each counted with its mip chain (4/3 of the base). |
+| The memory budget | One eighth of `MemAvailable` from `/proc/meminfo`, shared by two live backdrop groups (the current hero and the next). A group is the full texture plus the 512 wide placeholder, each counted with its mip chain (4/3 of the base). |
 
 Worked out: on a desktop with 8 GB free the budget is 1 GB and a 3840 wide hero (33 MB, 44 MB with mips) fits. On the TV the budget is 37.5 MB, so the width falls to 1280. The Pi 5 (direct-drm) reads its own `MemAvailable` the same way. Hardware results are in [status.md](status.md).
 

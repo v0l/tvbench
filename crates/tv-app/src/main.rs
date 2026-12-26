@@ -4,13 +4,24 @@ mod window;
 #[path = "webos_window.rs"]
 mod window;
 
-#[cfg(all(target_os = "linux", feature = "desktop"))]
+#[cfg(any(feature = "desktop", feature = "ios"))]
 fn check_layer() -> Result<Option<lumina_video_core::player_builder::PresentedLayer>, String> {
     Ok(None)
 }
 
-#[cfg(all(target_os = "linux", feature = "webos", not(feature = "desktop")))]
+#[cfg(not(any(feature = "desktop", feature = "ios")))]
 use window::check_layer;
+
+#[cfg(all(target_os = "linux", feature = "desktop", feature = "os"))]
+fn provide_play_modes() {
+    tv_app::play_cli::provide_connector_modes(|card| {
+        let read = tv_app::kms_scanout::read_connector_modes(card).ok()?;
+        Some((read.modes, read.desktop))
+    });
+}
+
+#[cfg(not(all(target_os = "linux", feature = "desktop", feature = "os")))]
+fn provide_play_modes() {}
 
 #[cfg(feature = "os")]
 fn run_interactive() -> anyhow::Result<()> {
@@ -29,6 +40,8 @@ fn run_interactive() -> anyhow::Result<()> {
 }
 
 fn main() -> anyhow::Result<()> {
+    window::provide_platform();
+    provide_play_modes();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() == 1 && args[0] == "--version" {
         println!("{}", tv_app::about::banner());
@@ -38,7 +51,6 @@ fn main() -> anyhow::Result<()> {
         println!("{}", tv_app::cli::app_usage());
         return Ok(());
     }
-    #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
     if tv_app::play_cli::is_play(&args) {
         tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();
@@ -194,8 +206,6 @@ fn main() -> anyhow::Result<()> {
         None => config_dir.clone(),
     };
     tv_app::logging::init_logging(&log_base);
-    #[cfg(feature = "desktop")]
-    tv_app::clipboard::provide_system(tv_app::window_clipboard::ACCESS);
     if let Some(p) = &config_problem {
         log::error!(
             "{} (logging to {})",

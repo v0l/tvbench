@@ -20,6 +20,7 @@ fn start(env: &mut JNIEnv, context: &JObject, config_dir: &Path) -> Result<(), S
         }
         std::mem::forget(context);
         tv_app::logging::init_with_spec(&config_dir.join("play"), "info");
+        tv_app::provide_sandbox();
         tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
     });
     Ok(())
@@ -33,11 +34,14 @@ fn run(
 ) -> Result<String, String> {
     let files: String = env.get_string(files).map_err(|e| e.to_string())?.into();
     let args: String = env.get_string(args).map_err(|e| e.to_string())?.into();
-    let args: Vec<String> = args.split_whitespace().map(str::to_string).collect();
+    let args: Vec<String> = std::iter::once("play")
+        .chain(args.split_whitespace())
+        .map(str::to_string)
+        .collect();
     let config_dir = Path::new(&files).join("config");
     start(env, context, &config_dir)?;
     log::info!("play {}", tv_core::redact::redact(&args.join(" ")));
-    tv_app::play_android::run(&args, &config_dir)
+    tv_app::play_cli::run(&args, &config_dir, &|| Ok(None))
 }
 
 #[unsafe(no_mangle)]

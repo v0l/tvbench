@@ -1,13 +1,9 @@
 use std::path::Path;
 
 use lumina_video_core::capabilities::GpuSelection;
-use lumina_video_core::player_builder::{
-    PlayerBuilder, PlayerRoute, PresentedLayer, audio_ability,
-};
-use lumina_video_core::probe::{
-    CheckOptions, ProbeOptions, RefreshPolicy, Report, caps, check, measure_audio, options_json,
-    plan, read_rate,
-};
+use lumina_video_core::play_report;
+use lumina_video_core::player_builder::{PlayerRoute, PresentedLayer};
+use lumina_video_core::report::{CheckOptions, ProbeOptions, RefreshPolicy, Report};
 use tv_core::audio::outputs::{AudioOutputs, ProcOutputs};
 
 use crate::audio_control::AudioControl;
@@ -27,27 +23,14 @@ fn plan_report(
     speaker_limit: Option<u32>,
 ) -> Result<Report, String> {
     let layer = PresentedLayer::platform(WINDOW_CHECK_SIZE);
-    let mut builder = PlayerBuilder::new(&source.url)
-        .start_at(probe.start_secs as u32)
-        .audio_preference(probe.preference);
-    if let Some(layer) = layer.clone() {
-        builder = builder.with_presented_layer(layer);
+    let planned = play_report::plan(&source.url, probe, layer, speaker_limit)?;
+    let mut report = planned.report;
+    if report.json["route"] == PlayerRoute::Presented.name() {
+        report.json["source"] = tv_core::redact::place(&source.url).into();
     }
-    let config = builder.negotiate();
-    let mut report = match config.route() {
-        PlayerRoute::Frames => plan(&source.url, probe)?,
-        PlayerRoute::Presented => Report {
-            json: serde_json::json!({
-                "source": tv_core::redact::place(&source.url),
-                "plan": { "options": options_json(&config.plan()?) },
-            }),
-        },
-    };
-    let ability = audio_ability(layer.as_ref(), speaker_limit)?;
-    report.json["route"] = config.route().name().into();
     report.json["details_page"] = details_page(
-        &ability,
-        &config.audio_tracks()?,
+        &planned.ability,
+        &planned.tracks,
         source.listed.as_deref(),
         probe.preference,
     );
@@ -88,8 +71,16 @@ pub fn use_app_sink(audio: &AudioControl) {
     });
 }
 
-#[cfg(all(feature = "os", target_os = "linux"))]
+pub type ModeReader = fn(&Path) -> Option<(Vec<tv_core::refresh::Mode>, tv_core::refresh::Mode)>;
+
+static CONNECTOR_MODES: std::sync::OnceLock<ModeReader> = std::sync::OnceLock::new();
+
+pub fn provide_connector_modes(read: ModeReader) {
+    let _ = CONNECTOR_MODES.set(read);
+}
+
 fn connector_refresh(dir: &Path) -> Option<RefreshPolicy> {
+    let read = CONNECTOR_MODES.get()?;
     let policy = tv_core::store::config_store(dir)
         .ok()
         .and_then(|s| {
@@ -110,14 +101,9 @@ fn connector_refresh(dir: &Path) -> Option<RefreshPolicy> {
         .collect();
     cards.sort();
     cards.iter().find_map(|card| {
-        let read = crate::kms_scanout::read_connector_modes(card).ok()?;
-        Some(refresh_policy(policy, read.modes, read.desktop))
+        let (modes, desktop) = read(card)?;
+        Some(refresh_policy(policy, modes, desktop))
     })
-}
-
-#[cfg(not(all(feature = "os", target_os = "linux")))]
-fn connector_refresh(_dir: &Path) -> Option<RefreshPolicy> {
-    None
 }
 
 pub fn app_probe_options(
@@ -154,9 +140,6 @@ fn probe_options(dir: &Path, mask_16bit: bool) -> ProbeOptions {
 
 pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, String> {
     let request = parse(&args[1..])?;
-    if request.then_prefer.is_some() {
-        return Err("--then-prefer works on Android only".into());
-    }
     let preferred = |probe: ProbeOptions| ProbeOptions {
         preference: request.prefer.unwrap_or(probe.preference),
         ..probe
@@ -182,15 +165,15 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
     };
     let probe = preferred(probe_options(dir, request.mask_16bit));
     let report: Report = match &request.action {
-        Action::Caps => caps(&probe),
-        Action::Tv => tv_report(),
-        Action::MeasureAudio => measure_audio(
+        Action::Caps => play_report::caps(&probe)?,
+        Action::Tv => play_report::tv()?,
+        Action::MeasureAudio => play_report::measure_audio(
             request.seconds as u64,
             Some(&crate::config::audio_buffer_history_file(dir)),
         )?,
         Action::Read(s) => {
             let source = resolve_source(s)?;
-            read_rate(
+            play_report::read_rate(
                 &source.url,
                 request.start_secs.max(u64::from(source.start_secs)),
                 request.seconds,
@@ -204,19 +187,9 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
             let (Source { url, .. }, probe, _) = report_for(s)?;
             let selection = probe.selection.clone();
             let start_secs = probe.start_secs as u32;
-            if let Some(layer) = layer()? {
-                return print(
-                    &lumina_video_core::presented::check_presented(
-                        &url,
-                        &probe,
-                        request.seconds,
-                        request.switch_audio.as_ref(),
-                        layer,
-                    )?,
-                    request.json,
-                );
-            }
-            let mut report = check(
+            let layer = layer()?;
+            let on_a_layer = layer.is_some();
+            let mut report = play_report::check(
                 &url,
                 &CheckOptions {
                     probe,
@@ -227,8 +200,10 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
                     prepared: false,
                     switch_audio: request.switch_audio,
                 },
+                request.then_prefer,
+                layer,
             )?;
-            if cfg!(feature = "desktop") && report.json.get("video").is_some() {
+            if !on_a_layer && report.json.get("video").is_some() {
                 lumina_video_core::decode_open::force_software(request.software);
                 report.json["window"] =
                     window_pictures(&url, start_secs, &selection, request.seconds)
@@ -326,60 +301,12 @@ fn window_pictures(
     }))
 }
 
-fn tv_report() -> Report {
-    let device = hwmedia::webos::device::read_device();
-    let sound = hwmedia::webos::device::read_sound();
-    tv_report_of(&device, &sound)
-}
-
-pub fn tv_report_of(
-    device: &hwmedia::webos::device::DeviceReading,
-    sound: &hwmedia::webos::device::SoundReading,
-) -> Report {
-    use hwmedia::webos::offer;
-    use lumina_video_core::audio_passthrough::platform_route_to;
-    let output = hwmedia::webos::device::sink_from(sound);
-    let audio = offer::starfish_audio_entries(device);
-    let route = platform_route_to("tv", &audio, &output);
-    let video: Vec<serde_json::Value> = offer::starfish_video_entries(device)
-        .iter()
-        .map(|e| {
-            serde_json::json!({
-                "codec": e.codec.name(),
-                "max": format!("{}x{}@{}", e.max_width, e.max_height, e.max_frame_rate),
-                "hdr": e.hdr.iter().map(|h| format!("{h:?}")).collect::<Vec<_>>(),
-                "unverified": e.unverified,
-            })
-        })
-        .collect();
-    let formats: Vec<serde_json::Value> = route
-        .formats
-        .iter()
-        .map(|v| {
-            serde_json::json!({
-                "format": v.format.label(),
-                "support": v.support.word(),
-                "reason": v.support.reason(),
-                "max_channels": v.max_channels,
-            })
-        })
-        .collect();
-    Report {
-        json: serde_json::json!({
-            "read": offer::summary(device),
-            "sound_output": lumina_video_core::presented::sound_output::label(&output),
-            "video": video,
-            "passthrough": formats,
-        }),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::play_request::{Request, item_stream};
     use lumina_video_core::audio_policy::OutputPreference;
-    use lumina_video_core::probe::AudioSwitch;
+    use lumina_video_core::report::AudioSwitch;
 
     fn a(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
@@ -455,81 +382,6 @@ mod tests {
         );
         let plain: Request = parse(&a(&["caps"])).unwrap();
         assert_eq!((plain.prefer, plain.then_prefer), (None, None));
-    }
-
-    fn c4_reading() -> (
-        hwmedia::webos::device::DeviceReading,
-        hwmedia::webos::device::SoundReading,
-    ) {
-        use hwmedia::webos::device::*;
-        let audio = |name: &str, channels| AudioLimit {
-            name: name.into(),
-            channels,
-        };
-        (
-            DeviceReading {
-                codec_file: Ok(CodecFile {
-                    video: vec![VideoLimit {
-                        name: "HEVC".into(),
-                        codec: Some(hwmedia::Codec::Hevc),
-                        max_width: 4096,
-                        max_height: 2304,
-                        max_frame_rate: 120,
-                    }],
-                    audio: vec![
-                        audio("PCM", 2),
-                        audio("AC3", 6),
-                        audio("EAC3", 8),
-                        audio("DTS", 6),
-                    ],
-                }),
-                display: Ok(DisplayConfig {
-                    hdr: Some(true),
-                    dolby_vision: Some(true),
-                    dolby_atmos: Some(true),
-                }),
-            },
-            SoundReading {
-                output: Ok(SoundOutput::Arc),
-                arc: Ok(ArcState {
-                    activation: "eARC".into(),
-                    sads: vec![[0x15, 0x07, 0x50], [0x57, 0x06, 0x03], [0x3d, 0x1e, 0xc0]],
-                    object_audio: Some(true),
-                }),
-                route: None,
-            },
-        )
-    }
-
-    #[test]
-    fn play_tv_prints_what_the_c4_said_and_both_verdicts_per_format() {
-        let (device, sound) = c4_reading();
-        let text = tv_report_of(&device, &sound).text();
-        assert!(text.contains("EAC3 8"), "{text}");
-        assert!(text.contains("dolby vision Some(true)"), "{text}");
-        assert!(text.contains("sound_output: eARC"), "{text}");
-        assert!(text.contains("DolbyVision"), "{text}");
-        let json = tv_report_of(&device, &sound).json;
-        let word = |label: &str| {
-            json["passthrough"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|f| f["format"] == label)
-                .map(|f| f["support"].as_str().unwrap().to_string())
-        };
-        assert_eq!(
-            word("Dolby Atmos (Dolby Digital Plus)").as_deref(),
-            Some("yes")
-        );
-        assert_eq!(word("DTS").as_deref(), Some("yes"));
-        assert_eq!(word("Dolby TrueHD").as_deref(), Some("no"));
-        let unread = hwmedia::webos::device::DeviceReading {
-            codec_file: Err("no file".into()),
-            display: Err("no luna-send".into()),
-        };
-        let text = tv_report_of(&unread, &sound).text();
-        assert!(text.contains("codec list not read: no file"), "{text}");
     }
 
     #[test]

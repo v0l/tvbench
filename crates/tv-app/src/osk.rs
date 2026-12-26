@@ -1,9 +1,17 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 use glass_bench_ui::{KeyTone, key};
 
+static SYSTEM_KEYBOARD: AtomicBool = AtomicBool::new(false);
+
+pub fn provide_system_keyboard() {
+    SYSTEM_KEYBOARD.store(true, Ordering::Relaxed);
+}
+
 pub fn system_keyboard() -> bool {
-    cfg!(feature = "ios")
+    SYSTEM_KEYBOARD.load(Ordering::Relaxed)
 }
 
 pub fn show_key(

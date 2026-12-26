@@ -115,6 +115,24 @@ fn a_bad_download_shows_failed_and_installs_nothing() {
 }
 
 #[test]
+fn only_a_platform_that_hands_in_a_data_dir_has_one_and_a_feed() {
+    if std::env::var_os("TVBENCH_WEBOS_DATA_DIR").is_some() {
+        return;
+    }
+    assert_eq!(tv_app::webos_update::data_dir(), None);
+    assert_eq!(tv_app::webos_update::default_feed(), None);
+    tv_app::webos_update::provide_data_dir();
+    assert_eq!(
+        tv_app::webos_update::data_dir().unwrap(),
+        std::path::Path::new(tv_app::webos_update::DEFAULT_DATA_DIR)
+    );
+    assert_eq!(
+        tv_app::webos_update::default_feed().as_deref(),
+        Some(tv_app::webos_update::FEED_URL)
+    );
+}
+
+#[test]
 #[allow(unsafe_code)]
 fn the_config_directory_follows_the_data_directory_before_the_log_opens() {
     unsafe {
