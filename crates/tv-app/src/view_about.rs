@@ -195,7 +195,10 @@ impl AboutView {
         match self.page {
             Page::Donate => "Bitcoin address".to_string(),
             Page::Remote => match &self.remote {
-                Some(r) => format!("Or open the address and type the code. {}", r.paired_text()),
+                Some(r) => format!(
+                    "Plain HTTP on your local network, so trust your LAN. Or open the address and type the code. {}",
+                    r.paired_text()
+                ),
                 None => "Not available".to_string(),
             },
             _ => "Repository".to_string(),

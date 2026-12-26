@@ -2,6 +2,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -19,10 +20,26 @@ impl Remote {
         let port = listener.local_addr()?.port();
         let service = Arc::new(Service::new(os_rng(), store));
         let svc = service.clone();
+        let live = Arc::new(AtomicUsize::new(0));
         thread::spawn(move || {
             for conn in listener.incoming().flatten() {
                 let svc = svc.clone();
+                let live = live.clone();
+                let free = live.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+                    (n < MAX_CONNECTIONS).then_some(n + 1)
+                });
+                if free.is_err() {
+                    refuse_busy(conn);
+                    continue;
+                }
                 thread::spawn(move || {
+                    struct Held(Arc<AtomicUsize>);
+                    impl Drop for Held {
+                        fn drop(&mut self) {
+                            self.0.fetch_sub(1, Ordering::SeqCst);
+                        }
+                    }
+                    let _held = Held(live);
                     let _ = serve(conn, &svc);
                 });
             }
@@ -106,6 +123,20 @@ pub fn write_response(w: &mut impl Write, resp: &Response) -> std::io::Result<()
         resp.body.len()
     )?;
     w.write_all(&resp.body)
+}
+
+fn refuse_busy(mut conn: TcpStream) {
+    let busy = Response {
+        status: 503,
+        content_type: "application/json",
+        body: br#"{"error":"busy"}"#.to_vec(),
+    };
+    let _ = conn.set_read_timeout(Some(Duration::from_millis(200)));
+    let mut sink = [0u8; 1024];
+    let _ = conn.read(&mut sink);
+    let _ = write_response(&mut conn, &busy);
+    let _ = conn.shutdown(std::net::Shutdown::Write);
+    let _ = conn.read(&mut sink);
 }
 
 fn serve(conn: TcpStream, svc: &Service) -> std::io::Result<()> {

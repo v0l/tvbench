@@ -240,6 +240,11 @@ mod socket {
             boxes.iter().any(|b| b.0 == url),
             "the address is shown to type by hand"
         );
+        assert!(
+            boxes.iter().any(|b| b.0.contains("Plain HTTP")),
+            "the page says the remote is plain HTTP on the LAN: {:?}",
+            boxes.iter().map(|b| b.0.clone()).collect::<Vec<_>>()
+        );
 
         let (status, _) = http(
             remote.port,

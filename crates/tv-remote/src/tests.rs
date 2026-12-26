@@ -426,3 +426,61 @@ fn full_pairing_flow_over_a_real_socket() {
     assert_eq!(st, 200);
     assert!(page.contains("<div id=\"app\">"));
 }
+
+#[test]
+fn a_refused_command_does_not_wake_the_app() {
+    let s = svc();
+    let woke = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let w = woke.clone();
+    s.on_command(move || {
+        w.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    let body = r#"{"cmd":"play_pause"}"#;
+    assert_eq!(
+        s.handle(&req("POST", "/api/command", None, body)).status,
+        401
+    );
+    assert_eq!(
+        s.handle(&req("POST", "/api/command", Some("nope"), body))
+            .status,
+        401
+    );
+    assert_eq!(woke.load(std::sync::atomic::Ordering::SeqCst), 0);
+    let t = paired(&s);
+    assert_eq!(
+        s.handle(&req("POST", "/api/command", Some(&t), body)).status,
+        200
+    );
+    assert_eq!(woke.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
+fn extra_connections_get_503_while_the_cap_is_full() {
+    let r = Remote::start("127.0.0.1:0", None).unwrap();
+    let port = r.port;
+    let mut held = Vec::new();
+    for _ in 0..crate::protocol::MAX_CONNECTIONS {
+        held.push(TcpStream::connect(("127.0.0.1", port)).unwrap());
+    }
+    let mut full = None;
+    for _ in 0..200 {
+        let (st, _) = http(port, "GET", "/", None, "");
+        if st == 503 {
+            full = Some(st);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(full, Some(503));
+    drop(held);
+    let mut ok = None;
+    for _ in 0..200 {
+        let (st, _) = http(port, "GET", "/", None, "");
+        if st == 200 {
+            ok = Some(st);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(ok, Some(200));
+}
