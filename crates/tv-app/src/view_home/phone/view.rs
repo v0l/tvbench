@@ -11,7 +11,7 @@ use super::page::{messages, page as build_page};
 use super::*;
 use crate::app::Env;
 use crate::nav::Destination;
-use crate::phone_page::{self, CARD_RADIUS, PAD, card_skin};
+use crate::phone_page::{self, CARD_RADIUS, badges, card_skin};
 use crate::stage::Stage;
 use crate::theme::Hue;
 use crate::ui;
@@ -69,8 +69,8 @@ impl HomeView {
         let Some(mut phone) = self.phone.take() else {
             return Outcome::None;
         };
-        let model = phone.sync(self);
-        let out = match phone.page.press(key, &model.cells) {
+        phone.sync(self);
+        let out = match phone.page.press(key) {
             Some(cell) => self.phone_select(&mut phone, cell, env),
             None => Outcome::None,
         };
@@ -130,8 +130,8 @@ impl HomeView {
         let Some(mut phone) = self.phone.take() else {
             return false;
         };
-        let model = phone.sync(self);
-        let moved = phone.page.focus_at(row, col, via, &model.cells);
+        phone.sync(self);
+        let moved = phone.page.focus_at(row, col, via);
         self.phone = Some(phone);
         moved
     }
@@ -169,11 +169,7 @@ impl HomeView {
         );
         let model = phone.sync(self);
         let inner = phone.page.inner_w();
-        let focus = phone
-            .page
-            .lit
-            .then(|| phone.page.focused(&model.cells))
-            .flatten();
+        let focus = phone.page.lit_cell();
         let notes = messages(self, env);
         let (filter, all_resume) = (phone.filter, phone.all_resume);
         let frame = phone
@@ -190,7 +186,6 @@ impl HomeView {
             p,
             frame,
             &mut self.hits,
-            &model.cells,
             &mut |p, cell, at, r| {
                 if cell == Cell::Resume || cell == Cell::Filter(filter) {
                     solid.push(at);
@@ -232,17 +227,6 @@ impl HomeView {
             },
         );
         self.phone = Some(phone);
-    }
-}
-
-fn badges(st: &mut Stage, p: &mut Painter, it: &MediaItem, card: Rect) {
-    let mut x = card.x + PAD;
-    for b in it.badges().shown(tv_core::badges::MAX_BADGES) {
-        let w = ui::pill(st, p, x, card.y + 14.0, 22.0, &b.text, false);
-        x += w + 6.0;
-        if x > card.right() - PAD - w {
-            break;
-        }
     }
 }
 

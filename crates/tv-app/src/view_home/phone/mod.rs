@@ -119,7 +119,7 @@ impl Phone {
 
     fn sync(&mut self, view: &HomeView) -> Model {
         let model = Model::new(view, self.filter, self.all_resume, self.page.inner_w());
-        self.page.sync(&model.cells, model.start());
+        self.page.sync(model.cells.clone(), model.start());
         model
     }
 

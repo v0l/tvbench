@@ -6,12 +6,14 @@ use glass_bench_render::Painter;
 use glass_bench_ui::{Fx, Look, Skin, Stack, Surface, SurfaceStyle, Tone};
 use glass_bench_widgets::tree::B;
 use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Tree};
+use tv_core::media::MediaItem;
 use tv_core::scroll::ScrollSpec;
 
 use crate::app::Env;
 use crate::layout::PhoneScreen;
 use crate::page::scroll_by;
 use crate::pane::Pane;
+use crate::stage::Stage;
 use crate::ui;
 
 pub const PAD: f32 = 16.0;
@@ -34,7 +36,7 @@ pub struct PhonePage<C> {
     pub grid: FocusGrid,
     pub lit: bool,
     scroll: Scroller,
-    lens: Vec<usize>,
+    cells: Vec<Vec<C>>,
     targets: Vec<(C, Rect)>,
     reveal: Option<ScrollSpec>,
     pane: Pane,
@@ -47,7 +49,7 @@ impl<C: PhoneCell> PhonePage<C> {
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
             lit: false,
             scroll: ui::scroller(),
-            lens: Vec::new(),
+            cells: Vec::new(),
             targets: Vec::new(),
             reveal: None,
             pane: Pane::new(),
@@ -72,48 +74,67 @@ impl<C: PhoneCell> PhonePage<C> {
         &self.targets
     }
 
-    pub fn sync(&mut self, cells: &[Vec<C>], start: (usize, usize)) {
-        let lens: Vec<usize> = cells.iter().map(Vec::len).collect();
-        if lens == self.lens {
+    pub fn sync(&mut self, cells: Vec<Vec<C>>, start: (usize, usize)) {
+        if cells == self.cells {
             return;
         }
-        let old = (!self.lens.is_empty()).then(|| self.grid.focus());
-        self.grid = FocusGrid::new(lens.iter().map(|&n| RowSpec::strip(n)).collect());
-        let (row, col) = match old {
-            Some(f) if f.row < lens.len() => (f.row, f.col),
-            _ => start,
+        let at = self.grid.focus();
+        let held = self.focused();
+        let same_shape = cells
+            .iter()
+            .map(Vec::len)
+            .eq(self.cells.iter().map(Vec::len));
+        let fresh = self.cells.is_empty();
+        self.cells = cells;
+        let moved = held.and_then(|h| {
+            self.cells.iter().enumerate().find_map(|(row, line)| {
+                let col = line.iter().position(|&c| c == h)?;
+                Some((row, col))
+            })
+        });
+        let (row, col) = match moved {
+            Some(found) => found,
+            None if !fresh && at.row < self.cells.len() => (at.row, at.col),
+            None => start,
         };
+        if !same_shape {
+            self.grid =
+                FocusGrid::new(self.cells.iter().map(|l| RowSpec::strip(l.len())).collect());
+        }
         self.grid.set_focus(row, col);
-        self.lens = lens;
     }
 
-    pub fn focused(&self, cells: &[Vec<C>]) -> Option<C> {
+    pub fn focused(&self) -> Option<C> {
         let f = self.grid.focus();
-        cells.get(f.row)?.get(f.col).copied()
+        self.cells.get(f.row)?.get(f.col).copied()
     }
 
-    pub fn press(&mut self, key: Key, cells: &[Vec<C>]) -> Option<C> {
+    pub fn lit_cell(&self) -> Option<C> {
+        self.focused().filter(|_| self.lit)
+    }
+
+    pub fn press(&mut self, key: Key) -> Option<C> {
         self.lit = true;
         match self.grid.press(key) {
             Action::Moved => {
-                if let Some(cell) = self.focused(cells) {
+                if let Some(cell) = self.focused() {
                     self.follow(cell);
                 }
                 None
             }
-            Action::Select => self.focused(cells),
+            Action::Select => self.focused(),
             Action::LongSelect | Action::Blocked(_) | Action::Back => None,
         }
     }
 
-    pub fn focus_at(&mut self, row: usize, col: usize, via: FocusVia, cells: &[Vec<C>]) -> bool {
+    pub fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
         let moved = self.grid.focus_at(row, col);
         if via != FocusVia::Tap {
             self.lit = true;
         }
         if moved
             && via == FocusVia::Key
-            && let Some(cell) = self.focused(cells)
+            && let Some(cell) = self.focused()
         {
             self.follow(cell);
         }
@@ -179,7 +200,6 @@ impl<C: PhoneCell> PhonePage<C> {
         p: &mut Painter,
         frame: Frame,
         hits: &mut Hits,
-        cells: &[Vec<C>],
         under: &mut dyn FnMut(&mut Painter, C, (usize, usize), Rect),
         over: &mut dyn FnMut(&mut Painter, &[(C, Rect)]),
     ) {
@@ -189,7 +209,7 @@ impl<C: PhoneCell> PhonePage<C> {
         self.targets.clear();
         p.push_scale_about(0.0, 0.0, k);
         p.push_clip(window);
-        for (row, line) in cells.iter().enumerate() {
+        for (row, line) in self.cells.iter().enumerate() {
             for (col, &cell) in line.iter().enumerate() {
                 let r = self.pane.ui.responses.get(cell.id()).rect;
                 if r.w <= 0.0 {
@@ -325,4 +345,27 @@ pub fn card_skin() -> Skin {
     c.rest_shadow_dy = 3.0;
     c.edge_ring_width = 2.0;
     s
+}
+
+pub fn para(t: &mut Tree, text: &str, size: f32, w: f32, dim: bool) {
+    let b = t
+        .label(text)
+        .role(if dim { Role::Hint } else { Role::Title })
+        .text_size(size)
+        .w(w)
+        .wrap_lines(u32::MAX as usize);
+    if dim {
+        b.dim();
+    }
+}
+
+pub fn badges(st: &mut Stage, p: &mut Painter, item: &MediaItem, card: Rect) {
+    let mut x = card.x + PAD;
+    for b in item.badges().shown(tv_core::badges::MAX_BADGES) {
+        let w = ui::pill(st, p, x, card.y + 14.0, 22.0, &b.text, false);
+        x += w + 6.0;
+        if x > card.right() - PAD - w {
+            break;
+        }
+    }
 }
