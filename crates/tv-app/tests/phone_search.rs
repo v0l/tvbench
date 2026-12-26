@@ -285,3 +285,51 @@ fn phone_search_stills_are_free_of_layout_violations() {
     let v = violations(&boxes, p.w, p.h, p.h);
     assert!(v.is_empty(), "{v:#?}");
 }
+
+#[test]
+fn the_focused_field_and_card_have_a_visible_focus_state() {
+    let mut p = open(PHONES[0]);
+    search(&mut p, "Shelf");
+    p.app.focus_slot(0, 0);
+    p.frames(3);
+    let f = field(&p);
+    let painter = p.app.paint(&mut p.st, p.w, p.h);
+    let k = PHONES[0].2;
+    let (fx, fy) = (f.x * k, f.y * k);
+    let ring = painter.items.iter().any(|i| match i {
+        glass_bench_render::Item::Quad(q, _) if q.misc[2] == glass_bench_paint::KIND_RING => {
+            q.rect[0] <= fx && q.rect[1] <= fy && q.rect[0] + q.rect[2] >= fx + f.w * k
+        }
+        _ => false,
+    });
+    assert!(ring, "no focus ring around the field {f:?}");
+}
+
+#[test]
+fn the_focused_field_is_visible_to_the_contrast_audit() {
+    use glass_bench_check::{Screen, audit_states};
+    use glass_bench_core::Scale;
+    let mut p = open(PHONES[0]);
+    search(&mut p, "Shelf");
+    p.app.focus_slot(0, 0);
+    p.frames(3);
+    let painter = p.app.paint(&mut p.st, p.w, p.h);
+    let factor = tv_app::layout::Layout::new(p.w, p.h, 0).scale;
+    let scale = Scale {
+        factor,
+        width_dp: p.w / factor,
+        height_dp: p.h / factor,
+    };
+    let screen = Screen::new(&painter, scale)
+        .base(tv_app::ui::ink())
+        .controls(p.app.controls());
+    let report = audit_states(&mut p.st.r, &painter, &screen);
+    assert!(report.is_clean(), "{}", report.message());
+    let ratios = screen.state_ratios(&painter);
+    let field = ratios
+        .iter()
+        .find(|(c, _)| c.label == "0,0")
+        .expect("the field control");
+    assert!(field.0.state.has_cursor(), "{:?}", field.0.state);
+    assert!(field.1 >= 3.0, "the focused field is {:.2}:1", field.1);
+}

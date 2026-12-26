@@ -131,7 +131,7 @@ fn open(tab: usize, first_card_row: usize) -> App {
 }
 
 fn phone_page(app: &App) -> bool {
-    app.phone_home().is_some() || app.phone_library().is_some()
+    app.phone_home().is_some() || app.phone_library().is_some() || app.phone_search().is_some()
 }
 
 fn on_a_card(app: &App) -> bool {
@@ -145,6 +145,13 @@ fn on_a_card(app: &App) -> bool {
     if let Some(home) = app.phone_home() {
         return home.phone_targets().iter().any(|(cell, r)| {
             matches!(cell, tv_app::view_home::Cell::Item(..))
+                && (r.x * k - slot.x).abs() < 1.0
+                && (r.y * k - slot.y).abs() < 1.0
+        });
+    }
+    if let Some(search) = app.phone_search() {
+        return search.phone_targets().iter().any(|(cell, r)| {
+            matches!(cell, tv_app::view_search::Cell::Item(_))
                 && (r.x * k - slot.x).abs() < 1.0
                 && (r.y * k - slot.y).abs() < 1.0
         });
@@ -177,7 +184,7 @@ fn a_focused_or_hovered_card_never_grows_past_the_window() {
             let mut seen = 0;
             let mut report = |how: &str, app: &App, p: &Painter, rest_over: f32| {
                 let (row, col) = app.focused().unwrap();
-                if row < first || !on_a_card(app) {
+                if (row < first && !phone_page(app)) || !on_a_card(app) {
                     return;
                 }
                 let Some(m) = measure(app, p, w, h) else {

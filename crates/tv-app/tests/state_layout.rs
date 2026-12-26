@@ -1643,7 +1643,17 @@ fn focused_and_hovered_cards_write_stills() {
         write_still(&mut st, &mut app, w, h, "search_focused");
         let mut app = search_satellite();
         frame(&mut app, &mut st, w, h);
-        let at = app.slot_center(4, 3).unwrap();
+        let at = app.phone_search().map_or_else(
+            || app.slot_center(4, 3).unwrap(),
+            |s| {
+                let r = s.phone_card(3).unwrap();
+                let k = app.env.screen.density / app.env.layout.scale;
+                Point {
+                    x: (r.x + r.w * 0.5) * k * app.env.layout.scale,
+                    y: (r.y + r.h * 0.5) * k * app.env.layout.scale,
+                }
+            },
+        );
         app.input(Event::PointerMoved(Point {
             x: at.x + 0.5,
             y: at.y,
@@ -1728,6 +1738,7 @@ fn hover_and_focus_write_stills_on_search_home_and_details() {
             }
             let cells = app.focus_cells();
             let (r, c) = match name {
+                "search" if app.phone_search().is_some() => (1, 1),
                 "search" => (4, 1),
                 "home" => second_card(&app),
                 _ => (0, 0),

@@ -96,6 +96,10 @@ impl SearchView {
         self.phone.is_some()
     }
 
+    pub(crate) fn phone_unlit(&self) -> bool {
+        self.phone.as_ref().is_some_and(|p| !p.page.lit)
+    }
+
     pub fn phone_focus(&self) -> Option<glass_bench_core::focus::Focus> {
         self.phone.as_ref().map(|p| p.page.grid.focus())
     }
@@ -217,13 +221,14 @@ impl SearchView {
         let skin = card_skin();
         let all = &self.results;
         let focus_cell = focus;
+        let mut field_geom = None;
         phone.page.paint(
             p,
             &mut self.hits,
             &mut |p, cell, _at, r| {
                 if cell == Cell::Field {
                     ui::glass(p, r, r.h * 0.5, 0.24);
-                    text_widget::paint(
+                    field_geom = Some(text_widget::paint(
                         st,
                         p,
                         r,
@@ -236,7 +241,7 @@ impl SearchView {
                             reduced,
                             placeholder: "Search titles and genres",
                         },
-                    );
+                    ));
                     return;
                 }
                 let Cell::Item(i) = cell else {
@@ -254,12 +259,24 @@ impl SearchView {
             },
             &mut |p, targets| {
                 for (cell, r) in targets {
-                    if Some(*cell) == focus_cell && matches!(cell, Cell::Item(_)) {
-                        glass_bench_ui::focus_ring(p, &skin, *r, CARD_RADIUS, 1.0);
+                    if Some(*cell) != focus_cell {
+                        continue;
+                    }
+                    match cell {
+                        Cell::Item(_) => {
+                            glass_bench_ui::focus_ring(p, &skin, *r, CARD_RADIUS, 1.0);
+                        }
+                        Cell::Field => {
+                            glass_bench_ui::focus_ring(p, &skin, *r, r.h * 0.5, 1.0);
+                        }
                     }
                 }
             },
         );
+        let k = phone.page.screen.density / env.layout.scale;
+        if let Some(g) = field_geom {
+            self.hits.set_field(text_widget::scaled(g, k));
+        }
         let _ = cells;
         self.phone = Some(phone);
     }

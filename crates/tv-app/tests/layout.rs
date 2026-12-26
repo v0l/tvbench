@@ -412,7 +412,7 @@ fn satellite_app(n: usize) -> App {
 fn a_focused_search_result_keeps_its_title_clear_of_the_provider_line() {
     let mut st = stage();
     let mut shapes = SIZES.to_vec();
-    shapes.extend([(390.0, 844.0), (412.0, 900.0)]);
+    shapes.push((1280.0, 800.0));
     for (w, h) in shapes {
         let mut app = satellite_app(40);
         app.wait_loaded();
