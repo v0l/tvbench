@@ -29,7 +29,15 @@ impl App {
         if self.panel.is_some() {
             return None;
         }
-        self.details.last()?.phone_screen()
+        if let Some(p) = self.details.last() {
+            return p.phone_screen();
+        }
+        if let Page::Library(v) = &self.screen
+            && let Some(s) = v.phone_screen_facts()
+        {
+            return Some(s);
+        }
+        None
     }
 
     pub fn back_control_wanted(&self) -> bool {
@@ -84,7 +92,7 @@ impl App {
         }
 
         let hints_wanted = self.env.settings.key_hints
-            && self.phone_home().is_none()
+            && !self.on_phone()
             && self.input.device() == Device::Keyboard
             && self.hint_age < HINT_SECS
             && !self.playback.is_active();

@@ -51,7 +51,7 @@ fn measure(app: &App, p: &Painter, w: f32, h: f32) -> Option<Measure> {
     let (row, col) = app.focused()?;
     let slot = app.slot_rect(row, col)?;
     let (x0, x1) = (slot.x * lay.scale, slot.right() * lay.scale);
-    let (caption, grow) = if app.phone_home().is_some() {
+    let (caption, grow) = if phone_page(app) {
         (0.0, 1.0)
     } else {
         (
@@ -130,18 +130,31 @@ fn open(tab: usize, first_card_row: usize) -> App {
     app
 }
 
+fn phone_page(app: &App) -> bool {
+    app.phone_home().is_some() || app.phone_library().is_some()
+}
+
 fn on_a_card(app: &App) -> bool {
-    let Some(home) = app.phone_home() else {
+    if !phone_page(app) {
         return true;
-    };
+    }
     let Some(slot) = app.focused().and_then(|f| app.slot_rect(f.0, f.1)) else {
         return false;
     };
     let k = app.env.screen.density / app.env.layout.scale;
-    home.phone_targets().iter().any(|(cell, r)| {
-        matches!(cell, tv_app::view_home::Cell::Item(..))
-            && (r.x * k - slot.x).abs() < 1.0
-            && (r.y * k - slot.y).abs() < 1.0
+    if let Some(home) = app.phone_home() {
+        return home.phone_targets().iter().any(|(cell, r)| {
+            matches!(cell, tv_app::view_home::Cell::Item(..))
+                && (r.x * k - slot.x).abs() < 1.0
+                && (r.y * k - slot.y).abs() < 1.0
+        });
+    }
+    app.phone_library().is_some_and(|lib| {
+        lib.phone_targets().iter().any(|(cell, r)| {
+            matches!(cell, tv_app::view_library::Cell::Item(..))
+                && (r.x * k - slot.x).abs() < 1.0
+                && (r.y * k - slot.y).abs() < 1.0
+        })
     })
 }
 

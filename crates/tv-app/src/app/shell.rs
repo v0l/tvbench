@@ -130,7 +130,7 @@ impl App {
     }
 
     pub fn focus_menu(&mut self) {
-        if self.phone_home().is_some() {
+        if self.on_phone() {
             return;
         }
         self.shell.region = Some(Region::Menu);
@@ -320,7 +320,7 @@ impl App {
     pub(super) fn show_menu(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {
         self.shell.hits.begin();
         self.shell.banner = None;
-        if self.phone_home().is_some() {
+        if self.on_phone() {
             if self.shell.region == Some(Region::Menu) {
                 self.focus_content();
             }

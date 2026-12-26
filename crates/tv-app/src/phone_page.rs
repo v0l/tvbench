@@ -34,6 +34,46 @@ pub fn screen(env: &Env) -> Option<PhoneScreen> {
     env.screen.phone(lay.w * lay.scale, lay.h * lay.scale)
 }
 
+pub trait HasScreen {
+    fn screen_mut(&mut self) -> &mut PhoneScreen;
+}
+
+impl<C: PhoneCell> HasScreen for PhonePage<C> {
+    fn screen_mut(&mut self) -> &mut PhoneScreen {
+        &mut self.screen
+    }
+}
+
+pub fn switch<T: HasScreen, F: FnOnce(PhoneScreen) -> T>(
+    slot: &mut Option<Box<T>>,
+    env: &Env,
+    what: &str,
+    make: F,
+) {
+    match screen(env) {
+        Some(screen) => match slot {
+            Some(p) => {
+                *p.screen_mut() = screen;
+            }
+            None => {
+                log::info!("{what} layout phone {screen:?}");
+                *slot = Some(Box::new(make(screen)));
+            }
+        },
+        None => {
+            if slot.is_some() {
+                let lay = env.layout;
+                log::info!(
+                    "{what} layout tv {}x{}",
+                    lay.w * lay.scale,
+                    lay.h * lay.scale
+                );
+                *slot = None;
+            }
+        }
+    }
+}
+
 pub struct PhonePage<C> {
     pub screen: PhoneScreen,
     pub grid: FocusGrid,
@@ -375,12 +415,15 @@ pub fn para<'a>(t: &'a mut Tree, text: &str, size: f32, w: f32, dim: bool) -> B<
 }
 
 pub fn badges(st: &mut Stage, p: &mut Painter, item: &MediaItem, card: Rect) {
+    let sk = ui::skin();
+    let size = (22.0 * sk.theme.chip.text_ratio).round();
     let mut x = card.x + PAD;
     for b in item.badges().shown(tv_core::badges::MAX_BADGES) {
-        let w = ui::pill(st, p, x, card.y + 14.0, 22.0, &b.text, false);
-        x += w + 6.0;
-        if x > card.right() - PAD - w {
+        let w = glass_bench_ui::pill_width(&mut st.r, &sk, &b.text, size);
+        if x + w > card.right() - PAD {
             break;
         }
+        ui::pill(st, p, x, card.y + 14.0, 22.0, &b.text, false);
+        x += w + 6.0;
     }
 }

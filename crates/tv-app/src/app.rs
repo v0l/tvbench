@@ -1245,11 +1245,20 @@ impl App {
                     && self.panel.is_none()
                     && self.setup.is_none()
                     && self.sources.is_none()
-                    && self.network_open()
+                    && !self.network_open()
                     && self.shell.region != Some(crate::nav::Region::Menu)
-                    && let Page::Live(v) = &mut self.screen
                 {
-                    v.toggle_favourite(&self.env);
+                    match &mut self.screen {
+                        Page::Live(v) => {
+                            v.toggle_favourite(&self.env);
+                        }
+                        Page::Library(v) => {
+                            if let Some(msg) = v.phone_toggle_favourite(&self.env) {
+                                self.toast(msg);
+                            }
+                        }
+                        _ => {}
+                    }
                 }
                 return;
             }
@@ -3395,6 +3404,17 @@ impl App {
             Page::Home(h) if h.is_phone() => Some(h),
             _ => None,
         }
+    }
+
+    pub fn phone_library(&self) -> Option<&LibraryView> {
+        match &self.screen {
+            Page::Library(v) if v.phone_on() => Some(v),
+            _ => None,
+        }
+    }
+
+    pub fn on_phone(&self) -> bool {
+        self.phone_home().is_some() || self.phone_library().is_some()
     }
 
     pub fn settle(&mut self, secs: f32) {
