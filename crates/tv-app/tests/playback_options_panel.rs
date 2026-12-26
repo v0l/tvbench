@@ -13,6 +13,7 @@ fn option(stage: &str, name: &str, state: OptionState, reason: &str) -> PlanOpti
         name: name.into(),
         state,
         reason: reason.into(),
+        cost: None,
     }
 }
 

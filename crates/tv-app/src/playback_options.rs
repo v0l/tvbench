@@ -132,6 +132,7 @@ mod tests {
             name: name.into(),
             state,
             reason: reason.into(),
+            cost: None,
         }
     }
 

@@ -174,6 +174,7 @@ fn playback_options() -> App {
             name: format!("Dolby Digital Plus, 6 channels, decode {i}"),
             state: lumina_video_core::playback_plan::OptionState::Alternative,
             reason: "ranked below the chosen route".into(),
+            cost: None,
         })
         .collect::<Vec<_>>();
     let mut a = stress();

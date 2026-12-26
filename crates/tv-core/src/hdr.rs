@@ -265,8 +265,7 @@ mod tests {
             rgb10a2_surface: true,
             max_texture_dimension: 8192,
             dmabuf_import: Err("no dmabuf import in the test".into()),
-            detile_ms_per_megapixel: None,
-            pci_bus_id: None,
+            ..GpuCaps::unread()
         };
         let sdr_only = SurfaceOffer {
             hdr: SurfaceHdr::default(),

@@ -198,6 +198,7 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
                     seconds: request.seconds,
                     null_audio: request.null_audio,
                     software: request.software,
+                    hardware: request.hardware,
                     pause_for: request.pause_for,
                     prepared: false,
                     switch_audio: request.switch_audio,
@@ -207,6 +208,9 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
             )?;
             if !on_a_layer && report.json.get("video").is_some() {
                 lumina_video_core::decode_open::force_software(request.software);
+                if request.hardware {
+                    lumina_video_core::decode_open::force_hardware();
+                }
                 report.json["window"] =
                     window_pictures(&url, start_secs, &selection, request.seconds)
                         .unwrap_or_else(|why| serde_json::json!({ "error": why }));
@@ -347,6 +351,9 @@ mod tests {
         .unwrap();
         assert_eq!(r.action, Action::Check("jf:1".into()));
         assert_eq!((r.seconds, r.null_audio, r.software), (5.0, true, true));
+        let forced = parse(&a(&["check", "/x.mkv", "--hardware"])).unwrap();
+        assert!(forced.hardware);
+        assert!(parse(&a(&["check", "/x.mkv", "--hardware", "--software"])).is_err());
         let r = parse(&a(&["check", "/x.mkv", "--pause-for", "12"])).unwrap();
         assert_eq!(r.pause_for, Some(12.0));
         assert!(parse(&a(&["check", "/x.mkv", "--pause-for", "0"])).is_err());

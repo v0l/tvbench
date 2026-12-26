@@ -14,6 +14,7 @@ pub struct Request {
     pub seconds: f64,
     pub null_audio: bool,
     pub software: bool,
+    pub hardware: bool,
     pub mask_16bit: bool,
     pub pause_for: Option<f64>,
     pub start_secs: u64,
@@ -59,6 +60,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
         seconds: 3.0,
         null_audio: false,
         software: false,
+        hardware: false,
         mask_16bit: false,
         pause_for: None,
         start_secs: 0,
@@ -72,6 +74,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
             "--json" => r.json = true,
             "--null-audio" => r.null_audio = true,
             "--software" => r.software = true,
+            "--hardware" => r.hardware = true,
             "--mask-16bit" => r.mask_16bit = true,
             "--prefer" => r.prefer = preference(it.next())?,
             "--then-prefer" => r.then_prefer = preference(it.next())?,
@@ -126,6 +129,9 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
                 }
             }
         }
+    }
+    if r.software && r.hardware {
+        return Err("--software and --hardware cannot both be given".into());
     }
     match (r.switch_audio.as_mut(), switch_after) {
         (Some(s), after) => {

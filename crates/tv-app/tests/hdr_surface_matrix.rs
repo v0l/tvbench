@@ -160,8 +160,7 @@ fn surfaces() -> Vec<HdrEnv> {
                             rgb10a2_surface: true,
                             max_texture_dimension: 4096,
                             dmabuf_import: Err("test".into()),
-                            detile_ms_per_megapixel: None,
-                            pci_bus_id: None,
+                            ..GpuCaps::unread()
                         }),
                         ..HdrEnv::default()
                     });

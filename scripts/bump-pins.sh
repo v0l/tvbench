@@ -85,13 +85,13 @@ bump_glass() {
 
 bump_lumina() {
     local rev=$1 files file
-    files=$(manifests_with '^lumina-video-core = .*rev = "[0-9a-f]{7,40}"')
+    files=$(manifests_with '^lumina-video(-[a-z]+)* = .*rev = "[0-9a-f]{7,40}"')
     if [ -z "$files" ]; then
-        echo "bump-pins: no lumina-video-core pin line found" >&2
+        echo "bump-pins: no lumina-video pin line found" >&2
         return 1
     fi
     for file in $files; do
-        bump_manifest "$file" "s|(^lumina-video-core = \{[^}]*rev = \")([0-9a-f]{7,40})(\")|\1$rev\3|" || return 1
+        bump_manifest "$file" "s|(^lumina-video(-[a-z]+)* = \{[^}]*rev = \")([0-9a-f]{7,40})(\")|\1$rev\4|" || return 1
     done
 }
 

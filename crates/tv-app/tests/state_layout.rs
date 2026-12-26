@@ -589,6 +589,7 @@ fn playback_options() -> App {
                 lumina_video_core::playback_plan::OptionState::Refused,
             ][i / 3],
             reason: "the platform pipeline takes only: opus, pcm_s16le, ac3, eac3".into(),
+            cost: None,
         })
         .collect::<Vec<_>>();
     let mut app = stress_app();
