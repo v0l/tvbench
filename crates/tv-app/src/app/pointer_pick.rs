@@ -67,20 +67,26 @@ impl App {
             self.flow_click(p);
             return;
         }
-        let hit = self.top().hits().at(x, y);
-        let hit = self.menu_hit(x, y).map(Target::Tab).or(hit);
-        match hit {
+        if let Some(i) = self.menu_hit(x, y) {
+            if i != self.destination().index() {
+                self.switch_tab(i);
+            }
+            self.focus_menu_tab(i);
+            return;
+        }
+        match self.top().hits().at(x, y) {
             Some(Target::Item(..)) => {
                 self.focus_content();
                 let at = Point { x, y };
                 let _ = self.with_top(|l| router::hover(l, at));
                 self.dispatch(KeyEvent::Press(Key::Select));
             }
-            Some(Target::Tab(i)) => {
-                if i != self.destination().index() {
-                    self.switch_tab(i);
-                }
-                self.focus_menu_tab(i);
+            Some(Target::Tab(_)) => {
+                self.focus_content();
+                let at = Point { x, y };
+                let mut text = glass_bench_core::text_focus::TextFocus::new();
+                let (_, pending) = self.with_top(|l| router::click(l, &mut text, at));
+                self.finish(pending);
             }
             _ => {}
         }

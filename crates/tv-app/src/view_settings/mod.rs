@@ -30,7 +30,7 @@ use glass_bench_core::motion::{Tween, curve, time};
 use glass_bench_core::nav::NavStack;
 use glass_bench_core::settings::RowKind;
 use glass_bench_ui::Look;
-use glass_bench_widgets::settings::{Page, SettingsChange, SettingsScreen};
+use glass_bench_widgets::settings::{Page, SettingsChange, SettingsScreen, category_id};
 use glass_bench_widgets::{Id, Ui};
 use tv_core::provider::ProviderError;
 
@@ -114,6 +114,8 @@ pub struct SettingsView {
     ctx: Context,
     cats_list: Vec<CategoryId>,
     cat: usize,
+    pending_category: Option<usize>,
+    last_row_path: Option<String>,
     last_page: (Page, Option<String>),
     memo: HashMap<CategoryId, (usize, usize)>,
     prefs: Vec<(String, Pref)>,
@@ -223,6 +225,8 @@ impl SettingsView {
             ctx,
             cats_list,
             cat: 0,
+            pending_category: None,
+            last_row_path: None,
             last_page: (Page::Categories, None),
             memo: HashMap::new(),
             prefs: Vec::new(),
@@ -284,6 +288,24 @@ impl SettingsView {
             row: self.cat,
             col: 0,
         }
+    }
+
+    pub fn focus_is_in_the_other_pane(&self) -> bool {
+        if self.screen.picker.is_some() || self.blurred {
+            return false;
+        }
+        let Some(id) = self.ui.focus() else {
+            return false;
+        };
+        let on_a_category = (0..self.cats_list.len()).any(|i| category_id(i) == id);
+        match self.level() {
+            Level::Rows => on_a_category,
+            Level::Column => !on_a_category,
+        }
+    }
+
+    pub fn inside_a_page(&self) -> bool {
+        self.screen.picker.is_some() || (self.level() == Level::Rows && !self.screen.columns)
     }
 
     pub fn level(&self) -> Level {
