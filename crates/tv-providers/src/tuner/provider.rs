@@ -22,9 +22,8 @@ pub fn fnv(s: &str) -> u64 {
     h
 }
 
-const YIELD_WAIT: Duration = Duration::from_millis(
-    super::guide::READ_SLICE_MS + super::satip::DEFAULT_TIMEOUT_SECS * 1000,
-);
+const YIELD_WAIT: Duration =
+    Duration::from_millis(super::guide::READ_SLICE_MS + super::satip::DEFAULT_TIMEOUT_SECS * 1000);
 const PAUSED_FOR_PLAY: &str = "Guide paused while a channel starts";
 
 type XmltvGuide = HashMap<String, Vec<(i64, i64, String)>>;
@@ -147,10 +146,7 @@ impl Tuner {
         Self::pick(&all, service)
     }
 
-    fn pick(
-        all: &XmltvGuide,
-        service: &Service,
-    ) -> Option<Vec<(i64, i64, String)>> {
+    fn pick(all: &XmltvGuide, service: &Service) -> Option<Vec<(i64, i64, String)>> {
         let sid = service.service_id.to_string();
         all.get(&service.key)
             .or_else(|| all.get(&sid))
@@ -434,17 +430,13 @@ impl Live for Tuner {
                     .map(|v| {
                         v.iter()
                             .map(|e| {
-                                let mut p = Programme::new(
-                                    id.clone(),
-                                    e.title.clone(),
-                                    e.start,
-                                    e.end,
-                                );
+                                let mut p =
+                                    Programme::new(id.clone(), e.title.clone(), e.start, e.end);
                                 p.description = e.text.clone();
                                 p.genre = e.genre.clone();
-                p.rating = e.rating.clone();
-                p.crid_series = e.crid_series.clone();
-                p.crid_episode = e.crid_episode.clone();
+                                p.rating = e.rating.clone();
+                                p.crid_series = e.crid_series.clone();
+                                p.crid_episode = e.crid_episode.clone();
                                 p
                             })
                             .collect()
