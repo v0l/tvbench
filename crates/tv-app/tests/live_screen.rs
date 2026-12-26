@@ -438,7 +438,7 @@ fn the_empty_programmes_page_reads_this_channel_without_the_whole_guide() {
         frame(&mut a, &mut st, 390.0, 844.0);
     }
     key(&mut a, KeyName::Enter);
-    assert!(a.live_view().unwrap().programmes_row.is_some());
+    assert!(a.live_view().unwrap().phone.as_ref().unwrap().guide_row().is_some());
     let started = a.live_view().unwrap().refreshes_started;
     key(&mut a, KeyName::Enter);
     let v = a.live_view().unwrap();
@@ -459,7 +459,7 @@ fn read_this_channel_does_nothing_while_the_user_watches_and_says_why() {
         frame(&mut a, &mut st, 390.0, 844.0);
     }
     key(&mut a, KeyName::Enter);
-    assert!(a.live_view().unwrap().programmes_row.is_some());
+    assert!(a.live_view().unwrap().phone.as_ref().unwrap().guide_row().is_some());
     a.live_view_mut().unwrap().set_watching(true);
     a.input(Event::Key {
         key: KeyName::Enter,
@@ -512,19 +512,22 @@ fn the_phone_width_list_opens_a_programme_list_and_select_tunes() {
     for _ in 0..3 {
         frame(&mut a, &mut st, 390.0, 844.0);
     }
-    assert!(a.live_view().unwrap().programmes_row.is_some());
+    assert!(a.live_view().unwrap().phone.as_ref().unwrap().guide_row().is_some());
     key(&mut a, KeyName::Down);
     key(&mut a, KeyName::Escape);
-    assert!(a.live_view().unwrap().programmes_row.is_none());
+    assert!(a.live_view().unwrap().phone.as_ref().unwrap().guide_row().is_none());
     key(&mut a, KeyName::Enter);
     let v = a.live_view().unwrap();
-    assert!(v.programmes_row.is_some(), "second open");
+    assert!(
+        v.phone.as_ref().unwrap().guide_row().is_some(),
+        "second open"
+    );
     key(&mut a, KeyName::Enter);
     a.start_playback_for_scene_wait();
     assert!(
         a.playing.is_some(),
         "{:?} {} {:?}",
-        a.live_view().map(|v| v.programmes_row),
+        a.live_view().and_then(|v| v.phone.as_ref().and_then(|p| p.guide_row())),
         a.screen_name(),
         a.toast_text()
     );

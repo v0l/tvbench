@@ -2,6 +2,7 @@ mod input;
 mod jobs;
 mod keys;
 mod paint;
+pub mod phone;
 
 use glass_bench_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
 use glass_bench_core::geom::Rect;
@@ -73,6 +74,7 @@ pub struct LiveView {
     pub force_list: bool,
     pub programmes_row: Option<usize>,
     pub prog_sel: usize,
+    pub phone: Option<Box<phone::PhoneLive>>,
     pub focus_visible: bool,
     pub grid: FocusGrid,
     hits: Hits,
@@ -160,6 +162,7 @@ impl LiveView {
             force_list: false,
             programmes_row: None,
             prog_sel: 0,
+            phone: None,
             focus_visible: true,
             grid: FocusGrid::new(vec![RowSpec::strip(GROUP_CHIPS + 2)]),
             hits: crate::ui::hits(),
@@ -352,17 +355,18 @@ impl LiveView {
         self.grid.set_focus(row + 1, at);
     }
 
-    fn fit(&mut self, lay: &Layout) {
+    fn fit(&mut self, env: &Env) {
+        let lay = env.layout;
         self.anchor = crate::ui::scroll_anchor();
         self.stacked = lay.stacked();
         let list = self.list_mode();
         self.geo = if list {
-            lp::geometry(lay, false, lp::LIST_ROW_H, lp::LIST_GAP)
+            lp::geometry(&lay, false, lp::LIST_ROW_H, lp::LIST_GAP)
         } else {
-            lp::geometry(lay, true, lp::GRID_ROW_H, lp::GRID_GAP)
+            lp::geometry(&lay, true, lp::GRID_ROW_H, lp::GRID_GAP)
         };
         if self.programmes_row.is_some() {
-            self.geo = lp::geometry(lay, false, lp::PROG_ROW_H, lp::LIST_GAP);
+            self.geo = lp::geometry(&lay, false, lp::PROG_ROW_H, lp::LIST_GAP);
         }
         self.anchor = lay.anchor_within(self.geo.area.y, self.geo.area.h);
         if !list {
@@ -370,6 +374,26 @@ impl LiveView {
         }
         if self.chip >= self.chip_count() {
             self.chip = self.chip_count() - 1;
+        }
+        self.sync_phone(env);
+    }
+
+    fn sync_phone(&mut self, env: &Env) {
+        let lay = env.layout;
+        let Some(screen) = crate::layout::phone_of(&lay, &env.screen) else {
+            if self.phone.take().is_some() {
+                log::info!("live layout tv {}x{}", lay.w * lay.scale, lay.h * lay.scale);
+            }
+            return;
+        };
+        match &mut self.phone {
+            Some(p) => {
+                *crate::phone_page::HasScreen::screen_mut(p.as_mut()) = screen;
+            }
+            None => {
+                log::info!("live layout phone {screen:?}");
+                self.phone = Some(Box::new(phone::PhoneLive::new(screen)));
+            }
         }
     }
 

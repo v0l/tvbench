@@ -2,7 +2,7 @@ use super::*;
 
 impl LiveView {
     pub fn step(&mut self, dt: f32, env: &Env) {
-        self.fit(&env.layout);
+        self.fit(env);
         self.clock += dt;
         if self.clock >= 1.0 {
             self.clock = 0.0;
@@ -12,6 +12,9 @@ impl LiveView {
         self.sync_extent();
         self.scroll.set_reduced(env.settings.reduced);
         self.scroll.step(dt);
+        if let Some(p) = self.phone.as_mut() {
+            p.step(dt);
+        }
         if let Some(s) = self.chip_state.as_mut() {
             s.step(dt);
         }
@@ -48,7 +51,7 @@ impl LiveView {
                     .map(|c| (c.id.clone(), c.name.clone()))
                     .collect();
                 self.logo_job = Some(env.data.logos_job(wanted));
-                self.fit(&env.layout);
+                self.fit(env);
                 self.rebuild_grid();
                 self.auto.cancel();
             }

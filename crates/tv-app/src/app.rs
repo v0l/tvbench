@@ -3459,10 +3459,18 @@ impl App {
         }
     }
 
+    pub fn phone_live(&self) -> Option<&crate::view_live::LiveView> {
+        match &self.screen {
+            Page::Live(v) if v.phone_on() => Some(v),
+            _ => None,
+        }
+    }
+
     pub fn on_phone(&self) -> bool {
         self.phone_home().is_some()
             || self.phone_library().is_some()
             || self.phone_search().is_some()
+            || self.phone_live().is_some()
     }
 
     pub fn settle(&mut self, secs: f32) {

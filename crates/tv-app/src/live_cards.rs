@@ -20,6 +20,7 @@ pub struct LiveCards {
     detail: Pane,
     panel: Pane,
     status: Pane,
+    phone: Pane,
 }
 
 pub struct PanelSpec<'a> {
@@ -87,6 +88,7 @@ impl LiveCards {
         self.detail.step(dt);
         self.panel.step(dt);
         self.status.step(dt);
+        self.phone.step(dt);
     }
 
     pub fn status(&mut self, p: &mut Painter, at: Rect, text: &str) {
@@ -96,6 +98,52 @@ impl LiveCards {
             t.end();
         };
         self.status.run(p, at, false, &mut build);
+    }
+
+    pub fn phone_card(&mut self, p: &mut Painter, r: Rect, c: &EpgChannel, now: i64, pending: bool) {
+        let w = r.w;
+        let tw = (w - 32.0).max(64.0);
+        let (now_ev, next) = c.now_next(now);
+        let head = format!("{}  {}", c.number, c.name);
+        let title = now_ev
+            .map(|e| e.title.clone())
+            .unwrap_or_else(|| missing_guide_text(c, pending).to_string());
+        let time = now_ev.map(|e| event_line(e, now)).unwrap_or_default();
+        let progress = now_ev.and_then(|e| e.progress_at(now));
+        let desc = now_ev
+            .map(|e| e.description.clone())
+            .filter(|d| !d.is_empty());
+        let next_line = next.map(|n| format!("Next {} {}", local_hm(n.start), n.title));
+        let encrypted = c.encrypted;
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().w(w).align(Align::Start).gap(Space::None);
+            t.label(&head)
+                .role(Role::Hint)
+                .text_size(18.0)
+                .w(tw)
+                .wrap_lines(1);
+            t.label(&title)
+                .role(Role::Title)
+                .text_size(26.0)
+                .w(tw)
+                .wrap_lines(1);
+            if !time.is_empty() {
+                line_text(t, &time, 18.0, tw, true, 1);
+            }
+            if let Some(f) = progress {
+                t.progress(f).w(tw).h(6.0);
+            }
+            if let Some(d) = &desc {
+                line_text(t, d, 16.0, tw, true, 1);
+            } else if let Some(n) = &next_line {
+                line_text(t, n, 18.0, tw, true, 1);
+            }
+            if encrypted {
+                line_text(t, "Encrypted", 16.0, tw, true, 1);
+            }
+            t.end();
+        };
+        self.phone.run(p, r, false, &mut build);
     }
 
     pub fn detail(&mut self, p: &mut Painter, r: Rect, look: &DetailLook) {

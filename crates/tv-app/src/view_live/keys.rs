@@ -2,7 +2,12 @@ use super::*;
 
 impl LiveView {
     pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
-        self.fit(&env.layout);
+        self.fit(env);
+        if self.phone.is_some() {
+            let out = self.press_phone(key, env);
+            self.sync_grid();
+            return out;
+        }
         self.idle = 0.0;
         self.entry.clear();
         let out = if self.loading {
@@ -26,7 +31,12 @@ impl LiveView {
     }
 
     pub fn back(&mut self, env: &Env) -> Outcome {
-        self.fit(&env.layout);
+        self.fit(env);
+        if self.phone.is_some() {
+            let out = self.back_phone(env);
+            self.sync_grid();
+            return out;
+        }
         self.idle = 0.0;
         self.entry.clear();
         let out = self.leave();

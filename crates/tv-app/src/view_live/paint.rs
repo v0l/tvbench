@@ -3,7 +3,12 @@ use super::*;
 impl LiveView {
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let lay = env.layout;
-        self.fit(&lay);
+        self.fit(env);
+        if self.phone.is_some() {
+            self.sync_grid();
+            self.paint_phone(st, p, env);
+            return;
+        }
         self.follow_focus();
         crate::panel::show_backdrop(p, env);
         self.hits.begin();
