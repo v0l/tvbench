@@ -275,6 +275,27 @@ impl SettingsView {
                 );
             }
         }
+        if !self.category_column_beside_rows() {
+            return;
+        }
+        let column = self.ui.responses.get(self.screen.category_list_id()).rect;
+        let clip = Rect::new(
+            x + column.x * UNIT,
+            y + column.y * UNIT,
+            column.w * UNIT,
+            column.h * UNIT,
+        );
+        for i in 0..self.cats_list.len() {
+            let r = self.ui.responses.get(category_id(i)).rect;
+            let whole = Rect::new(x + r.x * UNIT, y + r.y * UNIT, r.w * UNIT, r.h * UNIT);
+            if let Some(shown) = whole.intersect(&clip) {
+                self.hits.tab(shown, i);
+            }
+        }
+    }
+
+    pub(super) fn category_column_beside_rows(&self) -> bool {
+        self.screen.columns && !self.previewing()
     }
 
     pub(super) fn feed(&mut self, env: &impl Ambient, events: Vec<Event>) {
@@ -404,6 +425,18 @@ impl SettingsView {
         self.ui.set_focus(id);
         self.frame(env, 0.0);
         self.refresh_cells();
+    }
+
+    pub fn category_point(&self, index: usize) -> Option<glass_bench_core::input::Point> {
+        let r = self.ui.responses.get(category_id(index)).rect;
+        if r.w <= 0.0 || r.h <= 0.0 {
+            return None;
+        }
+        let (cx, cy) = r.center();
+        Some(glass_bench_core::input::Point {
+            x: self.list_rect.x + cx * UNIT,
+            y: self.list_rect.y + cy * UNIT,
+        })
     }
 
     pub fn controls(&self) -> Vec<Control> {
