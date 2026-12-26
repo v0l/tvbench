@@ -353,6 +353,7 @@ pub struct LuminaPlayer {
     aspect: Aspect,
     rect: Option<VideoRect>,
     open_error: Option<String>,
+    bitstream: Option<lumina_video_core::audio_passthrough::BitstreamOutput>,
 }
 
 const STREAM_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -499,7 +500,16 @@ impl LuminaPlayer {
             aspect: Aspect::Fit,
             rect: None,
             open_error: None,
+            bitstream: None,
         }
+    }
+
+    pub fn with_bitstream(
+        mut self,
+        bitstream: Option<lumina_video_core::audio_passthrough::BitstreamOutput>,
+    ) -> LuminaPlayer {
+        self.bitstream = bitstream;
+        self
     }
 
     pub fn with_presented_layer(mut self, layer: Option<PresentedLayer>) -> LuminaPlayer {
@@ -525,6 +535,9 @@ impl LuminaPlayer {
             .audio_history(crate::config::audio_buffer_history_file(
                 &crate::config::config_dir(),
             ));
+        if let Some(output) = self.bitstream.clone() {
+            builder = builder.bitstream_output(output);
+        }
         if let Some(layer) = self.layer.clone() {
             builder = builder.with_presented_layer(layer);
         }
@@ -1246,6 +1259,12 @@ impl Player for LuminaPlayer {
 
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.embedded_subtitle_text(position_secs)
+    }
+
+    fn bitstream_refusal(&self) -> Option<String> {
+        self.clock
+            .as_ref()
+            .and_then(|c| c.status().bitstream_refusal)
     }
 
     fn stop(&mut self) {

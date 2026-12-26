@@ -77,6 +77,9 @@ pub trait Player {
     fn embedded_subtitle(&self, _position_secs: f64) -> Option<String> {
         None
     }
+    fn bitstream_refusal(&self) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Default)]
@@ -94,6 +97,7 @@ pub struct FakePlayer {
     pub pinned: Option<lumina_video_core::decode_attempts::DecodeCandidate>,
     pub pins: Vec<Option<String>>,
     pub counters: PlayerCounters,
+    pub bitstream_refusal: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -204,6 +208,9 @@ impl Player for SharedFake {
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.0.lock().unwrap().embedded_subtitle(position_secs)
     }
+    fn bitstream_refusal(&self) -> Option<String> {
+        self.0.lock().unwrap().bitstream_refusal.clone()
+    }
 }
 
 impl Player for FakePlayer {
@@ -301,6 +308,9 @@ impl Player for FakePlayer {
     }
     fn reading(&self) -> PipelineReading {
         self.reading.clone()
+    }
+    fn bitstream_refusal(&self) -> Option<String> {
+        self.bitstream_refusal.clone()
     }
     fn decode_options(
         &self,

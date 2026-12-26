@@ -507,7 +507,10 @@ impl AudioControl {
                 None => self.resolved.receiver_line(),
             },
             Row::Passthrough => self.passthrough_line(),
-            Row::Preference => "Auto sends the original sound when it can".to_string(),
+            Row::Preference => {
+                "Auto sends the original sound. Other sound on that card stops during a bitstream"
+                    .to_string()
+            }
             Row::Language => match (self.language == LANGUAGE_AUTO, self.wanted_language()) {
                 (true, Some(code)) => format!(
                     "Auto follows the system language, {}",
