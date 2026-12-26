@@ -409,7 +409,7 @@ impl SettingsView {
                         .as_ref()
                         .map(|r| r.paired_text())
                         .unwrap_or_default(),
-                    s("Shows a code to scan with your phone"),
+                    s("Shows a code to scan with your phone. Plain HTTP on your local network"),
                 )
             }
             Pref::Audio(row) => (s(row.label()), env.audio.value(row), env.audio.hint(row)),

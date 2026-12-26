@@ -11,6 +11,7 @@ pub const MAX_FAILURES: u32 = 5;
 pub const MAX_QUEUE: usize = 256;
 pub const MAX_TEXT: usize = 256;
 pub const MAX_BODY: usize = 4096;
+pub const MAX_CONNECTIONS: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -160,9 +160,11 @@ impl Service {
             ("GET", "/api/state") => self.authed(req, |s| Response::json(200, &s.status)),
             ("POST", "/api/command") => {
                 let r = self.authed(req, |s| command(s, req));
-                let hook = self.on_command.lock().unwrap().clone();
-                if let Some(hook) = hook {
-                    hook();
+                if r.status == 200 {
+                    let hook = self.on_command.lock().unwrap().clone();
+                    if let Some(hook) = hook {
+                        hook();
+                    }
                 }
                 r
             }
