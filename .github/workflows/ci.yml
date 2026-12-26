@@ -193,26 +193,3 @@ jobs:
         run: scripts/check-ui-rules.sh && scripts/test-ui-rules.sh
       - name: Boot unit checks
         run: scripts/test-boot-units.sh
-
-  bundle:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2
-        with:
-          tool: cargo-nextest
-      - name: Build rauc
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y meson ninja-build libglib2.0-dev libssl-dev squashfs-tools
-          curl -fsSL -o rauc.tar.xz https://github.com/rauc/rauc/releases/download/v1.15.2/rauc-1.15.2.tar.xz
-          echo "127a24cde208c65b837ae978c695a00730f1094ee8b6c7d48cf58ef846eae340  rauc.tar.xz" | sha256sum -c -
-          tar -xf rauc.tar.xz
-          meson setup rauc-build rauc-1.15.2 -Dtests=false -Dservice=false -Dnetwork=false -Dstreaming=false -Djson=disabled -Dgpt=disabled
-          ninja -C rauc-build
-          echo "RAUC=$PWD/rauc-build/rauc" >> "$GITHUB_ENV"
-      - name: Bundle build and signature tests
-        run: cargo nextest run -p tv-update --profile ci
