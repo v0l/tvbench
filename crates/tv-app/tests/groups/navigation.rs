@@ -37,8 +37,6 @@ mod navigation_keys;
 mod navigation_pointer;
 #[path = "../panel_touch.rs"]
 mod panel_touch;
-#[path = "../common/phone.rs"]
-mod phone;
 #[path = "../phone_details.rs"]
 mod phone_details;
 #[path = "../phone_home.rs"]

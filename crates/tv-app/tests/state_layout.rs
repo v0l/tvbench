@@ -1765,7 +1765,7 @@ fn hover_and_focus_write_stills_on_search_home_and_details() {
 #[test]
 fn hovering_a_button_after_the_season_rail_scrolled_brings_the_title_back() {
     let mut st = stage();
-    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+    for (w, h) in [(1280.0, 720.0), (600.0, 960.0)] {
         let mut app = details();
         frame(&mut app, &mut st, w, h);
         for _ in 0..3 {

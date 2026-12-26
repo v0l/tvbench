@@ -60,7 +60,7 @@ impl Body<'_> {
         meta.extend(item.metadata_from.as_ref().map(|s| format!("from {s}")));
         para(t, &meta.join("   "), 13.0, w, true);
         if let Some(plot) = &item.overview {
-            space(t, GAP);
+            space(t, GAP + 2.0);
             para(t, plot, 15.0, w, true).id(PLOT);
         }
         for text in self.note.iter().chain(v.warn.as_ref().map(|w| &w.sentence)) {

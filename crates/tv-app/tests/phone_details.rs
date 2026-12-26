@@ -1,8 +1,11 @@
-use crate::phone::{PHONES, Phone};
+#[path = "common/phone.rs"]
+mod phone;
+
 use glass_bench_core::focus::Key;
 use glass_bench_core::geom::Rect;
 use glass_bench_core::input::TouchPhase;
 use glass_bench_core::scale::MIN_TOUCH_DP;
+use phone::{PHONES, Phone};
 use tv_app::scenes::{CJK_MOVIE, LONG_MOVIE, MANY_SEASONS, NO_SPACES, find};
 use tv_app::view_details::{Cell, HERO, PLOT, TITLE};
 
@@ -148,7 +151,10 @@ fn the_back_pill_is_finger_sized_clear_of_the_hero_and_goes_back() {
         assert!(r.h >= MIN_TOUCH_DP - 0.1, "{w}x{h}: {r:?}");
         assert!(r.x >= safe[0] && r.y >= safe[1], "{w}x{h}: {r:?}");
         for (cell, t) in targets(&p) {
-            assert!(t.y >= r.bottom() || t.bottom() <= safe[1], "{w}x{h} {cell:?}");
+            assert!(
+                t.y >= r.bottom() || t.bottom() <= safe[1],
+                "{w}x{h} {cell:?}"
+            );
         }
         p.tap_rect(r);
         p.frames(20);

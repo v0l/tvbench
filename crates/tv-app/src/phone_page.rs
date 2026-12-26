@@ -139,8 +139,8 @@ impl<C: PhoneCell> PhonePage<C> {
         if via != FocusVia::Tap {
             self.lit = true;
         }
-        if moved
-            && via == FocusVia::Key
+        if via == FocusVia::Key
+            && self.grid.focus().row == row
             && let Some(cell) = self.focused()
         {
             self.follow(cell);
