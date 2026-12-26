@@ -1,4 +1,4 @@
-use glass_bench_core::focus::{Action, Key};
+use glass_bench_core::focus::Key;
 use glass_bench_core::geom::Rect;
 use glass_bench_core::scroll::FocusVia;
 use glass_bench_render::Painter;
@@ -11,7 +11,7 @@ use super::page::{messages, page as build_page};
 use super::*;
 use crate::app::Env;
 use crate::nav::Destination;
-use crate::page::scroll_by;
+use crate::phone_page::{self, CARD_RADIUS, PAD, card_skin};
 use crate::stage::Stage;
 use crate::theme::Hue;
 use crate::ui;
@@ -19,18 +19,15 @@ use crate::view_home::{HomeView, Outcome};
 
 impl HomeView {
     pub(in crate::view_home) fn sync_phone(&mut self, env: &Env) {
-        let size = (
-            env.layout.w * env.layout.scale,
-            env.layout.h * env.layout.scale,
-        );
-        match (env.screen.phone(size.0, size.1), &mut self.phone) {
-            (Some(screen), Some(p)) => p.screen = screen,
+        match (phone_page::screen(env), &mut self.phone) {
+            (Some(screen), Some(p)) => p.page.screen = screen,
             (Some(screen), None) => {
                 log::info!("home layout phone {screen:?}");
                 self.phone = Some(Box::new(Phone::new(screen)));
             }
             (None, Some(_)) => {
-                log::info!("home layout tv {}x{}", size.0, size.1);
+                let lay = env.layout;
+                log::info!("home layout tv {}x{}", lay.w * lay.scale, lay.h * lay.scale);
                 self.phone = None;
             }
             (None, None) => {}
@@ -54,7 +51,7 @@ impl HomeView {
     }
 
     pub(crate) fn phone_unlit(&self) -> bool {
-        self.phone.as_ref().is_some_and(|p| !p.lit)
+        self.phone.as_ref().is_some_and(|p| !p.page.lit)
     }
 
     pub(crate) fn phone_solid(&self) -> &[(usize, usize)] {
@@ -65,10 +62,7 @@ impl HomeView {
     }
 
     pub fn phone_targets(&self) -> &[(Cell, Rect)] {
-        self.phone
-            .as_ref()
-            .map(|p| p.targets.as_slice())
-            .unwrap_or(&[])
+        self.phone.as_ref().map(|p| p.page.targets()).unwrap_or(&[])
     }
 
     pub(in crate::view_home) fn phone_key(&mut self, key: Key, env: &mut Env) -> Outcome {
@@ -76,38 +70,18 @@ impl HomeView {
             return Outcome::None;
         };
         let model = phone.sync(self);
-        phone.lit = true;
-        let out = match phone.grid.press(key) {
-            Action::Moved => {
-                let f = phone.grid.focus();
-                if let Some(cell) = model.cell(f.row, f.col) {
-                    phone.follow(cell);
-                }
-                Outcome::None
-            }
-            Action::Select => {
-                let f = phone.grid.focus();
-                match model.cell(f.row, f.col) {
-                    Some(cell) => self.phone_select(&mut phone, cell, env),
-                    None => Outcome::None,
-                }
-            }
-            Action::LongSelect | Action::Blocked(_) | Action::Back => Outcome::None,
+        let out = match phone.page.press(key, &model.cells) {
+            Some(cell) => self.phone_select(&mut phone, cell, env),
+            None => Outcome::None,
         };
         self.phone = Some(phone);
         out
     }
 
     fn phone_select(&mut self, phone: &mut Phone, cell: Cell, env: &Env) -> Outcome {
-        let k = phone.screen.density / env.layout.scale;
-        let from = phone
-            .targets
-            .iter()
-            .find(|(c, _)| *c == cell)
-            .map(|(_, r)| Rect::new(r.x * k, r.y * k, r.w * k, r.h * k))
-            .unwrap_or_default();
+        let from = phone.page.design_rect(cell, env.layout.scale);
         let model = phone.sync(self);
-        let f = phone.grid.focus();
+        let f = phone.page.grid.focus();
         let details = |it: &MediaItem| Outcome::OpenDetails {
             item: Box::new(it.clone()),
             from,
@@ -156,23 +130,15 @@ impl HomeView {
         let Some(mut phone) = self.phone.take() else {
             return false;
         };
-        let moved = phone.grid.focus_at(row, col);
-        if via != FocusVia::Tap {
-            phone.lit = true;
-        }
-        if moved && via == FocusVia::Key {
-            let model = phone.sync(self);
-            if let Some(cell) = model.cell(row, col) {
-                phone.follow(cell);
-            }
-        }
+        let model = phone.sync(self);
+        let moved = phone.page.focus_at(row, col, via, &model.cells);
         self.phone = Some(phone);
         moved
     }
 
     pub(in crate::view_home) fn phone_show_focus(&mut self, on: bool) {
         if let Some(phone) = &mut self.phone {
-            phone.lit &= on;
+            phone.page.lit &= on;
         }
     }
 
@@ -182,11 +148,9 @@ impl HomeView {
         touch: bool,
         design_scale: f32,
     ) -> bool {
-        let Some(phone) = &mut self.phone else {
-            return false;
-        };
-        let k = phone.screen.density / design_scale;
-        scroll_by(&mut phone.scroll, dy / k, touch)
+        self.phone
+            .as_mut()
+            .is_some_and(|p| p.page.scroll_by(dy, touch, design_scale))
     }
 
     pub(in crate::view_home) fn paint_phone(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
@@ -204,76 +168,38 @@ impl HomeView {
             }],
         );
         let model = phone.sync(self);
-        let screen = phone.screen;
-        let [left, top, _, bottom] = screen.safe;
-        let (w, h) = (screen.width, screen.height);
-        let k = screen.density / lay.scale;
-        let inner = phone.inner_w();
-        let lit = phone.lit;
-        let focus = lit
-            .then(|| {
-                let f = phone.grid.focus();
-                model.cell(f.row, f.col)
-            })
+        let inner = phone.page.inner_w();
+        let focus = phone
+            .page
+            .lit
+            .then(|| phone.page.focused(&model.cells))
             .flatten();
         let notes = messages(self, env);
         let (filter, all_resume) = (phone.filter, phone.all_resume);
-        let reduced = env.settings.reduced;
-        let at = Rect::new(left + PAD, 0.0, inner, TALL);
-        phone.pane.layout_with(
-            look(),
-            at,
-            reduced,
-            &mut |t: &mut Tree, _: &Responses, _: &Query| {
+        let frame = phone
+            .page
+            .layout(env, &mut |t: &mut Tree, _: &Responses, _: &Query| {
                 build_page(t, self, &model, &notes, filter, all_resume, inner, focus)
-            },
-        );
+            });
 
-        let view_h = (h - top).max(1.0);
-        let content = phone.pane.ui.responses.get(PAGE).rect.h + bottom;
-        let spec = tv_core::scroll::ScrollSpec::new(content, view_h, ui::scroll_anchor())
-            .end_at_anchor()
-            .scroll_when_short();
-        phone.scroll.set_reduced(reduced);
-        phone
-            .scroll
-            .set_extent(if lit { spec.extent() } else { content }, view_h);
-        phone.reveal = Some(spec);
-        let origin = (left + PAD, top - phone.scroll.offset());
-        let window = Rect::new(0.0, top, w, view_h);
-        let clip = Rect::new(0.0, window.y * k, w * k, window.h * k);
-
-        self.hits.begin();
-        phone.targets.clear();
-        phone.solid.clear();
-        p.push_scale_about(0.0, 0.0, k);
-        p.push_clip(window);
         let skin = card_skin();
-        for (row, cells) in model.cells.iter().enumerate() {
-            for (col, &cell) in cells.iter().enumerate() {
-                let r = phone.pane.ui.responses.get(cell.id()).rect;
-                if r.w <= 0.0 {
-                    continue;
-                }
-                let r = Rect::new(r.x + origin.0, r.y + origin.1, r.w, r.h);
-                phone.targets.push((cell, r));
+        phone.solid.clear();
+        let solid = &mut phone.solid;
+        let rows = &self.rows;
+        phone.page.paint(
+            p,
+            frame,
+            &mut self.hits,
+            &model.cells,
+            &mut |p, cell, at, r| {
                 if cell == Cell::Resume || cell == Cell::Filter(filter) {
-                    phone.solid.push((row, col));
+                    solid.push(at);
                 }
-                if r.bottom() < window.y || r.y > window.bottom() {
-                    continue;
-                }
-                self.hits.item(
-                    Rect::new(r.x * k, r.y * k, r.w * k, r.h * k),
-                    Some(clip),
-                    row,
-                    col,
-                );
                 let shown = match cell {
-                    Cell::Item(a, b) => item(&self.rows, (a, b)).map(|it| (it, true)),
+                    Cell::Item(a, b) => item(rows, (a, b)).map(|it| (it, true)),
                     Cell::Details => model
                         .resume
-                        .and_then(|at| item(&self.rows, at))
+                        .and_then(|at| item(rows, at))
                         .map(|it| (it, false)),
                     _ => None,
                 };
@@ -288,26 +214,23 @@ impl HomeView {
                         badges(st, p, it, r);
                     }
                 }
-            }
-        }
-        p.push_translate(origin.0, origin.1);
-        phone.pane.ui.paint(p);
-        p.pop_transform();
-        if let Some(&(cell, r)) = phone.targets.iter().find(|(c, _)| focus == Some(*c))
-            && matches!(cell, Cell::Details | Cell::Item(..))
-        {
-            glass_bench_ui::focus_ring(p, &skin, r, CARD_RADIUS, 1.0);
-        }
-        if let Some(&(_, r)) = phone.targets.iter().find(|(c, _)| *c == Cell::Search) {
-            let ink = if focus == Some(Cell::Search) {
-                ui::ink()
-            } else {
-                ui::paper(0.92)
-            };
-            glass_bench_ui::icon_fit(p, r.inflate(-14.0), search_icon(), ink);
-        }
-        p.pop_clip();
-        p.pop_transform();
+            },
+            &mut |p, targets| {
+                if let Some(&(cell, r)) = targets.iter().find(|(c, _)| focus == Some(*c))
+                    && matches!(cell, Cell::Details | Cell::Item(..))
+                {
+                    glass_bench_ui::focus_ring(p, &skin, r, CARD_RADIUS, 1.0);
+                }
+                if let Some(&(_, r)) = targets.iter().find(|(c, _)| *c == Cell::Search) {
+                    let ink = if focus == Some(Cell::Search) {
+                        ui::ink()
+                    } else {
+                        ui::paper(0.92)
+                    };
+                    glass_bench_ui::icon_fit(p, r.inflate(-14.0), search_icon(), ink);
+                }
+            },
+        );
         self.phone = Some(phone);
     }
 }
