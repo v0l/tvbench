@@ -194,6 +194,29 @@ fn a_drag_scrolls_the_page() {
 }
 
 #[test]
+fn keys_keep_the_focused_phone_row_on_the_anchor_line() {
+    for (w, h) in [(390.0, 844.0), (844.0, 390.0)] {
+        let mut p = Phone::new(w, h, 1.0, [0.0; 4]);
+        let tall = tv_app::layout::Layout::new(w, h, 0).h;
+        let mut centres = Vec::new();
+        for _ in 0..8 {
+            p.app.press(Key::Down);
+            p.frames(20);
+            let (row, col) = p.app.focused().unwrap();
+            let r = p
+                .app
+                .slot_rect(row, col)
+                .expect("the focused cell is drawn");
+            centres.push(r.center().1 / tall);
+        }
+        let anchor = tv_core::scroll::ANCHOR;
+        for c in &centres[4..] {
+            assert!((c - anchor).abs() < 0.03, "{w}x{h}: {centres:?}");
+        }
+    }
+}
+
+#[test]
 fn keys_walk_the_phone_home_and_open_what_is_focused() {
     let mut p = Phone::new(390.0, 844.0, 1.0, [0.0; 4]);
     p.app.press(Key::Down);
