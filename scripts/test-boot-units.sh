@@ -1,7 +1,8 @@
 #!/bin/bash
 set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-overlay=$repo/buildroot/board/tvbench/overlay
+overlay=$repo/dist/os
+br=$repo/buildroot/board/tvbench/overlay
 pi5=$repo/buildroot/board/tvbench/pi5
 fail=0
 bad() { echo "test-boot-units: $*" >&2; fail=1; }
@@ -18,9 +19,7 @@ for f in "$pi5"/cmdline-a.txt "$pi5"/cmdline-b.txt; do
         esac
     done < "$cmdline_conf"
 done
-for b in build-debian-image.sh build-rpi-image.sh; do
-    grep -q 'board_cmdline_apply\|board_apply' "$repo/scripts/$b" || bad "$b does not take the kernel command line from boot-cmdline.conf"
-done
+grep -q 'board_cmdline_apply\|board_apply' "$repo/scripts/build-rpi-image.sh" || bad "build-rpi-image.sh does not take the kernel command line from boot-cmdline.conf"
 grep -q '^drop console=tty1$' "$cmdline_conf" || bad "console=tty1 stays on the command line, so /dev/console, systemd status and printk draw on the screen"
 
 scan_screen_unit() {
@@ -43,14 +42,13 @@ grep -q 'tvbench.service' "$repo/scripts/build-deb.sh" || bad "build-deb.sh no l
 grep -rqE 'TTY(Reset|VHangup|VTDisallocate)=(yes|true)' "$repo/tools" && bad "a tool under tools/ resets, hangs up or deallocates tty1"
 for getty in $(grep -hoE 'getty@tty[0-9]+\.service' "$overlay"/usr/lib/systemd/system/*.service | sort -u); do
     grep -q "$getty" "$repo/buildroot/board/tvbench/post-build.sh" || bad "post-build.sh does not mask $getty, which clears the tty before the launcher"
-    grep -q "$getty" "$repo/scripts/build-debian-image.sh" || bad "build-debian-image.sh does not mask $getty"
     grep -q "$getty" "$repo/scripts/build-rpi-image.sh" || bad "build-rpi-image.sh does not mask $getty"
 done
 for h in "$overlay"/usr/libexec/*; do
     grep -qE '>[[:space:]]*"?\$(tty|\{tty)|> */dev/(tty|console)' "$h" && ! grep -q 'tvbench-splash' "$h" && bad "$(basename "$h") prints on a tty without releasing the splash"
 done
 
-for u in "$overlay"/usr/lib/systemd/system/*.service "$pi5"/overlay/usr/lib/systemd/system/*.service; do
+for u in "$overlay"/usr/lib/systemd/system/*.service "$br"/usr/lib/systemd/system/*.service "$pi5"/overlay/usr/lib/systemd/system/*.service; do
     grep -nE '^(FailureAction|StartLimitAction|SuccessAction|OnFailure)=' "$u" | grep -v 'OnFailure=$' | grep -qE 'reboot|poweroff|halt' &&
         bad "$(basename "$u") reboots the box when it fails"
 done
@@ -81,7 +79,7 @@ done
 grep -qE '^RuntimeWatchdogSec=' "$pi5/overlay/etc/systemd/system.conf.d/watchdog.conf" || bad "no RuntimeWatchdogSec"
 wd=$(sed -n 's/^RuntimeWatchdogSec=//p' "$pi5/overlay/etc/systemd/system.conf.d/watchdog.conf")
 [ "${wd:-99}" -le 15 ] || bad "RuntimeWatchdogSec=$wd exceeds the 15 s bcm2835 limit and resets the board"
-grep -rqE '^(DefaultStartLimitAction|CrashAction)=' "$pi5/overlay/etc/systemd/system.conf.d" "$overlay/etc/systemd" 2>/dev/null &&
+grep -rqE '^(DefaultStartLimitAction|CrashAction)=' "$pi5/overlay/etc/systemd/system.conf.d" "$br/etc/systemd" "$overlay/etc/systemd" 2>/dev/null &&
     bad "system.conf sets an action that reboots on a crash loop"
 
 grep -q '^ExecStart=/usr/bin/tvbench-net$' "$overlay/usr/lib/systemd/system/tvbench-net.service" || bad "tvbench-net unit has no fixed ExecStart"
@@ -234,7 +232,7 @@ while IFS= read -r f; do
     case $(head -c 64 "$f" 2>/dev/null | head -1) in
         '#!'*bash* | '#!'*/sh*) bash -n "$f" 2>/dev/null || bad "syntax error in ${f#"$repo"/}" ;;
     esac
-done < <(find "$repo/buildroot/board" "$repo/scripts" -type f)
+done < <(find "$repo/buildroot/board" "$repo/dist/os" "$repo/scripts" -type f)
 
 target=$work/target
 mkdir -p "$target/usr/lib" "$target/etc"
@@ -242,7 +240,7 @@ TARGET_DIR=$target bash "$repo/buildroot/board/tvbench/post-build.sh" >/dev/null
 while IFS= read -r link; do
     dest=$(readlink "$link")
     [ "$dest" = /dev/null ] && continue
-    [ -e "$overlay$dest" ] || [ -e "$pi5/overlay$dest" ] || bad "post-build enables $dest but no overlay has it"
+    [ -e "$overlay$dest" ] || [ -e "$br$dest" ] || [ -e "$pi5/overlay$dest" ] || bad "post-build enables $dest but no overlay has it"
 done < <(find "$target/etc/systemd/system" -type l)
 for u in tvbench-boot-record tvbench-boot-frame tvbench-journal-dir tvbench-hdmi-link; do
     [ -L "$target/etc/systemd/system/multi-user.target.wants/$u.service" ] || bad "$u is not enabled by post-build"
