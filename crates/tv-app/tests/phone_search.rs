@@ -180,7 +180,7 @@ fn back_closes_the_keyboard_before_leaving_search() {
         p.frames(3);
         assert!(!p.app.ime_wanted(), "{}x{}: back closes the keyboard", w, h);
         assert_eq!(p.app.screen_name(), "search", "{}x{}", w, h);
-        for _ in 0..3 {
+        for _ in 0..1 {
             if p.app.screen_name() != "search" {
                 break;
             }
