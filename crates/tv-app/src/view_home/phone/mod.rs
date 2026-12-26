@@ -103,6 +103,12 @@ pub struct Phone {
     solid: Vec<(usize, usize)>,
 }
 
+impl crate::phone_page::HasScreen for Phone {
+    fn screen_mut(&mut self) -> &mut PhoneScreen {
+        &mut self.page.screen
+    }
+}
+
 impl Phone {
     pub(super) fn new(screen: PhoneScreen) -> Phone {
         Phone {

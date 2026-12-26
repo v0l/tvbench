@@ -1,3 +1,7 @@
+mod phone;
+
+pub use phone::Cell;
+
 use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::geom::Rect;
 use glass_bench_core::motion::spring_cfg;
@@ -34,6 +38,38 @@ pub fn poster_scroll(
         .end_at_anchor()
         .clearance(clearance);
     tv_core::scroll::scroll_target(&spec, top, height)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Sort {
+    #[default]
+    Title,
+    Year,
+}
+
+impl Sort {
+    pub const ALL: [Sort; 2] = [Sort::Title, Sort::Year];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Sort::Title => "A to Z",
+            Sort::Year => "Newest",
+        }
+    }
+
+    pub fn of(self, a: &MediaItem, b: &MediaItem) -> std::cmp::Ordering {
+        match self {
+            Sort::Title => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+            Sort::Year => b.year.cmp(&a.year),
+        }
+        .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+    }
+}
+
+impl Library {
+    pub fn sorts(self) -> Vec<(Sort, &'static str)> {
+        Sort::ALL.into_iter().map(|s| (s, s.label())).collect()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -100,7 +136,7 @@ pub fn load_blocking(
             }
         }
     }
-    out.sort_by_key(|a| a.0.title.to_lowercase());
+    out.sort_by(|a, b| Sort::default().of(&a.0, &b.0));
     out
 }
 
@@ -108,6 +144,7 @@ pub struct LibraryView {
     pub lib: Library,
     all: Vec<(MediaItem, String)>,
     pub filter: Filter,
+    pub sort: Sort,
     pub shown: Vec<usize>,
     pub grid: FocusGrid,
     pub anim: FocusAnim,
@@ -125,6 +162,7 @@ pub struct LibraryView {
     anchor: f32,
     hits: Hits,
     io: PageIo,
+    phone: Option<Box<phone::Phone>>,
 }
 
 impl LibraryView {
@@ -135,6 +173,7 @@ impl LibraryView {
             job: Some(data.library_job(lib)),
             loading: true,
             filter: Filter::Everything,
+            sort: Sort::default(),
             shown: Vec::new(),
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
             anim: FocusAnim::new(),
@@ -150,6 +189,7 @@ impl LibraryView {
             anchor: tv_core::scroll::ANCHOR,
             hits: crate::ui::hits(),
             io: PageIo::default(),
+            phone: None,
         };
         v.rebuild();
         v
@@ -179,6 +219,20 @@ impl LibraryView {
             }
             self.retarget(true);
             self.yscroll.restore(self.yscroll.snapshot());
+        }
+    }
+
+    pub fn sort_choice(&self) -> usize {
+        Sort::ALL.iter().position(|s| *s == self.sort).unwrap_or(0)
+    }
+
+    pub fn choose_sort(&mut self, index: usize) {
+        if let Some(sort) = Sort::ALL.get(index)
+            && *sort != self.sort
+        {
+            self.sort = *sort;
+            self.all.sort_by(|a, b| self.sort.of(&a.0, &b.0));
+            self.rebuild();
         }
     }
 
@@ -240,6 +294,10 @@ impl LibraryView {
         self.all.get(index).map(|(it, _)| it.title.clone())
     }
 
+    pub fn shown_len(&self) -> usize {
+        self.shown.len()
+    }
+
     pub fn refresh_items(
         &mut self,
         keys: &[String],
@@ -259,7 +317,7 @@ impl LibraryView {
         let first = f.row.saturating_sub(3).max(1);
         let mut out = Vec::new();
         for row in first..first + 7 {
-            for col in 0..self.cols {
+            for col in 0..self.cols_now() {
                 if let Some(it) = self.item_at(row, col) {
                     out.push(it.clone());
                 }
@@ -272,9 +330,16 @@ impl LibraryView {
         self.all.iter().map(|(i, _)| i.clone()).collect()
     }
 
+    fn cols_now(&self) -> usize {
+        match &self.phone {
+            Some(p) => p.cols,
+            None => self.cols,
+        }
+    }
+
     pub fn item_at(&self, row: usize, col: usize) -> Option<&MediaItem> {
         let r = row.checked_sub(1)?;
-        let i = *self.shown.get(r * self.cols + col)?;
+        let i = *self.shown.get(r * self.cols_now() + col)?;
         self.all.get(i).map(|(it, _)| it)
     }
 
@@ -325,6 +390,9 @@ impl LibraryView {
     }
 
     pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        if self.phone.is_some() {
+            return self.phone_key(key, env);
+        }
         self.fit(&env.layout);
         let before = self.grid.focus();
         match self.grid.press(key) {
@@ -367,6 +435,7 @@ impl LibraryView {
             self.job = None;
             self.loading = false;
             self.appear = if env.settings.reduced { 10.0 } else { 0.0 };
+            self.all.sort_by(|a, b| self.sort.of(&a.0, &b.0));
             self.rebuild();
         } else if self.job.as_ref().map(|j| !j.is_pending()).unwrap_or(false) {
             self.job = None;
@@ -377,10 +446,17 @@ impl LibraryView {
         self.anim.step(dt, env.settings.reduced);
         self.yscroll.step(dt);
         self.backdrop.step(dt);
+        if let Some(p) = &mut self.phone {
+            p.page.step(dt);
+        }
         let _ = spring_cfg::FOCUS_SCALE;
     }
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
+        self.sync_phone(env);
+        if self.phone.is_some() {
+            return self.paint_phone(st, p, env);
+        }
         let reduced = env.settings.reduced;
         let lay = env.layout;
         self.fit(&lay);
@@ -503,10 +579,16 @@ impl LibraryView {
 
 impl crate::nav::Screen for LibraryView {
     fn grid(&self) -> &FocusGrid {
-        &self.grid
+        match &self.phone {
+            Some(p) => &p.page.grid,
+            None => &self.grid,
+        }
     }
 
     fn show_focus(&mut self, on: bool) {
+        if let Some(p) = &mut self.phone {
+            p.page.lit &= on;
+        }
         if on {
             self.anim.sync(&self.grid, false);
         } else {
@@ -521,6 +603,9 @@ impl Surface for LibraryView {
     }
 
     fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
+        if let Some(moved) = self.phone_focus_at(row, col, via) {
+            return moved;
+        }
         let before = self.grid.focus();
         if !self.grid.focus_at(row, col) {
             return false;
@@ -535,6 +620,9 @@ impl Surface for LibraryView {
     }
 
     fn navigate(&mut self, n: glass_bench_core::focus::Nav) -> bool {
+        if let Some(p) = &mut self.phone {
+            return p.page.grid.navigate(n);
+        }
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {
@@ -548,11 +636,17 @@ impl Surface for LibraryView {
     }
 
     fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, touch: bool) -> bool {
+        if let Some(p) = &mut self.phone {
+            return p.page.scroll_by(dy, touch, self.io.env.layout.scale);
+        }
         self.sync_extent(self.io.env.reduced);
         scroll_by(&mut self.yscroll, dy, touch)
     }
 
     fn type_ahead(&mut self, c: char) -> bool {
+        if self.phone.is_some() {
+            return false;
+        }
         let n = self.shown.len();
         if n == 0 {
             return false;
@@ -588,6 +682,9 @@ impl PageSurface for LibraryView {
     }
 
     fn scroll_bar(&self, lay: &Layout) -> Option<(&Scroller, Rect)> {
+        if self.phone.is_some() {
+            return None;
+        }
         Some((
             &self.yscroll,
             Rect::new(lay.right(), 260.0, 60.0, self.view_h - 340.0),

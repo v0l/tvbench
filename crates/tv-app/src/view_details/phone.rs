@@ -158,20 +158,11 @@ impl PhoneCell for HeroCell {
 
 impl DetailsView {
     pub(super) fn sync_phone(&mut self, env: &Env) {
-        match (phone_page::screen(env), &mut self.phone) {
-            (Some(screen), Some(p)) => p.screen = screen,
-            (Some(screen), None) => {
-                log::info!("details layout phone {screen:?}");
-                let mut page = PhonePage::new(screen);
-                page.head = TOUCH;
-                self.phone = Some(Box::new(page));
-            }
-            (None, Some(_)) => {
-                log::info!("details layout tv");
-                self.phone = None;
-            }
-            (None, None) => {}
-        }
+        phone_page::switch(&mut self.phone, env, "details", |screen| {
+            let mut page = PhonePage::new(screen);
+            page.head = TOUCH;
+            page
+        });
         let cells = self.phone_cells();
         if let Some(p) = &mut self.phone {
             p.sync(cells, (0, 0));

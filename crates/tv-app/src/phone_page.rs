@@ -34,6 +34,42 @@ pub fn screen(env: &Env) -> Option<PhoneScreen> {
     env.screen.phone(lay.w * lay.scale, lay.h * lay.scale)
 }
 
+pub trait HasScreen {
+    fn screen_mut(&mut self) -> &mut PhoneScreen;
+}
+
+impl<C: PhoneCell> HasScreen for PhonePage<C> {
+    fn screen_mut(&mut self) -> &mut PhoneScreen {
+        &mut self.screen
+    }
+}
+
+pub fn switch<T: HasScreen, F: FnOnce(PhoneScreen) -> T>(
+    slot: &mut Option<Box<T>>,
+    env: &Env,
+    what: &str,
+    make: F,
+) {
+    match screen(env) {
+        Some(screen) => match slot {
+            Some(p) => {
+                *p.screen_mut() = screen;
+            }
+            None => {
+                log::info!("{what} layout phone {screen:?}");
+                *slot = Some(Box::new(make(screen)));
+            }
+        },
+        None => {
+            if slot.is_some() {
+                let lay = env.layout;
+                log::info!("{what} layout tv {}x{}", lay.w * lay.scale, lay.h * lay.scale);
+                *slot = None;
+            }
+        }
+    }
+}
+
 pub struct PhonePage<C> {
     pub screen: PhoneScreen,
     pub grid: FocusGrid,

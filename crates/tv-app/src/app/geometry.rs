@@ -70,7 +70,7 @@ impl App {
             Page::Home(v) => crate::nav::Screen::grid(v.as_ref()).focus(),
             Page::Search(v) => v.grid.focus(),
             Page::Settings(v) => v.active_grid().focus(),
-            Page::Library(v) => v.grid.focus(),
+            Page::Library(v) => crate::nav::Screen::grid(v.as_ref()).focus(),
             Page::Live(v) => v.grid.focus(),
         };
         Some((f.row, f.col))
