@@ -1620,6 +1620,14 @@ fn metadata_screens_write_stills() {
     }
 }
 
+fn second_card(app: &App) -> (usize, usize) {
+    let cells = app.focus_cells();
+    *cells
+        .iter()
+        .find(|c| c.0 >= 2 && c.1 == 1)
+        .unwrap_or_else(|| panic!("no second card in {cells:?}"))
+}
+
 #[test]
 fn focused_and_hovered_cards_write_stills() {
     let mut st = stage();
@@ -1651,7 +1659,8 @@ fn focused_and_hovered_cards_write_stills() {
         let mut app = home();
         app.press(Key::Down);
         frame(&mut app, &mut st, w, h);
-        let at = app.slot_center(2, 1).unwrap();
+        let (row, col) = second_card(&app);
+        let at = app.slot_center(row, col).unwrap();
         app.input(Event::PointerMoved(Point {
             x: at.x + 0.5,
             y: at.y,
@@ -1720,7 +1729,7 @@ fn hover_and_focus_write_stills_on_search_home_and_details() {
             let cells = app.focus_cells();
             let (r, c) = match name {
                 "search" => (4, 1),
-                "home" => (2, 1),
+                "home" => second_card(&app),
                 _ => (0, 0),
             };
             assert!(cells.contains(&(r, c)), "{name}: {cells:?}");

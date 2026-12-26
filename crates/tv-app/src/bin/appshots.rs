@@ -25,6 +25,8 @@ impl Rec {
         let mut st = Stage::new()?;
         st.r.quality = q;
         let mut app = App::new();
+        let design = (h / tv_app::layout::DESIGN_H).min(w / tv_app::layout::MIN_W);
+        app.set_screen_facts(design, [0.0; 4]);
         tv_app::stills::freeze(&mut app);
         app.wait_loaded();
         app.pin_quality_for_run(q);

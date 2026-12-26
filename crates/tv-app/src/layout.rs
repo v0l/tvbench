@@ -11,6 +11,52 @@ pub const GRID_MIN_COL_W: f32 =
 const ROWS_TOP: f32 = 700.0;
 const ROWS_BOTTOM: f32 = 380.0;
 
+pub const PHONE_SHORT_SIDE_DP: f32 = 500.0;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ScreenFacts {
+    pub density: f32,
+    pub safe: [f32; 4],
+}
+
+impl Default for ScreenFacts {
+    fn default() -> Self {
+        ScreenFacts {
+            density: 1.0,
+            safe: [0.0; 4],
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct PhoneScreen {
+    pub width: f32,
+    pub height: f32,
+    pub density: f32,
+    pub safe: [f32; 4],
+}
+
+impl ScreenFacts {
+    pub fn new(density: f32, safe: [f32; 4]) -> ScreenFacts {
+        let density = if density.is_finite() && density > 0.0 {
+            density
+        } else {
+            1.0
+        };
+        ScreenFacts { density, safe }
+    }
+
+    pub fn phone(&self, window_w: f32, window_h: f32) -> Option<PhoneScreen> {
+        let (width, height) = (window_w / self.density, window_h / self.density);
+        (width.min(height) < PHONE_SHORT_SIDE_DP).then_some(PhoneScreen {
+            width,
+            height,
+            density: self.density,
+            safe: self.safe,
+        })
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Layout {
     pub w: f32,

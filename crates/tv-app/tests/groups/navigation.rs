@@ -37,6 +37,8 @@ mod navigation_keys;
 mod navigation_pointer;
 #[path = "../panel_touch.rs"]
 mod panel_touch;
+#[path = "../phone_home.rs"]
+mod phone_home;
 #[path = "../screensaver.rs"]
 mod screensaver;
 #[path = "../scroll_anchor.rs"]

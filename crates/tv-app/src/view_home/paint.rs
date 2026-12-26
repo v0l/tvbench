@@ -103,12 +103,20 @@ impl HomeView {
         }
         self.yscroll.step(dt);
         self.backdrop.step(dt);
+        if let Some(p) = &mut self.phone {
+            p.step(dt);
+        }
     }
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
         let lay = env.layout;
         self.fit(&lay);
+        self.sync_phone(env);
+        if self.phone.is_some() {
+            self.paint_phone(st, p, env);
+            return;
+        }
         let full = lay.full;
         let base = self.base;
         self.backdrop.show(st, &self.hero, reduced);

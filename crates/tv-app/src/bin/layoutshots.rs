@@ -2,13 +2,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Result;
+use glass_bench_render::image_out::write_png;
+use glass_bench_render::{Gpu, Quality};
 use tv_app::app::App;
 use tv_app::data::{Data, base_registry};
 use tv_app::scenes::{SIZES, enter, scenes, violations};
 use tv_app::stage::Stage;
 use tv_core::registry::{Config, MemoryCredentials};
-use glass_bench_render::image_out::write_png;
-use glass_bench_render::{Gpu, Quality};
 
 fn env(n: &str) -> Option<String> {
     std::env::var(n).ok().filter(|v| !v.is_empty())
@@ -60,6 +60,12 @@ fn main() -> Result<()> {
                 app.env.settings.style = tv_app::theme::style_or_default(&style).to_string();
             }
             tv_app::stills::freeze(&mut app);
+            let density = env("TVBENCH_DENSITY").and_then(|v| v.parse().ok());
+            let safe = env("TVBENCH_SAFE").map(|v| {
+                let mut n = v.split(',').filter_map(|p| p.parse().ok());
+                [(); 4].map(|_| n.next().unwrap_or(0.0))
+            });
+            app.set_screen_facts(density.unwrap_or(1.0), safe.unwrap_or_default());
             app.wait_loaded();
             if let Err(e) = enter(&mut app, &scene) {
                 println!("{w}x{h} {}: SKIP {e}", scene.name);

@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use glass_bench::winit_keys::{key_name_physical, mods_of};
+use glass_bench::winit_run::{WindowSafeArea, safe_dp};
 use glass_bench_core::input::{Button, Event, Ime, Point, TouchPhase};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
@@ -642,6 +643,11 @@ impl ApplicationHandler for Shell {
                 }
                 live.last_paint = now;
                 let build_started = Instant::now();
+                let scale_factor = live.window.scale_factor();
+                self.app.set_screen_facts(
+                    scale_factor as f32,
+                    safe_dp(&WindowSafeArea(&live.window), scale_factor),
+                );
                 let p = self.app.paint(
                     &mut live.stage,
                     live.config.width as f32,

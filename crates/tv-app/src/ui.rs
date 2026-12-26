@@ -624,19 +624,21 @@ pub fn caption_sub_y(rect: Rect, focus: f32) -> f32 {
     rect.bottom() + c.title_gap + c.title_focus_lift * focus.clamp(0.0, 1.0) + c.title_size + 8.0
 }
 
-pub fn card_captioned(
+pub fn card_in(
     st: &mut Stage,
     p: &mut Painter,
+    sk: &Skin,
     item: &MediaItem,
     rect: Rect,
-    look: CardLook,
-    sub: Option<&str>,
+    look: &CardLook,
+    marked: bool,
 ) {
     let (pa, pb) = art::placeholder_colors(poster_seed(item));
     let ready = st.poster_for(item, rect.w / rect.h.max(1.0), rect.w);
     let tag = tag_for(item);
+    let progress = if marked { item.progress() } else { None };
     let art = glass_bench_ui::CardArt {
-        title: &item.title,
+        title: if marked { &item.title } else { "" },
         from: pa,
         to: pb,
         image: ready.map(|r| glass_bench_ui::CardImage {
@@ -645,30 +647,32 @@ pub fn card_captioned(
             fade: r.fade,
             accent: r.accent,
         }),
-        progress: item.progress(),
-        tag: tag.as_deref(),
+        progress,
+        tag: tag.as_deref().filter(|_| marked),
         tag_fill: None,
         note: None,
     };
     let clock = st.clock;
-    glass_bench_ui::card(
-        &mut st.r,
-        p,
-        &skin(),
-        rect,
-        &art,
-        &look,
-        clock,
-        &mut |r, p| {
-            let badges = item.badges();
-            let tile = badges.tile();
-            let items: Vec<(&str, bool)> = tile
-                .iter()
-                .map(|b| (b.short(), b.kind == tv_core::badges::BadgeKind::Resolution))
-                .collect();
-            glass_bench_ui::corner_pills(r, p, &skin(), rect, &items, item.progress().is_some());
-        },
-    );
+    glass_bench_ui::card(&mut st.r, p, sk, rect, &art, look, clock, &mut |r, p| {
+        let badges = item.badges();
+        let tile = badges.tile();
+        let items: Vec<(&str, bool)> = tile
+            .iter()
+            .map(|b| (b.short(), b.kind == tv_core::badges::BadgeKind::Resolution))
+            .collect();
+        glass_bench_ui::corner_pills(r, p, sk, rect, &items, progress.is_some());
+    });
+}
+
+pub fn card_captioned(
+    st: &mut Stage,
+    p: &mut Painter,
+    item: &MediaItem,
+    rect: Rect,
+    look: CardLook,
+    sub: Option<&str>,
+) {
+    card_in(st, p, &skin(), item, rect, &look, true);
     if let Some(sub) = sub {
         let (margin, scale) = skin().card_growth(look.focus);
         p.push_scale_inward(rect, margin, scale);

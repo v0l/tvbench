@@ -45,7 +45,17 @@ impl Pane {
         reduced: bool,
         build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
     ) {
-        self.ui.look = ui::look();
+        self.layout_with(ui::look(), at, reduced, build);
+    }
+
+    pub fn layout_with(
+        &mut self,
+        look: glass_bench_ui::Look,
+        at: Rect,
+        reduced: bool,
+        build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
+    ) {
+        self.ui.look = look;
         self.ui.reduced = reduced;
         self.ui.scale = Scale {
             factor: 1.0,

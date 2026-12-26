@@ -161,6 +161,7 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
     let scan = "the_scan_window_clamps_when_the_list_shrinks_and_grows";
     let settings = "a_kept_offset_is_clamped_when_the_settings_page_changes_to_a_shorter_one";
     let table: Vec<(String, &str)> = [
+        ("view_home/phone/mod.rs", shared),
         ("controls.rs", followed),
         ("info_panel.rs", followed),
         ("list_scroll.rs", followed),
@@ -192,5 +193,5 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
     );
     let n =
         registry::assert_covered_by_tests("scroller owners", owners_in_source(), &table, &source);
-    assert_eq!(n, 17);
+    assert_eq!(n, 18);
 }
