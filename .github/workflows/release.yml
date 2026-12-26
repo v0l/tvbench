@@ -80,6 +80,49 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/${{ matrix.target }}/*
 
+  image:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rpi5, rpi4]
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Tools
+        run: |
+          apt-get update
+          apt-get install -y curl git ca-certificates build-essential xz-utils jq file fdisk e2fsprogs dosfstools mtools fakeroot dpkg-dev debian-archive-keyring openssh-client systemd
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.inputs.ref || github.event.inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-aarch64
+          path: dist/linux-aarch64
+      - name: Build and check the image
+        env:
+          TVBENCH_TARGET_ROOT: ${{ github.workspace }}/target
+          TVBENCH_CACHE_DIR: ${{ runner.temp }}/image-cache
+          TVBENCH_NO_SCOPE: "1"
+          TVBENCH_NO_SSH_KEYS: "1"
+        run: scripts/build ${{ matrix.board }} --release
+      - name: Compress
+        run: |
+          out=dist/tvbench-${TAG#v}-${{ matrix.board }}.img.xz
+          xz -T0 -3 -c dist/${{ matrix.board }}/tvbench-${{ matrix.board }}.img > "$out"
+          ls -l "$out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ matrix.board }}
+          if-no-files-found: error
+          compression-level: 0
+          path: dist/tvbench-*-${{ matrix.board }}.img.xz
+
   webos:
     needs: check
     runs-on: ubuntu-latest
@@ -160,7 +203,7 @@ jobs:
             dist/android/tvbench-*-android-universal.apk.sha256
 
   release:
-    needs: [check, build, webos, android]
+    needs: [check, build, image, webos, android]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

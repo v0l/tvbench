@@ -68,7 +68,11 @@ check "seatd.service enabled" wants seatd.service
 check "tvbench-apt-helper.path enabled" wants tvbench-apt-helper.path
 check "tvbench apt source has a URL and is enabled" bash -c "debugfs -R 'cat /etc/apt/sources.list.d/tvbench.sources' '$dev' 2>/dev/null | grep -q '^URIs: https://' && ! debugfs -R 'cat /etc/apt/sources.list.d/tvbench.sources' '$dev' 2>/dev/null | grep -q '^Enabled: no'"
 check "tvbench apt keyring present" exists /usr/share/keyrings/tvbench-archive-keyring.pgp
-check "root authorized_keys written" bash -c "debugfs -R 'cat /root/.ssh/authorized_keys' '$dev' 2>/dev/null | ssh-keygen -lf /dev/stdin"
+if [ -n "${TVBENCH_SSH_KEYS:-}" ]; then
+    check "root authorized_keys is the key given" bash -c "debugfs -R 'cat /root/.ssh/authorized_keys' '$dev' 2>/dev/null | cmp -s - '$TVBENCH_SSH_KEYS'"
+else
+    check "no root authorized_keys in an image built without a key" bash -c "! debugfs -R 'stat /root/.ssh/authorized_keys' '$dev' 2>&1 | grep -q '^Inode:'"
+fi
 check "password login off" bash -c "debugfs -R 'cat /etc/ssh/sshd_config.d/10-tvbench.conf' '$dev' 2>/dev/null | grep -q '^PasswordAuthentication no'"
 check "no ssh host keys in the image" bash -c "! debugfs -R 'ls /etc/ssh' '$dev' 2>/dev/null | grep -q ssh_host_"
 check "empty machine-id present" bash -c "[ -z \"\$(debugfs -R 'cat /etc/machine-id' '$dev' 2>/dev/null)\" ] && debugfs -R 'stat /etc/machine-id' '$dev' 2>&1 | grep -q '^Inode:'"
@@ -157,5 +161,6 @@ check "tvbench-grow-root.service enabled" wants tvbench-grow-root.service
 check "tvbench-grow-root helper is executable" bash -c "debugfs -R 'stat /usr/libexec/tvbench-grow-root' '$dev' 2>&1 | grep -q 'Mode:  0755'"
 check "the grow tools exist in the image" bash -c "for t in /usr/sbin/sfdisk /usr/sbin/resize2fs /usr/bin/partx /usr/bin/lsblk /usr/bin/findmnt; do debugfs -R \"stat \$t\" '$dev' 2>&1 | grep -q '^Inode:' || exit 1; done"
 check "boot partition is FAT32" bash -c "file -s -- '$img' >/dev/null; mdir -i '$bdev' :: >/dev/null"
+check "FAT hidden sectors equal the partition start $bstart" test "$(dd if="$img" bs=1 skip=$((bstart * 512 + 28)) count=4 status=none | od -An -tu4 | tr -d ' ')" = "$bstart"
 
 exit "$fail"

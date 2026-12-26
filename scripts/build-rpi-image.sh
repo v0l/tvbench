@@ -66,8 +66,10 @@ if [ "${1:-}" = --in-fakeroot ]; then
 
     echo "$TVBENCH_HOSTNAME" > "$root/etc/hostname"
     sed -i "s/^127.0.1.1.*/127.0.1.1\t$TVBENCH_HOSTNAME/" "$root/etc/hosts"
-    install -d -m 0700 "$root/root/.ssh"
-    install -m 0600 "$TVBENCH_SSH_KEYS" "$root/root/.ssh/authorized_keys"
+    if [ -n "${TVBENCH_SSH_KEYS:-}" ]; then
+        install -d -m 0700 "$root/root/.ssh"
+        install -m 0600 "$TVBENCH_SSH_KEYS" "$root/root/.ssh/authorized_keys"
+    fi
     install -m 0644 /dev/stdin "$root/etc/ssh/sshd_config.d/10-tvbench.conf" <<'EOF'
 PermitRootLogin prohibit-password
 PasswordAuthentication no
@@ -89,8 +91,10 @@ EOF
     mke2fs -q -t ext4 -L rootfs -d "$root" -E root_owner=0:0 "$work/root.new"
 
     rm -f "$work/boot.new"
-    truncate -s 512M "$work/boot.new"
-    mkfs.vfat -F 32 -n bootfs -i "$TVBENCH_BOOT_SERIAL" "$work/boot.new" > /dev/null
+    cp "$work/boot.fat" "$work/boot.new"
+    mdir -b -i "$work/boot.new" ::/ | while IFS= read -r entry; do
+        mdeltree -i "$work/boot.new" "$entry"
+    done
     mcopy -i "$work/boot.new" -s -p -m "$boot"/* ::/
     exit 0
 fi
@@ -109,15 +113,20 @@ out=${TVBENCH_IMAGE_OUT:-$repo/dist/$board/tvbench-$board.img}
 export TVBENCH_HOSTNAME=${TVBENCH_HOSTNAME:-tvbench}
 
 die() { echo "build-rpi-image: $*" >&2; exit 1; }
-for t in sfdisk mke2fs mkfs.vfat mcopy debugfs fakeroot dpkg apt-get xz jq curl; do
+for t in sfdisk mke2fs mcopy mdeltree debugfs fakeroot dpkg apt-get xz jq curl; do
     command -v "$t" > /dev/null || die "missing tool $t"
 done
-[ -n "${TVBENCH_SSH_KEYS:-}" ] || die "set TVBENCH_SSH_KEYS to a public key file"
-[ -s "$TVBENCH_SSH_KEYS" ] || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS is missing or empty"
-ssh-keygen -lf "$TVBENCH_SSH_KEYS" > /dev/null 2>&1 || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS is not a public key file"
-! ssh-keygen -lf "$TVBENCH_SSH_KEYS" | grep -qE ' test \(' || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS has the comment test, use the real public key"
-TVBENCH_SSH_KEYS=$(realpath "$TVBENCH_SSH_KEYS")
-export TVBENCH_SSH_KEYS
+if [ -n "${TVBENCH_SSH_KEYS:-}" ]; then
+    [ -s "$TVBENCH_SSH_KEYS" ] || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS is missing or empty"
+    ssh-keygen -lf "$TVBENCH_SSH_KEYS" > /dev/null 2>&1 || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS is not a public key file"
+    ! ssh-keygen -lf "$TVBENCH_SSH_KEYS" | grep -qE ' test \(' || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS has the comment test, use the real public key"
+    TVBENCH_SSH_KEYS=$(realpath "$TVBENCH_SSH_KEYS")
+    export TVBENCH_SSH_KEYS
+elif [ "${TVBENCH_NO_SSH_KEYS:-}" = 1 ]; then
+    echo "build-rpi-image: no root ssh key in this image (TVBENCH_NO_SSH_KEYS=1)"
+else
+    die "set TVBENCH_SSH_KEYS to a public key file, or TVBENCH_NO_SSH_KEYS=1 for an image nobody can ssh into"
+fi
 os_deb=$(ls "$debs_dir"/tvbench-os_*_arm64.deb 2> /dev/null | tail -1)
 [ -n "$os_deb" ] || die "no tvbench-os arm64 deb in $debs_dir: run scripts/build linux-aarch64"
 
@@ -146,8 +155,6 @@ done > "$work/devices.table"
 mkdir -p "$(dirname "${TVBENCH_SOURCE_TABLE:-$cache/source.table}")"
 cp "$work/source.table" "${TVBENCH_SOURCE_TABLE:-$cache/source.table}"
 export TVBENCH_LABEL_ID=${label_id#0x}
-TVBENCH_BOOT_SERIAL=$(mdir -i "$work/boot.fat" :: | sed -n 's/^ Volume Serial Number is //p' | tr -d '-')
-export TVBENCH_BOOT_SERIAL
 rm -f "$lite"
 
 debdir=$work/debs
