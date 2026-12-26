@@ -78,6 +78,10 @@ impl PhoneLive {
         self.time_held = false;
     }
 
+    pub fn top_row(&self) -> usize {
+        (self.page.offset() / (ROW_H + ROW_GAP)) as usize
+    }
+
     pub fn list_offset(&self) -> f32 {
         self.page.offset()
     }

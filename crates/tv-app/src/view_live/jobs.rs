@@ -19,7 +19,8 @@ impl LiveView {
         }
         if pulled {
             log::info!("live guide pulled to refresh");
-            self.start_refresh(env, "Reading the guide from the air");
+            let top = self.phone.as_ref().map_or(0, |p| p.top_row()) + self.geo.visible;
+            self.start_refresh(env, "Reading the guide from the air", top);
         }
         if let Some(s) = self.chip_state.as_mut() {
             s.step(dt);
@@ -287,7 +288,11 @@ impl LiveView {
             self.auto_clock,
             frame,
         );
-        self.start_refresh(env, "Updating the guide in the background");
+        self.start_refresh(
+            env,
+            "Updating the guide in the background",
+            self.model.focus_row(),
+        );
     }
 
     pub(super) fn follow_focus(&mut self) {

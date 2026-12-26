@@ -97,6 +97,7 @@ pub struct LiveView {
     now: i64,
     clock: f32,
     pub refreshes_started: usize,
+    pub refresh_asked: Vec<MediaId>,
     pub frame_rows: usize,
     pub panel: Option<Panel>,
     view_changed: Option<bool>,
@@ -187,6 +188,7 @@ impl LiveView {
             now,
             clock: 0.0,
             refreshes_started: 0,
+            refresh_asked: Vec::new(),
             frame_rows: 0,
             panel: None,
             view_changed: None,
@@ -500,15 +502,15 @@ impl LiveView {
             return Outcome::None;
         }
         if i == groups.len() {
-            self.start_refresh(env, "Reading the guide from the air");
+            self.start_refresh(env, "Reading the guide from the air", self.model.focus_row());
         } else {
             self.toggle_view();
         }
         Outcome::None
     }
 
-    fn refresh_ids(&self) -> Vec<MediaId> {
-        let from = self.model.focus_row().saturating_sub(self.geo.visible);
+    fn refresh_ids(&self, row: usize) -> Vec<MediaId> {
+        let from = row.saturating_sub(self.geo.visible);
         self.model.row_ids(from, from + self.geo.visible * 3)
     }
 
@@ -533,14 +535,15 @@ impl LiveView {
         Outcome::None
     }
 
-    fn start_refresh(&mut self, env: &Env, note: &str) {
+    fn start_refresh(&mut self, env: &Env, note: &str, row: usize) {
         if self.watching || self.refresh_job.is_some() {
             return;
         }
-        let ids = self.refresh_ids();
+        let ids = self.refresh_ids(row);
         if ids.is_empty() {
             return;
         }
+        self.refresh_asked = ids.clone();
         self.refresh_job = Some(env.data.refresh_guide_job(ids));
         self.refreshes_started += 1;
         self.status = note.to_string();

@@ -276,6 +276,34 @@ fn pulling_the_list_down_at_the_top_reads_the_guide_again() {
 }
 
 #[test]
+fn a_pull_reads_the_channels_at_the_top_even_when_the_focus_is_far_down() {
+    let (w, h, density, safe) = PHONES[0];
+    let mut p = open(w, h, density, safe);
+    for _ in 0..30 {
+        p.app.press(Key::Down);
+    }
+    p.frames(30);
+    for _ in 0..30 {
+        p.drag((200.0, 200.0), (200.0, 560.0));
+        p.frames(6);
+        if live(&p).list_offset() == 0.0 {
+            break;
+        }
+    }
+    p.frames(60);
+    assert_eq!(view(&p).model.focus_row(), 30);
+    let started = view(&p).refreshes_started;
+    p.touch(TouchPhase::Started, 200.0, 300.0);
+    p.touch(TouchPhase::Moved, 200.0, 450.0);
+    p.touch(TouchPhase::Moved, 200.0, 560.0);
+    p.touch(TouchPhase::Ended, 200.0, 560.0);
+    p.frames(1);
+    assert_eq!(view(&p).refreshes_started, started + 1);
+    let top = view(&p).model.channel(0).unwrap().id.clone();
+    assert_eq!(view(&p).refresh_asked.first(), Some(&top));
+}
+
+#[test]
 fn dragging_down_from_further_down_the_list_scrolls_and_does_not_refresh() {
     let (w, h, density, safe) = PHONES[0];
     let mut p = open(w, h, density, safe);
