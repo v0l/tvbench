@@ -20,10 +20,10 @@ mod live_panel;
 mod lumina_live;
 #[path = "../lumina_player.rs"]
 mod lumina_player;
-#[path = "../null_sink.rs"]
-mod null_sink;
 #[path = "../playback_suite.rs"]
 mod playback_suite;
+#[path = "../share_sources.rs"]
+mod share_sources;
 #[path = "../player_key_path.rs"]
 mod player_key_path;
 #[path = "../real_decode_attempts.rs"]
@@ -34,8 +34,8 @@ mod real_library_attempts;
 mod real_radio;
 #[path = "../real_zap.rs"]
 mod real_zap;
-#[path = "../share_sources.rs"]
-mod share_sources;
+#[path = "../null_sink.rs"]
+mod null_sink;
 #[path = "../system_audio.rs"]
 mod system_audio;
 #[path = "../system_audio_player.rs"]

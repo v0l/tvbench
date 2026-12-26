@@ -24,6 +24,14 @@ impl Surface for LiveView {
         if moved && via != FocusVia::Key {
             self.last_focus_row = self.focus_index();
             self.follow = false;
+            let focus = (
+                self.model.focus_row(),
+                self.model.focus_time(),
+                self.chips_focus,
+            );
+            if let Some(p) = self.phone.as_mut() {
+                p.keep_in_place(focus);
+            }
         }
         moved
     }
@@ -65,7 +73,10 @@ impl Surface for LiveView {
         self.io.press(key)
     }
 
-    fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, touch: bool) -> bool {
+    fn scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) -> bool {
+        if self.phone.is_some() {
+            return self.phone_scroll(at, dx, dy, touch);
+        }
         self.sync_extent();
         self.scroll.set_reduced(self.io.env.reduced);
         if touch {
@@ -110,6 +121,9 @@ impl PageSurface for LiveView {
     }
 
     fn scroll_bar(&self, lay: &crate::layout::Layout) -> Option<(&Scroller, Rect)> {
+        if self.phone.is_some() {
+            return None;
+        }
         let area = self.geo.area;
         Some((
             &self.scroll,

@@ -2,7 +2,7 @@ use super::*;
 
 impl LiveView {
     pub fn step(&mut self, dt: f32, env: &Env) {
-        self.fit(&env.layout);
+        self.fit(env);
         self.clock += dt;
         if self.clock >= 1.0 {
             self.clock = 0.0;
@@ -12,6 +12,16 @@ impl LiveView {
         self.sync_extent();
         self.scroll.set_reduced(env.settings.reduced);
         self.scroll.step(dt);
+        let mut pulled = false;
+        if let Some(p) = self.phone.as_mut() {
+            p.step(dt);
+            pulled = p.take_refresh();
+        }
+        if pulled {
+            log::info!("live guide pulled to refresh");
+            let top = self.phone.as_ref().map_or(0, |p| p.top_row()) + self.geo.visible;
+            self.start_refresh(env, "Reading the guide from the air", top);
+        }
         if let Some(s) = self.chip_state.as_mut() {
             s.step(dt);
         }
@@ -48,7 +58,7 @@ impl LiveView {
                     .map(|c| (c.id.clone(), c.name.clone()))
                     .collect();
                 self.logo_job = Some(env.data.logos_job(wanted));
-                self.fit(&env.layout);
+                self.fit(env);
                 self.rebuild_grid();
                 self.auto.cancel();
             }
@@ -182,7 +192,7 @@ impl LiveView {
         self.guide_busy = gv.waiting() || gv.active;
         self.guide_line = gv.line(crate::live::local_hm);
         let key = self
-            .programmes_row
+            .guide_row_asked()
             .and_then(|r| self.model.channel(r))
             .map(|c| c.id.id.clone())
             .unwrap_or_default();
@@ -278,7 +288,11 @@ impl LiveView {
             self.auto_clock,
             frame,
         );
-        self.start_refresh(env, "Updating the guide in the background");
+        self.start_refresh(
+            env,
+            "Updating the guide in the background",
+            self.model.focus_row(),
+        );
     }
 
     pub(super) fn follow_focus(&mut self) {

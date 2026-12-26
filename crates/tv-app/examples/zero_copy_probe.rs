@@ -129,13 +129,8 @@ mod imp {
             .collect();
         println!(
             "{} 2 dma-bufs, pitch {} bytes, allocation {} bytes",
-            if cma {
-                "imported vc4 dumb buffers as"
-            } else {
-                "exported"
-            },
-            images[0].pitch,
-            images[0].allocation_size
+            if cma { "imported vc4 dumb buffers as" } else { "exported" },
+            images[0].pitch, images[0].allocation_size
         );
         let mut fbs = Vec::new();
         for (i, image) in images.iter().enumerate() {

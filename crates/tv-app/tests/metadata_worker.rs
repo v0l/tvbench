@@ -189,9 +189,7 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
     let enricher = enricher_for(cfg.path(), rec.clone());
     let mut app = build_app(cfg.path(), &media, &enricher);
     app.open_tab(tv_app::nav::Destination::Library.index());
-    pump_until(&mut app, "library titles", |a| {
-        !a.library_titles().is_empty()
-    });
+    pump_until(&mut app, "library titles", |a| !a.library_titles().is_empty());
     app.press(Key::Down);
     let before = app.library_focus().unwrap();
     assert_eq!(filled(&app), 0);
@@ -240,9 +238,7 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
         .set_setting(&tv_store::settings::METADATA_PAUSED, &false)
         .unwrap();
     app.metadata_worker().unwrap().nudge();
-    pump_until(&mut app, "a request after resume", |_| {
-        rec.calls().len() > n
-    });
+    pump_until(&mut app, "a request after resume", |_| rec.calls().len() > n);
     tv_app::config::override_config_dir_on_this_thread(None);
 }
 

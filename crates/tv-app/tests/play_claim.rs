@@ -29,6 +29,7 @@ struct Box1 {
 
 struct Session(Arc<Box1>, u32);
 
+
 impl Drop for Session {
     fn drop(&mut self) {
         tv_wait::until("the close to be let go", || {
@@ -205,10 +206,7 @@ fn selecting_a_channel_on_another_transponder_while_the_guide_reads_plays_withou
         let log = fake.log.lock().unwrap();
         log.iter().any(|l| l.starts_with("play"))
     };
-    assert!(
-        !played(&fake),
-        "the play went out before the frontend closed"
-    );
+    assert!(!played(&fake), "the play went out before the frontend closed");
     fake.close_held.store(false, Ordering::SeqCst);
     run_until(&mut a, "the play", |_| played(&fake));
     a.settle(0.5);

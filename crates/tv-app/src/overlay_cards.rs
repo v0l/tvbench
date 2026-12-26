@@ -17,6 +17,18 @@ pub struct OverlayCards {
     pane: Pane,
 }
 
+pub struct SkipButton<'a> {
+    pub label: &'a str,
+    pub focused: bool,
+    pub accent: Color,
+}
+
+pub struct CardFrame {
+    pub at: Rect,
+    pub shadow: bool,
+    pub ring: Option<Color>,
+}
+
 pub struct CardLine<'a> {
     pub text: &'a str,
     pub role: Role,
@@ -108,7 +120,17 @@ impl OverlayCards {
         focused: bool,
         accent: Color,
     ) -> Rect {
-        self.skip_button_look(p, ui::look(), right_top, max_w, label, focused, accent)
+        self.skip_button_look(
+            p,
+            ui::look(),
+            right_top,
+            max_w,
+            SkipButton {
+                label,
+                focused,
+                accent,
+            },
+        )
     }
 
     pub fn skip_button_look(
@@ -117,10 +139,13 @@ impl OverlayCards {
         look: Look,
         right_top: (f32, f32),
         max_w: f32,
-        label: &str,
-        focused: bool,
-        accent: Color,
+        button: SkipButton,
     ) -> Rect {
+        let SkipButton {
+            label,
+            focused,
+            accent,
+        } = button;
         let glass = SurfaceStyle {
             rest: glass_style(0.7).rest,
             ..*look.style(Surface::Pill)
@@ -202,18 +227,17 @@ impl OverlayCards {
         shadow: bool,
         ring: Option<Color>,
     ) -> Rect {
-        self.text_card_look(p, ui::look(), at, lines, shadow, ring)
+        self.text_card_look(p, ui::look(), CardFrame { at, shadow, ring }, lines)
     }
 
     pub fn text_card_look(
         &mut self,
         p: &mut Painter,
         look: Look,
-        at: Rect,
+        frame: CardFrame,
         lines: &[CardLine],
-        shadow: bool,
-        ring: Option<Color>,
     ) -> Rect {
+        let CardFrame { at, shadow, ring } = frame;
         let glass = glass_style(0.8);
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.panel()

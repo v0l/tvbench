@@ -337,7 +337,12 @@ fn sample(a: &App, list: &List, w: f32, h: f32, start: Option<f32>) -> Option<Sa
     let pitch = if pitch == f32::MAX { rect.h } else { pitch };
     let window = pitch * column.len() as f32;
     let anchor = tv_core::scroll::ANCHOR * lay.h;
-    let line = match list.line {
+    let line = if a.on_phone() {
+        Line::Screen
+    } else {
+        list.line
+    };
+    let line = match line {
         Line::Screen => anchor.clamp(top, top + window),
         Line::Window => top + tv_core::scroll::ANCHOR * window,
         Line::FirstCard => anchor.max(start.unwrap_or(rect.center().1)),
@@ -374,7 +379,7 @@ fn walk_list(list: &List, w: f32, h: f32, noise: bool, failures: &mut Vec<String
     let mut under = Vec::new();
     let mut start: Option<(usize, usize, Rect)> = None;
     rest(&mut a, &mut st, w, h);
-    for n in 0..ROWS + 8 {
+    for n in 0..ROWS * 3 {
         rest(&mut a, &mut st, w, h);
         let Some(m) = sample(&a, list, w, h, start.map(|s| s.2.center().1)) else {
             failures.push(format!("{what} down {n}: no focused row on screen"));
@@ -449,7 +454,7 @@ fn walk_list(list: &List, w: f32, h: f32, noise: bool, failures: &mut Vec<String
     let Some((row0, col0, first)) = start else {
         return;
     };
-    for _ in 0..ROWS + 8 {
+    for _ in 0..ROWS * 3 {
         if selected(&a, list.cursor).is_some_and(|c| c.0 == row0) {
             break;
         }

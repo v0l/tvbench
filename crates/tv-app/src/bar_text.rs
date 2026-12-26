@@ -1,11 +1,13 @@
 use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
+use glass_bench_ui::Look;
 use glass_bench_widgets::{Align, Id, Query, Responses, Role, Tree};
 
 use crate::pane::Pane;
 
 const SIDE_W: f32 = 300.0;
 const SIDE_GAP: f32 = 24.0;
+const SIDE_SHARE: f32 = 0.45;
 
 #[derive(Default)]
 pub struct BarText {
@@ -17,8 +19,21 @@ impl BarText {
         self.pane.step(dt);
     }
 
-    pub fn title(&mut self, p: &mut Painter, rect: Rect, title: &str, side: Option<&str>) {
-        let title_w = (rect.w - SIDE_W - SIDE_GAP).max(200.0);
+    pub fn title(
+        &mut self,
+        look: Look,
+        p: &mut Painter,
+        rect: Rect,
+        title: &str,
+        side: Option<&str>,
+    ) {
+        let side_max = SIDE_W.min(rect.w * SIDE_SHARE);
+        let reserve = if side.is_some() || side_max >= SIDE_W {
+            side_max + SIDE_GAP
+        } else {
+            0.0
+        };
+        let title_w = rect.w - reserve;
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.row().w(rect.w).h(rect.h).align(Align::Start);
             t.label(title)
@@ -31,11 +46,11 @@ impl BarText {
                 t.label(side)
                     .role(Role::Body)
                     .dim()
-                    .max_w(SIDE_W)
+                    .max_w(side_max)
                     .wrap_lines(1);
             }
             t.end();
         };
-        self.pane.run(p, rect, false, &mut build);
+        self.pane.run_with(look, p, rect, false, &mut build);
     }
 }

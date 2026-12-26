@@ -1,9 +1,10 @@
 use glass_bench_core::geom::{Color, Rect};
-use glass_bench_render::{Painter, TextStyle};
+use glass_bench_render::Painter;
 use glass_bench_ui::{ChipState, chip as chip_part, chip_ink, level_bar};
 
 use crate::layout::{Layout, PhoneScreen};
 use crate::overlay::{Chip, Focus, Menu};
+use crate::overlay_cards::CardFrame;
 use crate::overlay_view::{
     MenuPlace, Placed, PlayerHits, View, busy_label, chip_text, icon_for, next_head, skip_label,
     speed_text, stall_lines,
@@ -11,12 +12,13 @@ use crate::overlay_view::{
 use crate::phone_page::{PAD, TOUCH};
 use crate::playback::{Flow, Phase};
 use crate::stage::Stage;
-use crate::transport_bar::{SeekStyle, TabStyle, show_seek_style, show_subtitle, show_tabs_style};
+use crate::transport_bar::{
+    SeekStyle, TabStyle, show_seek_style, show_subtitle, show_tabs_style, title_side,
+};
 use crate::ui::{self, glass, ink};
 
 const BAR_VPAD: f32 = 12.0;
 const TITLE_H: f32 = 26.0;
-const TITLE_SIZE: f32 = 18.0;
 const TIME_SIZE: f32 = 15.0;
 const TIME_W: f32 = 56.0;
 const TIME_GAP: f32 = 8.0;
@@ -173,10 +175,12 @@ pub fn paint(
             let rect = st.cards.text_card_look(
                 p,
                 crate::phone_page::sheet_look(),
-                Rect::new(x, y, w, h),
+                CardFrame {
+                    at: Rect::new(x, y, w, h),
+                    shadow: false,
+                    ring: None,
+                },
                 &stall_lines("Tap here to try again. Swipe back to stop."),
-                false,
-                None,
             );
             hits.retry = Some(to_design(rect, k));
         }
@@ -191,9 +195,11 @@ pub fn paint(
                     crate::phone_page::sheet_look(),
                     right_top,
                     phone.width - 2.0 * PAD,
-                    &sk,
-                    v.overlay.skip_focused,
-                    accent,
+                    crate::overlay_cards::SkipButton {
+                        label: &sk,
+                        focused: v.overlay.skip_focused,
+                        accent,
+                    },
                 ),
                 k,
             ));
@@ -210,7 +216,11 @@ pub fn paint(
                 st.cards.text_card_look(
                     p,
                     crate::phone_page::sheet_look(),
-                    rect,
+                    CardFrame {
+                        at: rect,
+                        shadow: true,
+                        ring,
+                    },
                     &[
                         crate::overlay_cards::CardLine::new(
                             &head,
@@ -228,8 +238,6 @@ pub fn paint(
                             1,
                         ),
                     ],
-                    true,
-                    ring,
                 ),
                 k,
             ));
@@ -253,7 +261,14 @@ pub fn paint(
             }
             _ => None,
         };
-        show_title_phone(st, p, v, geom.title, caption.as_deref());
+        let side = title_side(v, caption);
+        st.bar_text.title(
+            crate::phone_page::sheet_look(),
+            p,
+            geom.title,
+            &v.session.title,
+            side.as_deref(),
+        );
         let seek_placed = Placed {
             chips: geom.chips.clone(),
             bar: geom.bar,
@@ -468,28 +483,4 @@ fn sheet_menu(v: &View, phone: &PhoneScreen, geom: &PhoneGeom) -> bool {
     let sheet_top = phone.safe[1] + PAD;
     let above = geom.bar.y - crate::info_panel::PHONE.gap * 2.0 - sheet_top - tab_space;
     above < crate::info_panel::PHONE.min_h
-}
-
-fn show_title_phone(st: &mut Stage, p: &mut Painter, v: &View, rect: Rect, caption: Option<&str>) {
-    let skin = ui::skin();
-    let weight = skin.theme.type_scale.bold;
-    let side = caption
-        .map(str::to_string)
-        .or_else(|| v.end_clock.map(|e| format!("Ends {e}")));
-    let side_style = TextStyle::new(TIME_SIZE, skin.theme.type_scale.regular, skin.txt(0.8));
-    let side_w = match side.as_deref() {
-        Some(s) => st.r.measure_text(s, &side_style).width.min(rect.w * 0.45),
-        None => 0.0,
-    };
-    let title_w = (rect.w - side_w - if side.is_some() { TIME_GAP } else { 0.0 }).max(40.0);
-    let style = TextStyle::new(TITLE_SIZE, weight, skin.txt(1.0))
-        .width(title_w)
-        .lines(1);
-    let lh = TITLE_SIZE * skin.theme.type_scale.line_height;
-    let y = rect.y + (rect.h - lh) * 0.5;
-    p.text(rect.x, y, &v.session.title, style);
-    if let Some(side) = side {
-        let x = rect.x + rect.w - side_w;
-        p.text(x, y, &side, side_style.width(side_w).lines(1));
-    }
 }

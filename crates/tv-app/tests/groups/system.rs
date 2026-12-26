@@ -1,8 +1,8 @@
 #![allow(clippy::duplicate_mod)]
-#[path = "../about_screen.rs"]
-mod about_screen;
 #[path = "../appshots_run.rs"]
 mod appshots_run;
+#[path = "../about_screen.rs"]
+mod about_screen;
 #[path = "../boot_diag.rs"]
 mod boot_diag;
 #[path = "../busy_still.rs"]
@@ -37,13 +37,13 @@ mod network_retry;
 mod network_settings;
 #[path = "../no_glass_copy.rs"]
 mod no_glass_copy;
-#[path = "../one_app.rs"]
-mod one_app;
 #[path = "../os_updates.rs"]
 #[cfg(feature = "os")]
 mod os_updates;
 #[path = "../play_cli.rs"]
 mod play_cli;
+#[path = "../one_app.rs"]
+mod one_app;
 #[path = "../player_boundary.rs"]
 mod player_boundary;
 #[path = "../power_helper.rs"]

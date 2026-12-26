@@ -91,6 +91,12 @@ impl App {
         {
             self.input.set_seek_bar(None);
         }
+        if let Event::Touch { phase, .. } = &event
+            && !self.playback.is_active()
+            && let crate::app::Page::Live(v) = &mut self.screen
+        {
+            v.phone_touch(*phase);
+        }
         let commands = self.input.handle(event, ctx);
         self.run_commands(commands);
         self.drop_pointer_focus_if_left(left);

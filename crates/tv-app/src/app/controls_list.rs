@@ -84,6 +84,9 @@ impl App {
     }
 
     fn lit_slot(&self) -> Option<(usize, usize)> {
+        if self.source_ui().is_some_and(|u| u.phone_unlit()) {
+            return None;
+        }
         if !self.top().is_flow() {
             let unlit = match self.details.last() {
                 Some(d) => d.phone_unlit(),

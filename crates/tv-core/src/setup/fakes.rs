@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use super::{ApiError, Network, QuickConnectState, Ticket, WifiNetwork};
 use crate::sources::{
-    Account, ConfigSpec, Connector, Field, FieldKind, Found, Report, SignIn, Store, Values,
+    Account, ConfigSpec, Connector, Field, FieldKind, Found, Report, SignIn, Store, Sweep, Values,
 };
 
 pub struct FakeNetwork {
@@ -168,6 +168,7 @@ pub fn fake_specs() -> Vec<ConfigSpec> {
 pub struct FakeBackend {
     pub delay_ms: u64,
     pub found: Vec<Found>,
+    pub rejected: Vec<String>,
     pub quick_connect: bool,
     pub approve_after_polls: Mutex<u32>,
     pub user: String,
@@ -191,6 +192,11 @@ impl FakeBackend {
         self
     }
 
+    pub fn with_rejected(mut self, rejected: Vec<String>) -> FakeBackend {
+        self.rejected = rejected;
+        self
+    }
+
     fn note(&self, call: &str) {
         self.calls.lock().unwrap().push(call.to_string());
     }
@@ -208,6 +214,16 @@ impl Connector for FakeBackend {
         pause(self.delay_ms);
         self.note("discover");
         Ok(self.found.clone())
+    }
+
+    fn sweep(&self) -> Result<Sweep, String> {
+        let found = self.discover()?;
+        Ok(Sweep {
+            answered: found.len() + self.rejected.len(),
+            found,
+            rejected: self.rejected.clone(),
+            ..Sweep::default()
+        })
     }
 
     fn test(&self, values: &Values, credential: Option<&str>) -> Result<Report, String> {

@@ -30,7 +30,9 @@ pub fn key_label(r: usize, c: usize) -> String {
     match (r, c) {
         (3, 5) => "Del".to_string(),
         (3, 6) => "Clear".to_string(),
-        _ => key_char(r, c).map(|c| c.to_string()).unwrap_or_default(),
+        _ => key_char(r, c)
+            .map(|c| c.to_string())
+            .unwrap_or_default(),
     }
 }
 

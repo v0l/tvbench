@@ -264,41 +264,26 @@ fn many_results_leave_a_scrollable_page_on_the_smallest_phone() {
     assert!(all[0].y + all[0].h <= h, "{all:?}");
 }
 
-fn still(p: &mut Phone, name: &str) {
-    let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
-        return;
-    };
-    for _ in 0..6 {
-        p.frames(1);
-    }
-    p.st.begin_frame(1.0 / 60.0);
-    let painter = p.app.paint(&mut p.st, p.w, p.h);
-    p.st.r.render(&painter).unwrap();
-    let (fw, fh, rgba) = p.st.r.read_rgba().unwrap();
-    let path = std::path::Path::new(&dir).join(format!("{name}_{}x{}.png", p.w, p.h));
-    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
-}
-
 #[test]
 fn write_stills_of_the_phone_search_screen() {
     for at in [PHONES[0], PHONES[1], PHONES[2], PHONES[3]] {
         let (w, h, density, _) = at;
         let mut p = open(at);
-        still(&mut p, "phone_search_empty");
+        p.still("phone_search_empty");
         search(&mut p, "Shelf");
-        still(&mut p, "phone_search_results");
+        p.still("phone_search_results");
         p.drag(
             (w / density * 0.5, h / density * 0.75),
             (w / density * 0.5, h / density * 0.25),
         );
         p.frames(30);
-        still(&mut p, "phone_search_scrolled");
+        p.still("phone_search_scrolled");
     }
     let mut tv = Phone::new(1280.0, 800.0, 1.0, [0.0; 4]);
     tv.app.open_tab(Destination::Search.index());
     tv.frames(4);
     search(&mut tv, "Shelf");
-    still(&mut tv, "tv_search_results");
+    tv.still("tv_search_results");
     assert!(tv.app.phone_search().is_none());
     assert!(!tv.app.ime_wanted());
 }

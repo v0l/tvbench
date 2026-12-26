@@ -6,6 +6,7 @@ impl SourceUi {
             self.last_stage = Some(std::mem::discriminant(&ed.stage));
         }
         self.t += dt;
+        self.step_phone(ed, dt, env);
         self.appear.step(dt);
         let kind = std::mem::discriminant(&ed.stage);
         if self.last_stage != Some(kind) {
@@ -209,6 +210,11 @@ impl SourceUi {
         self.hits.begin();
         let e = self.appear.value();
         p.push_alpha(e);
+        if self.phone_screen().is_some() {
+            self.paint_phone(ed, st, p, env);
+            p.pop_alpha();
+            return;
+        }
         p.push_translate(0.0, (1.0 - e) * 36.0);
         if !self.heading.is_empty() {
             ui::text_at(

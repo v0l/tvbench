@@ -14,12 +14,16 @@ use crate::ui;
 const PLAY: Id = Id::new("live-panel-play");
 const PAD: f32 = 32.0;
 const POSTER_W: f32 = 96.0;
+const DESC_LINE: f32 = 27.0;
+const NARROW: f32 = 380.0;
+const FULL_H: f32 = 360.0;
 
 #[derive(Default)]
 pub struct LiveCards {
     detail: Pane,
     panel: Pane,
     status: Pane,
+    phone: Pane,
 }
 
 pub struct PanelSpec<'a> {
@@ -29,6 +33,14 @@ pub struct PanelSpec<'a> {
     pub info: Option<&'a ProgrammeInfo>,
     pub focus_visible: bool,
     pub reduced: bool,
+}
+
+pub struct PhoneCard<'a> {
+    pub channel: &'a EpgChannel,
+    pub event: Option<&'a EpgEvent>,
+    pub now: i64,
+    pub pending: bool,
+    pub empty: Option<&'a (String, String)>,
 }
 
 pub struct PanelOut {
@@ -87,6 +99,7 @@ impl LiveCards {
         self.detail.step(dt);
         self.panel.step(dt);
         self.status.step(dt);
+        self.phone.step(dt);
     }
 
     pub fn status(&mut self, p: &mut Painter, at: Rect, text: &str) {
@@ -96,6 +109,60 @@ impl LiveCards {
             t.end();
         };
         self.status.run(p, at, false, &mut build);
+    }
+
+    pub fn phone_card(&mut self, p: &mut Painter, r: Rect, s: &PhoneCard) {
+        let (c, event, now) = (s.channel, s.event, s.now);
+        let (pending, empty) = (s.pending, s.empty);
+        let w = r.w;
+        let tw = w.max(64.0);
+        let (on_now, next) = c.now_next(now);
+        let now_ev = event.or(on_now);
+        let next = next.filter(|_| now_ev.map(|e| e.start) == on_now.map(|e| e.start));
+        let head = format!("{}  {}", c.number, c.name);
+        let empty = empty.filter(|(title, _)| !title.is_empty());
+        let title = now_ev
+            .map(|e| e.title.clone())
+            .or_else(|| empty.map(|e| e.0.clone()))
+            .unwrap_or_else(|| missing_guide_text(c, pending).to_string());
+        let time = now_ev.map(|e| event_line(e, now)).unwrap_or_default();
+        let progress = now_ev.and_then(|e| e.progress_at(now));
+        let desc = now_ev
+            .map(|e| e.description.clone())
+            .filter(|d| !d.is_empty());
+        let next_line = next
+            .map(|n| format!("Next {} {}", local_hm(n.start), n.title))
+            .or_else(|| empty.map(|e| e.1.clone()));
+        let encrypted = c.encrypted;
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().w(w).align(Align::Start).gap(Space::None);
+            t.label(&head)
+                .role(Role::Hint)
+                .text_size(18.0)
+                .w(tw)
+                .wrap_lines(1);
+            t.label(&title)
+                .role(Role::Title)
+                .text_size(26.0)
+                .w(tw)
+                .wrap_lines(1);
+            if !time.is_empty() {
+                line_text(t, &time, 16.0, tw, true, 1);
+            }
+            if let Some(f) = progress {
+                t.progress(f).w(tw).h(6.0);
+            }
+            if let Some(d) = &desc {
+                line_text(t, d, 16.0, tw, true, 1);
+            } else if let Some(n) = &next_line {
+                line_text(t, n, 18.0, tw, true, 1);
+            }
+            if encrypted {
+                line_text(t, "Encrypted", 16.0, tw, true, 1);
+            }
+            t.end();
+        };
+        self.phone.run(p, r, false, &mut build);
     }
 
     pub fn detail(&mut self, p: &mut Painter, r: Rect, look: &DetailLook) {
@@ -233,6 +300,28 @@ impl LiveCards {
             let names: Vec<&str> = i.cast.iter().take(4).map(String::as_str).collect();
             format!("With {}", names.join(", "))
         });
+        let head_lines = if tw < NARROW { 2 } else { 1 };
+        let head_h = if tw < NARROW { 64.0 } else { 40.0 };
+        let play_w = (tw_full < NARROW).then_some(tw_full);
+        let tight = r.h < FULL_H;
+        let (title_h, title_lines) = if tight { (44.0, 1) } else { (78.0, 2) };
+        let fixed = 22.0
+            + title_h
+            + head_h
+            + if tags.is_empty() { 0.0 } else { 34.0 }
+            + if cast.is_some() { 34.0 } else { 0.0 }
+            + 56.0
+            + PAD;
+        let desc_lines = if tight {
+            (((r.h - fixed) / DESC_LINE).max(0.0) as usize).min(3)
+        } else {
+            3
+        };
+        let desc_h = if tight {
+            desc_lines as f32 * DESC_LINE
+        } else {
+            82.0
+        };
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.panel()
                 .effects(glass(0.8))
@@ -242,13 +331,16 @@ impl LiveCards {
                 .gap(Space::None)
                 .align(Align::Start);
             t.spacer().flex(0.0).h(22.0);
-            row(t, 78.0, r.w);
+            row(t, title_h, r.w);
             t.spacer().flex(0.0).w(PAD);
-            t.label(&e.title).role(Role::Title).w(tw).wrap_lines(2);
+            t.label(&e.title)
+                .role(Role::Title)
+                .w(tw)
+                .wrap_lines(title_lines);
             t.end();
-            row(t, 40.0, r.w);
+            row(t, head_h, r.w);
             t.spacer().flex(0.0).w(PAD);
-            line_text(t, &head, 22.0, tw, false, 1);
+            line_text(t, &head, 22.0, tw, false, head_lines);
             t.end();
             if !tags.is_empty() {
                 row(t, 34.0, r.w);
@@ -260,10 +352,12 @@ impl LiveCards {
                     .wrap_lines(1);
                 t.end();
             }
-            row(t, 82.0, r.w);
-            t.spacer().flex(0.0).w(PAD);
-            line_text(t, desc, 21.0, tw, true, 3);
-            t.end();
+            if desc_lines > 0 {
+                row(t, desc_h, r.w);
+                t.spacer().flex(0.0).w(PAD);
+                line_text(t, desc, 21.0, tw, true, desc_lines);
+                t.end();
+            }
             if let Some(cast) = &cast {
                 row(t, 34.0, r.w);
                 t.spacer().flex(0.0).w(PAD);
@@ -273,7 +367,10 @@ impl LiveCards {
             t.spacer().flex(1.0);
             row(t, 56.0, r.w);
             t.spacer().flex(0.0).w(PAD);
-            t.button(PLAY, "Play channel now").h(56.0);
+            let play = t.button(PLAY, "Play channel now").h(56.0);
+            if let Some(w) = play_w {
+                play.w(w);
+            }
             t.end();
             t.spacer().flex(0.0).h(PAD);
             t.end();
