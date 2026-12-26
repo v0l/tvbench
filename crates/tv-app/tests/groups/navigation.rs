@@ -58,8 +58,6 @@ mod search_fuzzy;
 mod search_grid;
 #[path = "../settings_browse_journey.rs"]
 mod settings_browse_journey;
-#[path = "../settings_pointer.rs"]
-mod settings_pointer;
 #[path = "../settings_categories.rs"]
 mod settings_categories;
 #[path = "../settings_end_room.rs"]
@@ -68,6 +66,8 @@ mod settings_end_room;
 mod settings_focus_contrast;
 #[path = "../settings_frame_cost.rs"]
 mod settings_frame_cost;
+#[path = "../settings_pointer.rs"]
+mod settings_pointer;
 #[path = "../settings_search.rs"]
 mod settings_search;
 #[path = "../settings_source_card.rs"]
