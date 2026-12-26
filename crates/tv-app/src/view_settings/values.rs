@@ -125,7 +125,7 @@ impl SettingsView {
                     Some(b) => (b.headline.clone(), b.path.clone()),
                     None => (
                         "No run yet".to_string(),
-                        "Run tvbench --bench over ssh, see docs/benchmark.md".to_string(),
+                        "Run tvbench --bench over ssh".to_string(),
                     ),
                 };
                 (s("Benchmark"), v, h)

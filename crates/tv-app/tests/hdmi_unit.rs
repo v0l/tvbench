@@ -6,7 +6,7 @@ const SAMPLE: &str = include_str!("data/drm_state_sample.txt");
 
 fn run_unit(dri: &std::path::Path, out: &std::path::Path) -> std::process::Output {
     let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../buildroot/board/tvbench/overlay/usr/libexec/tvbench-hdmi-link");
+        .join("../../dist/os/usr/libexec/tvbench-hdmi-link");
     std::process::Command::new("bash")
         .arg(script)
         .arg("once")

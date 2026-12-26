@@ -15,17 +15,6 @@ check() {
     fi
 }
 
-refuses_off_arm64() {
-    [ "$(uname -m)" = aarch64 ] && return 0
-    ! out=$("$repo/scripts/build-debian-image.sh" 2>&1) && grep -q "arm64 Linux machine" <<< "$out"
-}
-
-refuses_non_root() {
-    [ "$(id -u)" = 0 ] && return 0
-    [ "$(uname -m)" = aarch64 ] || return 0
-    ! out=$("$repo/scripts/build-debian-image.sh" 2>&1) && grep -q "as root" <<< "$out"
-}
-
 rejects_wrong_arch_binaries() {
     local d
     d=$(mktemp -d)
@@ -209,27 +198,10 @@ trigger_rule_matches_dpkg() {
 }
 check "trigger rule fails the issue status, wants the oneshot for awaited triggers" trigger_rule_matches_dpkg
 
-for s in dpkg-triggers-ok.sh units/tvbench-dpkg-configure build-debian-image.sh build-deb.sh check-deb.sh build-repo.sh check-debian-image.sh check-debian-boot.sh qemu-boot-debian.sh test-debian-scripts.sh verify-card.sh check-rpi-image.sh build-rpi-image.sh units/tvbench-grow-root; do
+for s in dpkg-triggers-ok.sh units/tvbench-dpkg-configure build-deb.sh check-deb.sh build-repo.sh check-debian-boot.sh qemu-boot-debian.sh test-debian-scripts.sh verify-card.sh check-rpi-image.sh build-rpi-image.sh units/tvbench-grow-root; do
     check "bash -n $s" bash -n "$repo/scripts/$s"
     check "shellcheck $s" shellcheck -S warning "$repo/scripts/$s"
 done
-builder_refuses_bad_keys() {
-    [ "$(uname -m)" = aarch64 ] && [ "$(id -u)" = 0 ] || return 0
-    local d out
-    d=$(mktemp -d)
-    ssh-keygen -q -t ed25519 -N '' -C test -f "$d/k"
-    mkdir -p "$d/debs"
-    : > "$d/debs/tvbench_x.deb"
-    : > "$d/debs/tvbench-os_x.deb"
-    export TVBENCH_DEB_DIR=$d/debs
-    ! out=$(TVBENCH_SSH_KEYS=$d/k.pub "$repo/scripts/build-debian-image.sh" 2>&1) && grep -q 'comment test' <<< "$out" || return 1
-    ! out=$(TVBENCH_SSH_KEYS=$d/missing.pub "$repo/scripts/build-debian-image.sh" 2>&1) && grep -q 'missing or empty' <<< "$out" || return 1
-    ! out=$(env -u TVBENCH_SSH_KEYS "$repo/scripts/build-debian-image.sh" 2>&1) && grep -q 'set TVBENCH_SSH_KEYS' <<< "$out" || return 1
-    rm -rf "$d"
-}
-check "image builder refuses a non arm64 host" refuses_off_arm64
-check "image builder refuses a test key, a missing key and no key" builder_refuses_bad_keys
-check "image builder refuses non root" refuses_non_root
 check "deb builder rejects non aarch64 binaries" rejects_wrong_arch_binaries
 
 verify_card_target_rules() {

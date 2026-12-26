@@ -5,11 +5,11 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 status=0
 
 targets=()
-for path in .github scripts Cargo.toml crates buildroot debian; do
+for path in .github scripts Cargo.toml crates debian; do
     [ -e "$root/$path" ] && targets+=("$root/$path")
 done
 
-gpl_options='--enable-(gpl|nonfree|version3)|--enable-lib(x264|x265|fdk-aac|xvid)|build-license-(gpl|nonfree|version3)|BR2_PACKAGE_FFMPEG_(GPL|NONFREE)=y'
+gpl_options='--enable-(gpl|nonfree|version3)|--enable-lib(x264|x265|fdk-aac|xvid)|build-license-(gpl|nonfree|version3)'
 gpl_packages='apt(-get)? install[^#]*(libx264|libx265)|brew install[^#]*(x264|x265)'
 
 hits=$(grep -rEn --include=Cargo.toml --include='*.yml' --include='*.yaml' --include='*.sh' --include='*.mk' --include='*.in' --include='*defconfig' \

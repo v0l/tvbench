@@ -1,6 +1,6 @@
 # webOS tuner
 
-Whether tvbench on an LG C4 (OLED65C44LA, webOS 11.2.0) can play live TV from a SAT>IP box, and whether it can use the TV's own tuner. Hardware state is in [status.md](status.md), the app design in [webos.md](webos.md) and [webos-play.md](webos-play.md), the tuner provider in [live-tv.md](live-tv.md).
+Whether tvbench on an LG C4 (OLED65C44LA, webOS 11.2.0) can play live TV from a SAT>IP box, and whether it can use the TV's own tuner. Hardware state is in [status.md](status.md), the app design in [webos.md](webos.md) and [webos-play.md](webos-play.md).
 
 ## Question A: live TV from the SAT>IP box
 
@@ -21,7 +21,7 @@ The `sat` tuner provider is compiled into every build and talks plain HTTP to th
 
 ### Probes on the C4
 
-All reads, over the Homebrew Channel root shell on port 23 (the same one `scripts/webos-facts.sh` uses). Nothing was tuned, no channel was changed, no setting was written. The foreground app at the time was `org.jellyfin.webos`, from `luna-send -n 1 -f luna://com.webos.applicationManager/getForegroundAppInfo '{}'`.
+All reads, over the Homebrew Channel root shell on port 23. Nothing was tuned, no channel was changed, no setting was written. The foreground app at the time was `org.jellyfin.webos`, from `luna-send -n 1 -f luna://com.webos.applicationManager/getForegroundAppInfo '{}'`.
 
 | Question | Command | Answer |
 |---|---|---|
@@ -44,7 +44,7 @@ Verdict: tvbench cannot use the TV's built-in tuner as a source. No `webos-tuner
 
 ## Install and playback on the TV
 
-The first real run of tvbench on the C4. The ipk built with `scripts/webos-build.sh` (release, armv7, 52 s, 25 MB binary, newest glibc symbol 2.39, check ok) and packed with `scripts/webos-package.sh` (15 MB ipk) installed with `scripts/webos-install.sh 10.100.6.13` and showed in `listApps`. The user was watching `org.jellyfin.webos`, MemAvailable 436404 kB.
+The first real run of tvbench on the C4. The ipk built with `scripts/build webos --release` (release, armv7, 52 s, 25 MB binary, newest glibc symbol 2.39, check ok) and packed with `scripts/webos-package.sh` (15 MB ipk) installed with `scripts/webos-install.sh <tv-address>` and showed in `listApps`. The user was watching `org.jellyfin.webos`, MemAvailable 436404 kB.
 
 | Step | Result |
 |---|---|

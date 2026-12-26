@@ -5,7 +5,7 @@ use crate::ssh_switch::{From, SshSwitch, fingerprint};
 
 const SCRIPT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../buildroot/board/tvbench/overlay/usr/libexec/tvbench-ssh-switch"
+    "/../../dist/os/usr/libexec/tvbench-ssh-switch"
 );
 const PUB: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO4yaWNVnzHBTJPsteGoXe3lL7/kdaTqEQc0SEWWb1/O t";

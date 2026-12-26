@@ -1,14 +1,14 @@
 # UI guide
 
-The rules for any change to a tvbench screen. [ui-audit.md](ui-audit.md) lists where each concern lives and the glass_bench gaps still open; this file says what a change must do.
+The rules for any change to a tvbench screen: what a change must do, and where each shared part lives.
 
 ## Before you start
 
-1. Search for it first: every component, helper, row painter, scroller, key map, dialog, keyboard, parser and constant exists once. Search this repo, glass_bench, lumina-video, hwmedia and [ui-audit.md](ui-audit.md). If it exists, use it and change it if it is not enough. A second copy is a defect. Run `scripts/check-duplicates.sh --changed` before every commit ([duplicates.md](duplicates.md)).
+1. Search for it first: every component, helper, row painter, scroller, key map, dialog, keyboard, parser and constant exists once. Search this repo, glass_bench, lumina-video and hwmedia. If it exists, use it and change it if it is not enough. A second copy is a defect. Run `scripts/check-duplicates.sh --changed` before every commit ([duplicates.md](duplicates.md)).
 2. Load the frontend design skill (`load_skill frontend-design`) and follow its plan, build and critique passes.
 3. Read glass_bench `docs/parts.md` and `docs/app-guide.md` in the pinned rev. If a part covers the concern (scroll, Back, key maps, gestures, text focus, keyboard, settings rows, dialogs, toasts, empty states, lists), use it.
 4. Find the tvbench component you will reuse in the module map below. A new screen composes existing parts; it does not write its own scroll, key handling, text input or hit testing.
-5. If the part you need is generic and glass_bench lacks it, ask for it there and add a row to the gap table in [ui-audit.md](ui-audit.md). Do not write a private copy in tvbench.
+5. If the part you need is generic and glass_bench lacks it, ask for it there first. Do not write a private copy in tvbench.
 
 ## Module map
 

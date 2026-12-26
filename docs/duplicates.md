@@ -1,6 +1,6 @@
 # One definition only
 
-Every component, helper, row painter, scroller, key map, dialog, keyboard, parser and constant exists once. [ui-audit.md](ui-audit.md) lists where each shared concern lives.
+Every component, helper, row painter, scroller, key map, dialog, keyboard, parser and constant exists once. Search for the concern before writing a new one: it lives in glass_bench, lumina-video, hwmedia or this repo.
 
 ## The check
 
