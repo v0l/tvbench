@@ -92,11 +92,8 @@ fn monitor_name_of(window: &Window) -> Option<String> {
     window.current_monitor().and_then(|m| m.name())
 }
 
-fn read_display_of(window: &Window) -> tv_app::display_cli::Read {
-    tv_app::display_cli::read_now(
-        std::path::Path::new("/sys/class/drm"),
-        monitor_name_of(window).as_deref(),
-    )
+fn read_display(monitor: Option<&str>) -> tv_app::display_cli::Read {
+    tv_app::display_cli::read_now(std::path::Path::new(tv_app::display_cli::DRM_DIR), monitor)
 }
 
 struct Live {
@@ -112,7 +109,6 @@ struct Live {
     transparent_cursor: Option<CustomCursor>,
     ime_on: bool,
     hdr_active: bool,
-    display_monitor: Option<String>,
     sdr_format: wgpu::TextureFormat,
     pq_formats: Vec<wgpu::TextureFormat>,
     watch: tv_app::picture_watch::PictureWatch,
@@ -298,51 +294,22 @@ impl Shell {
         let offer = lumina_video_core::hdr_surface::surface_offer(&surface_caps);
         let gpu_caps = lumina_video_core::capabilities::gpu_caps(&gpu.adapter, &gpu.device);
         log::info!("window surface offers {}", offer.formats.join(", "));
-        let display_reading = read_display_of(&window);
-        log::info!(
-            "display {:?} read {:?}",
-            display_reading.monitor,
-            display_reading
-                .connector
-                .clone()
-                .map(|c| (c, display_reading.edid))
-        );
-        #[cfg(feature = "os")]
-        let display_read = display_reading
-            .connector
-            .clone()
-            .map(|c| (c, display_reading.edid));
-        #[cfg(feature = "os")]
-        let hdr_link = tv_app::hdmi_link::HdmiLink::load()
-            .and_then(|l| {
-                let c = display_read.as_ref()?.1?;
-                l.hdr_link(c.ycbcr422, c.ycbcr420)
-            })
-            .unwrap_or(tv_core::hdr::HdrLink::Rgb10);
-        #[cfg(not(feature = "os"))]
-        let hdr_link = tv_core::hdr::HdrLink::Rgb10;
         let sdr_format = config.format;
         self.app.set_hdr_env(tv_app::controls::HdrEnv {
-            display: display_reading
-                .connector
-                .as_ref()
-                .map(|_| tv_core::hdr::DisplayHdr::from_edid(display_reading.edid.as_ref())),
-            link: Some(hdr_link),
             kind: if cfg!(feature = "os") {
                 tv_core::hdr::DisplayKind::Tv
             } else {
                 tv_core::hdr::DisplayKind::Monitor
             },
-            peak_nits: display_reading.edid.as_ref().and_then(|e| e.max_nits),
-            display_name: display_reading.connector.clone(),
-            link_text: None,
             surface: Some(lumina_video_core::playback_plan::SurfaceOffer {
-                output_now: display_reading.output_now.clone(),
                 fullscreen: window.fullscreen().is_some(),
                 ..offer
             }),
             gpu: Some(gpu_caps),
+            ..Default::default()
         });
+        self.app
+            .follow_monitor(monitor_name_of(&window).as_deref(), read_display);
         let pump = FramePump::spawn(
             WindowSurface {
                 surface,
@@ -379,7 +346,6 @@ impl Shell {
             transparent_cursor,
             ime_on: false,
             hdr_active: false,
-            display_monitor: display_reading.monitor.clone(),
             sdr_format,
             pq_formats: tv_app::surface_plan::pq_formats(&surface_caps),
             watch: tv_app::picture_watch::PictureWatch::new(gpu.clone()),
@@ -617,20 +583,7 @@ impl ApplicationHandler for Shell {
                 if let Some(line) = self.app.take_hdr_decision_line() {
                     log::info!("{line}");
                 }
-                let want_name = monitor_name_of(&live.window);
-                if want_name != live.display_monitor {
-                    live.display_monitor = want_name;
-                    let reading = read_display_of(&live.window);
-                    log::info!(
-                        "display {:?} read {:?}",
-                        reading.monitor,
-                        reading
-                            .connector
-                            .clone()
-                            .map(|c| (c, reading.edid))
-                    );
-                    self.app.set_display_reading(Some(&reading));
-                }
+                self.app.follow_monitor(monitor_name_of(&live.window).as_deref(), read_display);
                 if self.app.hdr_decision().1.is_some()
                     && live.output_read.elapsed().as_secs_f32()
                         >= tv_app::controls::INFO_REFRESH_SECS

@@ -251,6 +251,7 @@ pub struct App {
     metadata_offered: usize,
     metadata_details_offered: Option<MediaId>,
     last_hdr_logged: Option<tv_core::hdr::HdrDecision>,
+    followed_monitor: Option<Option<String>>,
 }
 
 impl App {
@@ -575,6 +576,7 @@ impl App {
             metadata_offered: 0,
             metadata_details_offered: None,
             last_hdr_logged: None,
+            followed_monitor: None,
         }
     }
 
@@ -2179,35 +2181,41 @@ impl App {
 
     pub fn set_hdr_env(&mut self, env: crate::controls::HdrEnv) {
         self.env.hdr = env;
+        self.followed_monitor = None;
     }
 
-    pub fn set_display_reading(&mut self, reading: Option<&crate::display_cli::Read>) {
-        let env = &mut self.env.hdr;
-        let (display, peak, name) = match reading {
-            Some(r) => (
-                r.connector
-                    .as_ref()
-                    .map(|_| tv_core::hdr::DisplayHdr::from_edid(r.edid.as_ref())),
-                r.edid.as_ref().and_then(|e| e.max_nits),
-                r.connector.clone(),
-            ),
-            None => (None, None, None),
-        };
-        if env.display != display {
-            log::info!(
-                "display reading {name:?} {:?} ({})",
-                env.display,
-                env.display_text()
-            );
+    pub fn follow_monitor(
+        &mut self,
+        monitor: Option<&str>,
+        read: impl FnOnce(Option<&str>) -> crate::display_cli::Read,
+    ) {
+        if self
+            .followed_monitor
+            .as_ref()
+            .is_some_and(|m| m.as_deref() == monitor)
+        {
+            return;
         }
+        self.followed_monitor = Some(monitor.map(str::to_string));
+        let read = read(monitor);
+        let (display, peak, link, name) = (
+            read.display(),
+            read.peak_nits(),
+            read.link(),
+            read.screen_name(),
+        );
+        let env = &mut self.env.hdr;
         env.display = display;
         env.peak_nits = peak;
+        env.link = Some(link);
         env.display_name = name;
-        if let Some(r) = reading
-            && let Some(surface) = env.surface.as_mut()
-        {
-            surface.output_now = r.output_now.clone();
-        }
+        log::info!(
+            "display for monitor {monitor:?} read {:?} {:?}: {}",
+            read.connector,
+            read.edid,
+            env.display_text()
+        );
+        self.set_output_now(read.output_now);
     }
 
     pub fn set_output_now(&mut self, now: Option<lumina_video_core::display_probe::OutputNow>) {

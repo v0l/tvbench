@@ -4,7 +4,7 @@ use tv_app::app::App;
 use tv_app::controls::HdrEnv;
 use tv_app::overlay::{Focus, Menu};
 use tv_core::colour::{ColourInfo, VideoRange};
-use tv_core::hdr::{DisplayHdr, DisplayKind, HdrLink};
+use tv_core::hdr::{DisplayHdr, DisplayKind, HdrDecision, HdrLink, SdrReason};
 use tv_core::media::MediaId;
 
 const PQ: DisplayHdr = DisplayHdr {
@@ -443,56 +443,113 @@ fn a_direct_display_read_without_an_hdr_block_says_sdr_display_with_its_name() {
 }
 
 #[cfg(target_os = "linux")]
-fn hex_edid(text: &str) -> Vec<u8> {
-    text.split_whitespace()
+fn laptop_and_tv(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("tvbench-drm-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let tv = include_str!("data/edid_hdr_monitor.hex")
+        .split_whitespace()
         .filter_map(|t| u8::from_str_radix(t, 16).ok())
-        .collect()
+        .collect();
+    for (name, edid) in [
+        ("card0-eDP-1", edid_without_hdr_block("Panel")),
+        ("card0-HDMI-A-1", tv),
+    ] {
+        let connector = dir.join(name);
+        std::fs::create_dir_all(&connector).unwrap();
+        std::fs::write(connector.join("status"), "connected\n").unwrap();
+        std::fs::write(connector.join("edid"), edid).unwrap();
+    }
+    dir
+}
+
+#[cfg(target_os = "linux")]
+fn sdr_outputs() -> Vec<lumina_video_core::display_probe::OutputNow> {
+    ["eDP-1", "HDMI-A-1"]
+        .map(|name| lumina_video_core::display_probe::OutputNow {
+            name: Some(name.into()),
+            mode: lumina_video_core::display_probe::OutputMode::Sdr,
+            transfer: "sRGB".into(),
+            max_nits: Some(80),
+            reference_nits: Some(80),
+        })
+        .to_vec()
 }
 
 #[cfg(target_os = "linux")]
 #[test]
-fn a_window_that_learns_its_monitor_name_on_a_second_screen_reads_the_tv_and_decides_pq() {
-    use lumina_video_core::display_probe::{OutputMode, OutputNow};
-    let dir = std::env::temp_dir().join(format!("tvbench-drm-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |name: &str, hex: &str| {
-        let c = dir.join(name);
-        std::fs::create_dir_all(&c).unwrap();
-        std::fs::write(c.join("status"), "connected\n").unwrap();
-        std::fs::write(c.join("edid"), hex_edid(hex)).unwrap();
+fn the_display_is_read_again_each_time_the_windows_monitor_becomes_known_or_changes() {
+    let dir = laptop_and_tv("follow");
+    let outputs = sdr_outputs();
+    let reads = std::cell::Cell::new(0);
+    let read = |monitor: Option<&str>| {
+        reads.set(reads.get() + 1);
+        tv_app::display_cli::resolve(&dir, monitor, &outputs)
     };
-    write("card0-eDP-1", include_str!("data/edid_odyssey_g95sd.hex"));
-    write("card1-HDMI-A-1", include_str!("data/edid_hdr_monitor.hex"));
-    let outputs = [
-        OutputNow {
-            name: Some("eDP-1".into()),
-            mode: OutputMode::Sdr,
-            transfer: "sRGB".into(),
-            max_nits: Some(80),
-            reference_nits: Some(80),
-        },
-        OutputNow {
-            name: Some("HDMI-A-1".into()),
-            mode: OutputMode::Pq,
-            transfer: "BT2100_PQ".into(),
-            max_nits: Some(400),
-            reference_nits: Some(203),
-        },
-    ];
-    let early = tv_app::display_cli::resolve(&dir, None, &outputs);
-    assert_eq!(early.connector, None, "two connectors and no name yet");
     let mut app = playing_hdr10(desktop(None, true));
-    app.set_display_reading(Some(&early));
-    assert_eq!(app.hdr_output_peak_nits(), None);
-    let late = tv_app::display_cli::resolve(&dir, Some("HDMI-A-1"), &outputs);
-    assert_eq!(late.connector.as_deref(), Some("card1-HDMI-A-1"));
-    app.set_display_reading(Some(&late));
-    assert_eq!(app.hdr_output_peak_nits(), Some(800.0));
+    app.set_window_fullscreen(true);
+
+    app.follow_monitor(None, read);
+    app.follow_monitor(None, read);
+    assert_eq!(reads.get(), 1);
     assert_eq!(
         app.hdr_decision().0,
-        tv_core::hdr::HdrDecision::Pq {
-            link: tv_core::hdr::HdrLink::Rgb10
+        HdrDecision::Sdr(SdrReason::DisplayNotRead)
+    );
+
+    app.follow_monitor(Some("HDMI-A-1"), read);
+    assert_eq!(
+        app.hdr_decision().0,
+        HdrDecision::Pq {
+            link: HdrLink::Rgb10
         }
+    );
+    assert_eq!(app.hdr_output_peak_nits(), Some(800.0));
+
+    app.follow_monitor(Some("eDP-1"), read);
+    assert_eq!(
+        app.hdr_decision().0,
+        HdrDecision::Sdr(SdrReason::DisplayHasNoPq)
+    );
+    assert_eq!(app.hdr_output_peak_nits(), None);
+
+    app.follow_monitor(Some("HDMI-A-1"), read);
+    assert_eq!(app.hdr_output_peak_nits(), Some(800.0));
+    assert_eq!(reads.get(), 4);
+
+    app.set_hdr_env(desktop(None, true));
+    app.set_window_fullscreen(true);
+    app.follow_monitor(Some("HDMI-A-1"), read);
+    assert_eq!(app.hdr_output_peak_nits(), Some(800.0));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn play_display_says_why_when_no_screen_can_be_read() {
+    let dir = std::env::temp_dir().join(format!("tvbench-drm-none-{}", std::process::id()));
+    let report = tv_app::display_cli::report(&dir, Err("no Wayland compositor".into())).json;
+    assert!(
+        report["screens_unread"]
+            .as_str()
+            .is_some_and(|why| why.contains("no connected screen")),
+        "{report}"
+    );
+    assert_eq!(report["compositor_outputs_unread"], "no Wayland compositor");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn play_display_answers_for_every_connected_screen() {
+    let dir = laptop_and_tv("report");
+    let report = tv_app::display_cli::report(&dir, Ok(sdr_outputs())).json;
+    let screens = report["screens"].as_array().unwrap();
+    assert_eq!(screens.len(), 2);
+    let of = |name: &str| screens.iter().find(|s| s["screen"] == name).unwrap();
+    assert_eq!(of("HDMI-A-1")["hdr10_film_fullscreen"], "Pq { link: Rgb10 }");
+    assert_eq!(of("HDMI-A-1")["compositor_transfer"], "sRGB");
+    assert_eq!(
+        of("eDP-1")["hdr10_film_fullscreen"],
+        "Sdr(DisplayHasNoPq)"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

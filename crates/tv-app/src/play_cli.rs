@@ -167,7 +167,7 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
     let report: Report = match &request.action {
         Action::Caps => play_report::caps(&probe)?,
         Action::Tv => play_tv()?,
-        Action::Display => crate::display_cli::report_now(None),
+        Action::Display => crate::display_cli::report_now(),
         Action::MeasureAudio => play_report::measure_audio(
             request.seconds as u64,
             Some(&crate::config::audio_buffer_history_file(dir)),
@@ -220,7 +220,7 @@ fn play_tv() -> Result<Report, String> {
     if crate::webos_update::data_dir().is_some() {
         return play_report::tv();
     }
-    Ok(crate::display_cli::report_now(None))
+    Ok(crate::display_cli::report_now())
 }
 
 const WINDOW_CHECK_SIZE: (u32, u32) = (640, 360);
