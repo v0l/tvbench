@@ -7,7 +7,10 @@ use hwmedia::webos::device::{
     VideoLimit, sink_from,
 };
 use hwmedia::webos::offer;
-use lumina_video_core::audio_policy::OutputPreference;
+use lumina_video_core::audio_passthrough::{
+    BitstreamDevice, BitstreamOutput, Eld, PassthroughRoute, PassthroughSink, SinkError, hdmi_route,
+};
+use lumina_video_core::audio_policy::{AudioCodec, OutputPreference};
 use lumina_video_core::player_builder::PresentedLayer;
 use tv_app::app::App;
 use tv_app::audio_control::Row;
@@ -137,7 +140,7 @@ fn toy_story_4_on_the_c4_says_the_dolby_digital_track_passes_through() {
     let mut st = Stage::with_gpu(gpu.clone()).unwrap();
     let mut app = App::stress();
     app.wait_loaded();
-    app.use_lumina_layered(gpu, &mut st, Some(tv_layer(earc_receiver())));
+    app.use_lumina_layered(gpu, &mut st, Some(tv_layer(earc_receiver())), None);
     app.open_details_item(film(toy_story_tracks()));
     assert_eq!(
         note_on_details(&mut app, &mut st, 1920.0, 1080.0).as_deref(),
@@ -148,7 +151,7 @@ fn toy_story_4_on_the_c4_says_the_dolby_digital_track_passes_through() {
 fn app_on(gpu: &Arc<Gpu>, st: &mut Stage, sound: SoundReading) -> App {
     let mut app = App::stress();
     app.wait_loaded();
-    app.use_lumina_layered(gpu.clone(), st, Some(tv_layer(sound)));
+    app.use_lumina_layered(gpu.clone(), st, Some(tv_layer(sound)), None);
     while app.env.audio.ability().is_none() {
         app.env.audio.poll_ability();
         std::thread::yield_now();
@@ -278,6 +281,45 @@ fn a_dts_hd_track_sent_as_its_core_is_never_called_dts_hd_passthrough() {
 }
 
 #[test]
+fn the_audio_reader_follows_the_bitstream_output_it_is_given() {
+    const LPCM: [u8; 3] = [0x0f, 0x7f, 0x07];
+    const TRUEHD: [u8; 3] = [0x67, 0x04, 0x00];
+    struct LgTv;
+    impl BitstreamDevice for LgTv {
+        fn route(&self) -> PassthroughRoute {
+            let sads = [&LPCM[..], &TRUEHD[..]].concat();
+            hdmi_route("tv", "test", &Eld::from_sad_bytes("LG TV", sads))
+        }
+        fn sink(&self) -> Result<Box<dyn PassthroughSink>, SinkError> {
+            Err(SinkError::Open("a test opens no card".into()))
+        }
+    }
+    lumina_video_core::audio_output::set_null_output(true);
+    let output = BitstreamOutput::new(LgTv);
+    let reader = tv_app::audio_outlook::reader_for(None, Some(output));
+    let ability = reader(None).unwrap();
+    let accepted: Vec<AudioCodec> = ability
+        .bitstreams(OutputPreference::PreferPassthrough)
+        .into_iter()
+        .filter(|v| v.refusal.is_none())
+        .map(|v| v.codec)
+        .collect();
+    assert_eq!(accepted, vec![AudioCodec::TrueHd]);
+    let facts: Vec<_> = toy_story_tracks().iter().map(facts_of).collect();
+    let outlook = ability
+        .outlook(&facts, OutputPreference::PreferPassthrough)
+        .unwrap();
+    assert!(outlook.out.passthrough);
+    assert_eq!(outlook.track, 0);
+    assert_eq!(outlook.out.codec, "TrueHD");
+    let reader = tv_app::audio_outlook::reader_for(None, None);
+    assert!(
+        reader(None).is_ok(),
+        "the machine's own output is still read"
+    );
+}
+
+#[test]
 fn the_settings_rows_say_what_the_tv_and_its_receiver_take() {
     let gpu = Arc::new(Gpu::headless().unwrap());
     let mut st = Stage::with_gpu(gpu.clone()).unwrap();
@@ -319,6 +361,11 @@ fn the_settings_rows_say_what_the_tv_and_its_receiver_take() {
     let hint = app.env.audio.hint(Row::Passthrough);
     assert_eq!(app.env.audio.value(Row::Passthrough), "Not possible");
     assert!(hint.ends_with("which takes no bitstream"), "{hint}");
+    let preference_hint = app.env.audio.hint(Row::Preference);
+    assert!(
+        preference_hint.contains("Other sound on that card stops during a bitstream"),
+        "{preference_hint}"
+    );
 
     let app = App::stress();
     assert_eq!(app.env.audio.value(Row::Passthrough), "Not read");

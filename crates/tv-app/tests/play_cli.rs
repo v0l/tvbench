@@ -30,6 +30,23 @@ fn clip() -> Option<std::path::PathBuf> {
 }
 
 #[test]
+fn the_play_cli_gives_the_probe_the_alsa_bitstream_output_on_desktop_linux() {
+    let dir = std::env::temp_dir().join(format!("tvb-bs-{}", std::process::id()));
+    let audio = tv_app::play_cli::audio_route(
+        &dir,
+        std::sync::Arc::new(tv_core::audio::outputs::ProcOutputs::system()),
+        tv_core::audio::host::Host::detect(),
+    );
+    let probe = tv_app::play_cli::app_probe_options(&dir, false, &audio, None, 0);
+    assert!(
+        probe.bitstream.is_some(),
+        "the probe gets the bitstream output"
+    );
+    assert!(tv_app::bitstream_output().is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn unknown_arguments_print_usage_and_exit_non_zero_without_opening_a_window() {
     let out = tvbench(&["--definitely-not-an-option"]);
     assert_eq!(out.status.code(), Some(2));

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use lumina_video_core::audio_outlook::{AudioAbility, TrackFacts};
+use lumina_video_core::audio_passthrough::BitstreamOutput;
 use lumina_video_core::audio_policy::{AudioCodec, OutputPreference};
 use lumina_video_core::media_names::channel_layout;
 use lumina_video_core::player_builder::{PresentedLayer, audio_ability};
@@ -10,8 +11,11 @@ use crate::audio_control::AudioControl;
 
 pub type AbilityReader = Arc<dyn Fn(Option<u32>) -> Result<AudioAbility, String> + Send + Sync>;
 
-pub fn reader_for(layer: Option<PresentedLayer>) -> AbilityReader {
-    Arc::new(move |speaker_limit| audio_ability(layer.as_ref(), speaker_limit))
+pub fn reader_for(
+    layer: Option<PresentedLayer>,
+    bitstream: Option<BitstreamOutput>,
+) -> AbilityReader {
+    Arc::new(move |speaker_limit| audio_ability(layer.as_ref(), speaker_limit, bitstream.as_ref()))
 }
 
 pub fn no_reader() -> AbilityReader {

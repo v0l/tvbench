@@ -173,3 +173,15 @@ pub mod webos_update;
 pub mod wifi_cli;
 #[cfg(feature = "desktop")]
 pub mod window_clipboard;
+
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub fn bitstream_output() -> Option<lumina_video_core::audio_passthrough::BitstreamOutput> {
+    Some(lumina_video_core::audio_passthrough::BitstreamOutput::new(
+        lumina_video_passthrough::AlsaBitstream::new(),
+    ))
+}
+
+#[cfg(not(all(target_os = "linux", feature = "desktop")))]
+pub fn bitstream_output() -> Option<lumina_video_core::audio_passthrough::BitstreamOutput> {
+    None
+}

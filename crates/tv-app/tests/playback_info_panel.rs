@@ -513,6 +513,24 @@ fn the_info_key_the_i_key_and_the_chip_open_the_panel_and_back_closes_it() {
 }
 
 #[test]
+fn the_audio_section_says_why_surround_passthrough_was_refused() {
+    let (w, h) = (1920.0, 1080.0);
+    let (mut app, mut st) = start(w, h);
+    open_with_i(&mut app, &mut st, w, h);
+    let info = app.controls.info.as_ref().unwrap();
+    assert_eq!(info.value_in("Audio", "Surround passthrough"), None);
+    let fake = app.playback.fake.as_ref().unwrap().clone();
+    fake.lock().unwrap().bitstream_refusal = Some("the sink takes no TrueHD".into());
+    app.controls.info_age = f32::MAX;
+    frame(&mut app, &mut st, w, h, 3);
+    let info = app.controls.info.as_ref().unwrap();
+    assert_eq!(
+        info.value_in("Audio", "Surround passthrough"),
+        Some("Surround passthrough refused: The sink takes no TrueHD")
+    );
+}
+
+#[test]
 fn the_panel_refreshes_once_a_second_while_open() {
     let (w, h) = (1920.0, 1080.0);
     let (mut app, mut st) = start(w, h);

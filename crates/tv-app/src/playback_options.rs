@@ -19,7 +19,10 @@ pub struct PlanRequest {
 
 pub type Planner = Arc<dyn Fn(&PlanRequest) -> Result<Vec<PlanOption>, String> + Send + Sync>;
 
-pub fn planner_for(layer: Option<lumina_video_core::player_builder::PresentedLayer>) -> Planner {
+pub fn planner_for(
+    layer: Option<lumina_video_core::player_builder::PresentedLayer>,
+    bitstream: Option<lumina_video_core::audio_passthrough::BitstreamOutput>,
+) -> Planner {
     Arc::new(move |request: &PlanRequest| {
         let mut builder = lumina_video_core::player_builder::PlayerBuilder::new(&request.url)
             .start_at(request.start_secs)
@@ -27,6 +30,9 @@ pub fn planner_for(layer: Option<lumina_video_core::player_builder::PresentedLay
             .audio_history(crate::config::audio_buffer_history_file(
                 &crate::config::config_dir(),
             ));
+        if let Some(output) = bitstream.clone() {
+            builder = builder.bitstream_output(output);
+        }
         if let Some(limit) = request.speaker_limit {
             builder = builder.sink_max_channels(limit);
         }

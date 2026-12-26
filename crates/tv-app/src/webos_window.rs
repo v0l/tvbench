@@ -733,7 +733,7 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
     app.use_system_clipboard();
     app.use_remote_key_names(tv_app::webos_input::hint_names());
     let layer = platform_layer(config.size)?;
-    app.use_lumina_layered(gpu.clone(), &mut stage, layer);
+    app.use_lumina_layered(gpu.clone(), &mut stage, layer, crate::bitstream_output());
     app.set_refresh_hz(60.0);
     tv_app::remote_boot::attach_from_env(&mut app);
 

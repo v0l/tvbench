@@ -45,7 +45,7 @@ fn tv_layer(screen: (u32, u32)) -> PresentedLayer {
 fn idle_app(st: &mut Stage, gpu: &Arc<Gpu>, size: (u32, u32)) -> App {
     let mut app = App::stress();
     app.wait_loaded();
-    app.use_lumina_layered(gpu.clone(), st, Some(tv_layer(size)));
+    app.use_lumina_layered(gpu.clone(), st, Some(tv_layer(size)), None);
     app
 }
 
@@ -83,7 +83,7 @@ fn the_one_player_takes_the_layer_route_when_the_backend_shows_video_itself() {
     let mut st = Stage::with_gpu(gpu.clone()).unwrap();
     let mut plain = App::stress();
     plain.wait_loaded();
-    plain.use_lumina_layered(gpu.clone(), &mut st, None);
+    plain.use_lumina_layered(gpu.clone(), &mut st, None, None);
     assert!(!plain.presented_mode());
     assert_eq!(plain.video_hole(), None);
 }

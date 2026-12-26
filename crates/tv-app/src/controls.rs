@@ -41,6 +41,7 @@ pub struct Controls {
     pub info_scroll: [crate::list_scroll::ListScroll; 2],
     pub menu_scroll: crate::list_scroll::ListScroll,
     pub programme_ready: bool,
+    bitstream_refusal_logged: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -268,6 +269,7 @@ impl Controls {
             info_scroll: Default::default(),
             menu_scroll: Default::default(),
             programme_ready: false,
+            bitstream_refusal_logged: None,
         }
     }
 
@@ -279,6 +281,17 @@ impl Controls {
     pub fn hold_scroll(&self) {
         self.info_scroll.iter().for_each(|s| s.hold());
         self.menu_scroll.hold();
+    }
+
+    pub fn log_bitstream_refusal(&mut self, refusal: Option<&str>) {
+        let line = crate::playback_info::refusal_line(refusal);
+        if line == self.bitstream_refusal_logged {
+            return;
+        }
+        if let Some(line) = &line {
+            log::info!("{line}");
+        }
+        self.bitstream_refusal_logged = line;
     }
 
     pub fn refresh_info(
@@ -346,6 +359,7 @@ impl Controls {
             }),
             attempts: pb.decoder_attempts(),
             container: s.container.clone(),
+            bitstream_refusal: pb.player.bitstream_refusal(),
         };
         self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));
         if let Some(hdr) = self

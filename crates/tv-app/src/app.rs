@@ -518,7 +518,7 @@ impl App {
             sources_failing: false,
             details: Vec::new(),
             panel: None,
-            planner: crate::playback_options::planner_for(None),
+            planner: crate::playback_options::planner_for(None, None),
             zap_list: Vec::new(),
             zap_job: None,
             zap_pending: None,
@@ -2433,6 +2433,8 @@ impl App {
             .step(self.last_dt, paused, self.env.settings.reduced);
         self.adopt_player_volume();
         self.poll_audio_outputs(self.last_dt);
+        let refusal = self.playback.player.bitstream_refusal();
+        self.controls.log_bitstream_refusal(refusal.as_deref());
         self.refresh_stats();
         if self.playback.tick(&self.env.data) {
             self.playing = None;
@@ -2678,7 +2680,8 @@ impl App {
 
     pub fn use_lumina(&mut self, gpu: std::sync::Arc<glass_bench_render::Gpu>, st: &mut Stage) {
         let layer = lumina_video_core::player_builder::PresentedLayer::platform(self.paint_size);
-        self.use_lumina_layered(gpu, st, layer);
+        let bitstream = crate::bitstream_output();
+        self.use_lumina_layered(gpu, st, layer, bitstream);
     }
 
     pub fn use_lumina_layered(
@@ -2686,11 +2689,13 @@ impl App {
         gpu: std::sync::Arc<glass_bench_render::Gpu>,
         st: &mut Stage,
         layer: Option<lumina_video_core::player_builder::PresentedLayer>,
+        bitstream: Option<lumina_video_core::audio_passthrough::BitstreamOutput>,
     ) {
-        self.planner = crate::playback_options::planner_for(layer.clone());
-        let reader = crate::audio_outlook::reader_for(layer.clone());
+        self.planner = crate::playback_options::planner_for(layer.clone(), bitstream.clone());
+        let reader = crate::audio_outlook::reader_for(layer.clone(), bitstream.clone());
         let player = crate::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT)
-            .with_presented_layer(layer);
+            .with_presented_layer(layer)
+            .with_bitstream(bitstream);
         st.r.set_video(Some(std::sync::Arc::new(player.layer())));
         self.video_layer = Some(player.layer());
         self.playback = Playback::new(Box::new(player));

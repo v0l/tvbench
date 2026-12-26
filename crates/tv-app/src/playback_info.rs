@@ -75,9 +75,19 @@ pub struct Inputs<'a> {
     pub decoder_note: Option<String>,
     pub attempts: Option<lumina_video_core::decode_attempts::AttemptsView>,
     pub container: Option<String>,
+    pub bitstream_refusal: Option<String>,
 }
 
 const UNKNOWN: &str = "unknown";
+
+pub fn refusal_line(refusal: Option<&str>) -> Option<String> {
+    refusal.map(|why| {
+        format!(
+            "Surround passthrough refused: {}",
+            crate::playback_options::sentence(why)
+        )
+    })
+}
 
 fn row(label: &str, value: impl Into<String>) -> Row {
     Row {
@@ -603,6 +613,9 @@ fn audio(i: &Inputs) -> Section {
     if let Some(p) = &i.audio_pick {
         rows.push(row("Picked", p.clone()));
     }
+    if let Some(why) = refusal_line(i.bitstream_refusal.as_deref()) {
+        rows.push(row("Surround passthrough", why));
+    }
     if let Some(h) = &i.reading.audio_health {
         for (label, value) in h.rows() {
             rows.push(row(label, value));
@@ -856,6 +869,7 @@ mod tests {
             decoder_note: None,
             attempts: None,
             container: None,
+            bitstream_refusal: None,
         }
     }
 

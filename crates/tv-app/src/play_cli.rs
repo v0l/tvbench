@@ -134,6 +134,7 @@ fn probe_options(dir: &Path, mask_16bit: bool) -> ProbeOptions {
         },
         preference,
         audio_history: Some(crate::config::audio_buffer_history_file(dir)),
+        bitstream: crate::bitstream_output(),
         ..ProbeOptions::default()
     }
 }
