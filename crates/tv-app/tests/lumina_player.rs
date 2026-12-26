@@ -250,7 +250,12 @@ fn lumina_player_resumes_from_a_start_offset() {
 fn resumed_fixture(video: &std::path::Path) -> bool {
     Command::new("ffmpeg")
         .args(["-y", "-loglevel", "error"])
-        .args(["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=20"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=640x360:rate=25:duration=20",
+        ])
         .args([
             "-f",
             "lavfi",
@@ -301,9 +306,9 @@ fn a_resumed_25_fps_mkv_shows_frames_at_the_resume_point_within_two_seconds() {
             .unwrap();
         pump(&mut p, |ev, p| {
             p.has_frame()
-                && ev.iter().any(
-                    |e| matches!(e, PlayerEvent::Position(t) if *t >= f64::from(from) + 0.5),
-                )
+                && ev
+                    .iter()
+                    .any(|e| matches!(e, PlayerEvent::Position(t) if *t >= f64::from(from) + 0.5))
         });
         let taken = started.elapsed();
         p.stop();
