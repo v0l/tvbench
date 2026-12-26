@@ -48,21 +48,6 @@ const WINDOW_SETUP_FILES: &[&str] = &[
     "tv-android/src/lib.rs",
 ];
 
-const OPEN_SWITCHES_ISSUE: u32 = 3632;
-const OPEN_SWITCHES: &[(&str, usize)] = &[
-    ("tv-app/src/play_cli.rs", 3),
-    ("tv-app/src/setup_boot.rs", 2),
-    ("tv-app/src/osk.rs", 1),
-    ("tv-app/src/webos_update.rs", 2),
-    ("tv-app/src/art_size.rs", 1),
-    ("tv-app/src/play_metrics.rs", 2),
-    ("tv-app/src/thread_clock.rs", 3),
-    ("tv-core/src/audio/host.rs", 2),
-    ("tv-providers/src/lan_sweep.rs", 1),
-    ("tv-providers/src/tuner/dvb.rs", 2),
-    ("tv-providers/src/tuner/provider.rs", 1),
-];
-
 const APP_CRATES: &[&str] = &[
     "tv-app",
     "tv-android",
@@ -171,24 +156,13 @@ fn a_platform_switch_appears_only_in_window_setup() {
         if WINDOW_SETUP_FILES.contains(&file.as_str()) {
             continue;
         }
-        match OPEN_SWITCHES.iter().find(|(open, _)| open == file) {
-            Some((_, known)) if n <= known => {}
-            Some((_, known)) => new.push(format!("{file}: {n} switches, {known} were known")),
-            None => new.push(format!("{file}: {n} switches")),
-        }
+        new.push(format!("{file}: {n} switches"));
     }
     assert!(
         new.is_empty(),
         "a platform switch outside window setup (see AGENTS.md, Every feature is on every platform). \
          Write one function that answers on every platform, or says why not: {new:?}"
     );
-    for (file, known) in OPEN_SWITCHES {
-        let now = found.get(*file).copied().unwrap_or(0);
-        assert_eq!(
-            now, *known,
-            "{file} now has {now} switches, issue {OPEN_SWITCHES_ISSUE} listed {known}: lower or remove its entry"
-        );
-    }
 }
 
 #[test]
@@ -232,6 +206,8 @@ fn every_settings_row_and_page_is_built_on_every_platform() {
         "audio_control.rs",
         "platform.rs",
         "report_cli.rs",
+        "play_cli.rs",
+        "play_request.rs",
         "share_cli.rs",
         "view_share.rs",
     ] {

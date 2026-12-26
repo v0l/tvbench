@@ -134,6 +134,18 @@ pub(crate) fn setup_app(dir: &std::path::Path) -> App {
 }
 
 #[test]
+fn a_window_with_its_own_keyboard_gets_no_letter_keys() {
+    let mut st = stage();
+    let (w, h) = SIZES[0];
+    let mut app = App::new();
+    open_search(&mut app, &mut st, w, h);
+    assert!(app.slot_rect(0, 0).is_some());
+    tv_app::osk::provide_system_keyboard();
+    paint(&mut app, &mut st, w, h);
+    assert_eq!(app.slot_rect(0, 0), None);
+}
+
+#[test]
 fn the_setup_keyboard_focus_follows_the_keys_it_draws_at_every_size() {
     let mut st = stage();
     for (w, h) in SIZES {

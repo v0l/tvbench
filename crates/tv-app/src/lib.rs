@@ -86,16 +86,10 @@ pub mod panel_list;
 pub mod pick_cards;
 pub mod picture_watch;
 pub mod platform;
-#[cfg(target_os = "android")]
-pub mod play_android;
-#[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
 pub mod play_cli;
+pub use tv_providers::lan_sweep::provide_sandbox;
 pub mod play_failure;
 pub mod play_metrics;
-#[cfg(any(
-    target_os = "android",
-    all(target_os = "linux", any(feature = "desktop", feature = "webos"))
-))]
 pub mod play_request;
 pub mod playback;
 pub mod playback_info;

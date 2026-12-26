@@ -69,13 +69,16 @@ impl App {
         self.shell.menu_tab
     }
 
-    pub fn menu_center(&self, tab: usize) -> Option<glass_bench_core::input::Point> {
-        let r = self
-            .shell
+    pub fn menu_tab_rect(&self, tab: usize) -> Option<glass_bench_core::geom::Rect> {
+        self.shell
             .hits
             .tabs()
             .find(|(i, _)| *i == tab)
-            .map(|(_, r)| r)?;
+            .map(|(_, r)| r)
+    }
+
+    pub fn menu_center(&self, tab: usize) -> Option<glass_bench_core::input::Point> {
+        let r = self.menu_tab_rect(tab)?;
         let lay = self.env.layout;
         let (mut x, mut y) = r.center();
         if lay.overscan > 0.0 {

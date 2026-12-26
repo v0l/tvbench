@@ -60,6 +60,8 @@ mod search_fuzzy;
 mod search_grid;
 #[path = "../settings_browse_journey.rs"]
 mod settings_browse_journey;
+#[path = "../settings_pointer.rs"]
+mod settings_pointer;
 #[path = "../settings_categories.rs"]
 mod settings_categories;
 #[path = "../settings_end_room.rs"]

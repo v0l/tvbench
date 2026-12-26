@@ -1062,6 +1062,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpu-time"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9e393a7668fe1fad3075085b86c781883000b4ede868f43627b34a87c8b7ded"
+dependencies = [
+ "libc",
+ "winapi",
+]
+
+[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3926,7 +3936,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=69c872fd4a36248d6c6de36b5cc8f74a7873eac2#69c872fd4a36248d6c6de36b5cc8f74a7873eac2"
+source = "git+https://github.com/v0l/lumina-video.git?rev=44d62b88f144912df09fda8cdbb45118f358fd62#44d62b88f144912df09fda8cdbb45118f358fd62"
 dependencies = [
  "android-activity",
  "ash",
@@ -6587,6 +6597,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "chrono",
+ "cpu-time",
  "dolby_vision",
  "drm",
  "env_logger",
@@ -6611,7 +6622,6 @@ dependencies = [
  "nostr",
  "pollster 0.4.0",
  "rqrr",
- "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2",

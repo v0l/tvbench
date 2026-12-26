@@ -1,22 +1,35 @@
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use tv_core::setup::{Network, WifiNetwork, WiredLink};
 
 pub struct SysLinkNetwork {
     root: PathBuf,
+    route: fn() -> Option<Ipv4Addr>,
 }
 
 impl SysLinkNetwork {
     pub fn new() -> SysLinkNetwork {
-        SysLinkNetwork::at("/sys/class/net")
+        SysLinkNetwork {
+            route: tv_providers::lan_sweep::local_ipv4,
+            ..SysLinkNetwork::at("/sys/class/net")
+        }
     }
 
     pub fn at(root: impl Into<PathBuf>) -> SysLinkNetwork {
-        SysLinkNetwork { root: root.into() }
+        SysLinkNetwork {
+            root: root.into(),
+            route: || None,
+        }
+    }
+
+    pub fn routed_by(mut self, route: fn() -> Option<Ipv4Addr>) -> SysLinkNetwork {
+        self.route = route;
+        self
     }
 
     pub fn online(&self) -> bool {
-        !up_interfaces(&self.root).is_empty()
+        !up_interfaces(&self.root).is_empty() || (!readable(&self.root) && (self.route)().is_some())
     }
 }
 
@@ -30,6 +43,14 @@ fn read(dir: &Path, file: &str) -> String {
     std::fs::read_to_string(dir.join(file))
         .map(|s| s.trim().to_string())
         .unwrap_or_default()
+}
+
+fn readable(root: &Path) -> bool {
+    std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| !read(&e.path(), "operstate").is_empty())
 }
 
 fn up_interfaces(root: &Path) -> Vec<String> {
@@ -64,6 +85,15 @@ impl Network for SysLinkNetwork {
             .map(|interface| WiredLink {
                 source: "sysfs",
                 interface,
+            })
+            .or_else(|| {
+                if readable(&self.root) {
+                    return None;
+                }
+                (self.route)().map(|address| WiredLink {
+                    source: "route",
+                    interface: address.to_string(),
+                })
             })
     }
 
@@ -136,6 +166,24 @@ mod tests {
         );
         let net = SysLinkNetwork::at(&dir);
         assert!(!net.online());
+        assert!(!net.has_ethernet());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_routed_address_is_a_link_where_the_os_hides_or_has_no_interface_tree() {
+        let net = SysLinkNetwork::at("/nonexistent/tvbench-sys")
+            .routed_by(|| Some(Ipv4Addr::new(192, 168, 1, 7)));
+        assert!(net.online());
+        assert!(net.has_ethernet());
+        assert_eq!(net.wired_link().unwrap().source, "route");
+    }
+
+    #[test]
+    fn a_readable_interface_tree_is_believed_over_the_route() {
+        let dir = tree("routed", &[("eth0", "down", "0"), ("wlan0", "up", "1")]);
+        let net = SysLinkNetwork::at(&dir).routed_by(|| Some(Ipv4Addr::new(192, 168, 1, 7)));
+        assert!(net.online());
         assert!(!net.has_ethernet());
         let _ = std::fs::remove_dir_all(dir);
     }

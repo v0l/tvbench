@@ -83,6 +83,18 @@ fn tile_sizes_come_from_the_drawn_width() {
 }
 
 #[test]
+fn art_memory_is_what_the_device_and_a_limited_group_leave_free() {
+    let art = |available: u64, group: Option<(u64, u64)>| {
+        art_size::memory_for_art(available << 20, 2000 << 20, group)
+    };
+    let group = |limit: u64, free: u64| Some((limit << 20, free << 20));
+    assert_eq!(art(900, None), 900 << 20);
+    assert_eq!(art(900, group(500, 200)), 200 << 20);
+    assert_eq!(art(100, group(500, 200)), 100 << 20);
+    assert_eq!(art(900, group(2000, 200)), 900 << 20);
+}
+
+#[test]
 fn memory_budget_differs_by_platform_and_fits_a_4k_hero() {
     let desktop = Limits::new(GPU_MAX_DIM, DESKTOP_MEM);
     let tv = Limits::new(GPU_MAX_DIM, art_size::WEBOS_MEM_AVAILABLE);
