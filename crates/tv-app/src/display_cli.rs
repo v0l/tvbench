@@ -73,7 +73,6 @@ pub fn report(read: &Read, fullscreen: bool, hdr_output: bool) -> Report {
     }
 }
 
-#[cfg(target_os = "linux")]
 pub fn resolve(
     drm_dir: &std::path::Path,
     monitor: Option<&str>,
@@ -96,7 +95,6 @@ pub fn resolve(
     }
 }
 
-#[cfg(target_os = "linux")]
 pub fn read_now(drm_dir: &std::path::Path, monitor: Option<&str>) -> Read {
     let outputs = match lumina_video_core::compositor_output::read_outputs() {
         Ok(o) => o,
@@ -106,14 +104,6 @@ pub fn read_now(drm_dir: &std::path::Path, monitor: Option<&str>) -> Read {
         }
     };
     resolve(drm_dir, monitor, &outputs)
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn read_now(_drm_dir: &std::path::Path, monitor: Option<&str>) -> Read {
-    Read {
-        monitor: monitor.map(str::to_string),
-        ..Read::default()
-    }
 }
 
 pub fn report_now(monitor: Option<&str>) -> Report {
