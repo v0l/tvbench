@@ -43,6 +43,7 @@ pub struct PlayerHits {
     pub list_area: Vec<Rect>,
     pub list_unit: f32,
     pub menu_row: f32,
+    pub retry: Option<Rect>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -310,16 +311,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         show_subtitle(st, p, sub, lay, placed.bar.h + 96.0, fade > 0.5);
     }
     if !menu_open {
-        if matches!(
-            s.flow,
-            Flow::Buffering(_) | Flow::Switching | Flow::Recovering(_)
-        ) {
-            let label = match s.flow {
-                Flow::Buffering(pc) => format!("Buffering {pc}%"),
-                Flow::Switching => "Changing quality".to_string(),
-                Flow::Recovering(n) => format!("Reconnecting, attempt {n}"),
-                _ => String::new(),
-            };
+        if let Some(label) = busy_label(&s.flow) {
             let reduced = st.reduced;
             let centre = (lay.w * 0.5, (lay.h * 0.42).min(ceiling - 84.0) + 42.0);
             st.cards
@@ -336,17 +328,11 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
             st.cards.text_card(
                 p,
                 rect,
-                &[
-                    CardLine::new("The stream has stalled", Role::Title, 1),
-                    CardLine::new(
-                        "Select tries again from the same place. Back stops playback.",
-                        Role::Body,
-                        2,
-                    ),
-                ],
+                &stall_lines("Select tries again from the same place. Back stops playback."),
                 false,
                 None,
             );
+            hits.retry = Some(rect);
         }
         if let Some(sk) = skip_label(s) {
             let right_top = (lay.col_right(), ceiling - 88.0);
@@ -364,7 +350,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         {
             let w = 640.0_f32.min(lay.col_w() - 80.0);
             let rect = Rect::new(lay.col_right() - w, ceiling - 220.0, w, 220.0);
-            let head = format!("Next episode in {}", left.ceil() as u32);
+            let head = next_head(left);
             let ring = v.overlay.card_focused.then(|| accent.alpha(0.9));
             hits.card = Some(st.cards.text_card(
                 p,
@@ -762,6 +748,26 @@ pub fn plate_rect(
         return None;
     }
     Some(glass_bench_ui::caption_plate(text_w, text_h, x, y, w))
+}
+
+pub fn busy_label(flow: &Flow) -> Option<String> {
+    match flow {
+        Flow::Buffering(pc) => Some(format!("Buffering {pc}%")),
+        Flow::Switching => Some("Changing quality".to_string()),
+        Flow::Recovering(n) => Some(format!("Reconnecting, attempt {n}")),
+        _ => None,
+    }
+}
+
+pub fn stall_lines(help: &str) -> [CardLine<'_>; 2] {
+    [
+        CardLine::new("The stream has stalled", Role::Title, 1),
+        CardLine::new(help, Role::Body, 2),
+    ]
+}
+
+pub fn next_head(left: f64) -> String {
+    format!("Next episode in {}", left.ceil() as u32)
 }
 
 pub fn skip_label(s: &Session) -> Option<String> {

@@ -5,6 +5,7 @@ use glass_bench_core::scale::DOUBLE_TAP_DP;
 
 use super::App;
 use crate::overlay::{SKIP_BACK_SECS, SKIP_FORWARD_SECS};
+use crate::playback::Phase;
 
 impl App {
     pub fn register_seek_bar(&mut self) {
@@ -64,6 +65,10 @@ impl App {
         }
         let (x, y) = self.to_design(p);
         let hits = self.player_hits.clone();
+        if hits.retry.is_some_and(|r| r.contains(x, y)) {
+            self.playback.retry(&self.env.data);
+            return;
+        }
         if !self.controls.overlay.visible() {
             let cx = self.player_context();
             if hits.skip.is_some_and(|r| r.contains(x, y))
@@ -111,7 +116,7 @@ impl App {
     fn player_touch(&mut self, p: Point) -> bool {
         let (x, y) = self.to_design(p);
         let hits = self.player_hits.clone();
-        if self.controls.overlay.focus.menu().is_some() {
+        if self.controls.overlay.focus.menu().is_some() || !self.player_shows_video() {
             return false;
         }
         if self.second_tap(p) {
@@ -123,7 +128,8 @@ impl App {
             || hits.skip.is_some_and(|r| r.contains(x, y))
             || hits.card.is_some_and(|r| r.contains(x, y))
             || hits.programme.is_some_and(|r| r.contains(x, y))
-            || hits.seek.is_some_and(|r| r.contains(x, y));
+            || hits.seek.is_some_and(|r| r.contains(x, y))
+            || hits.retry.is_some_and(|r| r.contains(x, y));
         if on_control {
             self.controls.tap = None;
             return false;
@@ -141,6 +147,13 @@ impl App {
             self.controls.overlay.show(&cx);
         }
         true
+    }
+
+    fn player_shows_video(&self) -> bool {
+        self.playback
+            .session
+            .as_ref()
+            .is_some_and(|s| !matches!(s.phase, Phase::Starting | Phase::Failed(_)))
     }
 
     pub(super) fn second_tap(&self, p: Point) -> bool {

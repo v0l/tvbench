@@ -8,6 +8,7 @@ use glass_bench_core::scale::MIN_TOUCH_DP;
 use phone::{PHONES, Phone};
 use tv_app::overlay::{Chip, Menu};
 use tv_app::overlay_view::PlayerHits;
+use tv_app::playback::{Flow, Phase};
 use tv_app::scenes::{PLAYER_SCENES, PlayerState, enter_player, violations};
 
 const TV: (f32, f32, f32, [f32; 4]) = (1280.0, 800.0, 1.0, [0.0; 4]);
@@ -279,43 +280,62 @@ fn turning_the_phone_relays_the_controls_out() {
     assert!(wide.bottom() <= p.h, "{wide:?}");
 }
 
-#[test]
-fn every_player_state_keeps_its_hit_areas_inside_the_safe_area() {
-    for at in [PHONES[0], PHONES[1], PHONES[2], PHONES[3], PHONES[4]] {
-        let (w, h, density, safe) = at;
-        let (w, h) = (w / density, h / density);
-        for (name, state) in PLAYER_SCENES {
-            let mut p = open(at, *state);
-            let got = hits(&p).clone();
-            let areas = got
-                .chips
-                .iter()
-                .map(|(_, r)| *r)
-                .chain(got.tabs.iter().map(|(_, r)| *r))
-                .chain(
-                    [got.bar, got.seek, got.skip, got.card, got.menu_rect]
-                        .into_iter()
-                        .flatten(),
-                )
-                .chain([got.panel_back, got.programme].into_iter().flatten())
-                .chain(got.list_area.iter().copied())
-                .filter(|r| r.w > 0.0);
-            for r in areas {
-                let r = dp_rect(&p, r);
-                assert!(
-                    r.x >= safe[0] - 0.5
-                        && r.y >= safe[1] - 0.5
-                        && r.right() <= w - safe[2] + 0.5
-                        && r.bottom() <= h - safe[3] + 0.5,
-                    "{name} {w}x{h}: {r:?} outside the safe area"
-                );
-            }
-            let painter = p.app.paint(&mut p.st, p.w, p.h);
-            let boxes = p.st.r.measured_text_boxes(&painter);
-            let out = violations(&boxes, p.w, p.h, p.h);
-            assert!(out.is_empty(), "{name} {w}x{h}: {out:#?}");
+fn every_player_state_fits(at: (f32, f32, f32, [f32; 4])) {
+    let (w, h, density, safe) = at;
+    let (w, h) = (w / density, h / density);
+    for (name, state) in PLAYER_SCENES {
+        let mut p = open(at, *state);
+        let got = hits(&p).clone();
+        let areas = got
+            .chips
+            .iter()
+            .map(|(_, r)| *r)
+            .chain(got.tabs.iter().map(|(_, r)| *r))
+            .chain(
+                [
+                    got.bar,
+                    got.seek,
+                    got.skip,
+                    got.card,
+                    got.menu_rect,
+                    got.retry,
+                ]
+                .into_iter()
+                .flatten(),
+            )
+            .chain([got.panel_back, got.programme].into_iter().flatten())
+            .chain(got.list_area.iter().copied())
+            .filter(|r| r.w > 0.0);
+        for r in areas {
+            let r = dp_rect(&p, r);
+            assert!(
+                r.x >= safe[0] - 0.5
+                    && r.y >= safe[1] - 0.5
+                    && r.right() <= w - safe[2] + 0.5
+                    && r.bottom() <= h - safe[3] + 0.5,
+                "{name} {w}x{h}: {r:?} outside the safe area"
+            );
         }
+        let painter = p.app.paint(&mut p.st, p.w, p.h);
+        let boxes = p.st.r.measured_text_boxes(&painter);
+        let out = violations(&boxes, p.w, p.h, p.h);
+        assert!(out.is_empty(), "{name} {w}x{h}: {out:#?}");
     }
+}
+
+#[test]
+fn every_player_state_fits_a_portrait_phone() {
+    every_player_state_fits(PHONES[0]);
+}
+
+#[test]
+fn every_player_state_fits_a_landscape_phone() {
+    every_player_state_fits(PHONES[3]);
+}
+
+#[test]
+fn every_player_state_fits_the_smallest_phone() {
+    every_player_state_fits(PHONES[4]);
 }
 
 #[test]
@@ -397,6 +417,40 @@ fn a_paused_player_keeps_the_controls_up() {
     assert!(p.app.controls.overlay.visible(), "the bar hid while paused");
     let r = chip(&p, Chip::PlayPause);
     assert!(r.w >= MIN_TOUCH_DP);
+}
+
+#[test]
+fn a_stalled_stream_says_so_and_a_tap_on_the_card_tries_again() {
+    for at in [PHONES[0], PHONES[3], TV] {
+        let mut p = open(at, PlayerState::Stalled);
+        let painter = p.app.paint(&mut p.st, p.w, p.h);
+        assert!(
+            painter.text_runs().iter().any(|t| t.contains("stalled")),
+            "{at:?}: {:?}",
+            painter.text_runs()
+        );
+        let card = dp_rect(&p, hits(&p).retry.expect("stall card"));
+        let (x, y) = card.center();
+        tap_at(&mut p, x, y);
+        let flow = &p.app.playback.session.as_ref().unwrap().flow;
+        assert!(matches!(flow, Flow::Recovering(_)), "{at:?}: {flow:?}");
+    }
+}
+
+#[test]
+fn a_tap_on_the_loading_screen_does_what_it_did_before() {
+    let mut p = open(PHONES[0], PlayerState::BarHidden);
+    p.app.playback.session.as_mut().unwrap().phase = Phase::Failed("gone".into());
+    p.frames(2);
+    let mut key = open(PHONES[0], PlayerState::BarHidden);
+    key.app.playback.session.as_mut().unwrap().phase = Phase::Failed("gone".into());
+    key.frames(2);
+    key.app.player_keys(&[Key::Select]);
+    key.frames(3);
+    tap_at(&mut p, 195.0, 300.0);
+    assert_eq!(p.app.playback.is_active(), key.app.playback.is_active());
+    assert_eq!(p.app.fake_actions(), key.app.fake_actions());
+    assert_eq!(p.app.controls.overlay.focus, key.app.controls.overlay.focus);
 }
 
 #[test]

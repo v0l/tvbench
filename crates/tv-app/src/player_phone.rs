@@ -5,7 +5,8 @@ use glass_bench_ui::{ChipState, chip as chip_part, chip_ink, level_bar};
 use crate::layout::{Layout, PhoneScreen};
 use crate::overlay::{Chip, Focus, Menu};
 use crate::overlay_view::{
-    MenuPlace, Placed, PlayerHits, View, chip_text, icon_for, skip_label, speed_text,
+    MenuPlace, Placed, PlayerHits, View, busy_label, chip_text, icon_for, next_head, skip_label,
+    speed_text, stall_lines,
 };
 use crate::phone_page::{PAD, TOUCH};
 use crate::playback::{Flow, Phase};
@@ -149,16 +150,7 @@ pub fn paint(
         show_subtitle(st, p, sub, &l, geom.bar.h + 96.0, fade > 0.5);
     }
     if !menu_open {
-        if matches!(
-            s.flow,
-            Flow::Buffering(_) | Flow::Switching | Flow::Recovering(_)
-        ) {
-            let label = match s.flow {
-                Flow::Buffering(pc) => format!("Buffering {pc}%"),
-                Flow::Switching => "Changing quality".to_string(),
-                Flow::Recovering(n) => format!("Reconnecting, attempt {n}"),
-                _ => String::new(),
-            };
+        if let Some(label) = busy_label(&s.flow) {
             let reduced = st.reduced;
             let centre = (
                 phone.width * 0.5,
@@ -172,6 +164,21 @@ pub fn paint(
                 &label,
                 reduced,
             );
+        }
+        if s.flow == Flow::Stalled {
+            let (x, w) = inner(phone);
+            let top = phone.safe[1] + PAD;
+            let h = 160.0_f32.min((ceiling - top).max(96.0));
+            let y = (phone.height * 0.3).min(ceiling - h).max(top);
+            let rect = st.cards.text_card_look(
+                p,
+                crate::phone_page::sheet_look(),
+                Rect::new(x, y, w, h),
+                &stall_lines("Tap here to try again. Swipe back to stop."),
+                false,
+                None,
+            );
+            hits.retry = Some(to_design(rect, k));
         }
         if let Some(sk) = skip_label(s) {
             let right_top = (
@@ -197,7 +204,7 @@ pub fn paint(
             let (x, w) = inner(phone);
             let h = 220.0_f32.min((ceiling - 32.0).max(120.0));
             let rect = Rect::new(x, ceiling - h, w, h);
-            let head = format!("Next episode in {}", left.ceil() as u32);
+            let head = next_head(left);
             let ring = v.overlay.card_focused.then(|| accent.alpha(0.9));
             hits.card = Some(to_design(
                 st.cards.text_card_look(
