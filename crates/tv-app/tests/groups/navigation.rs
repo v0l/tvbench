@@ -41,6 +41,8 @@ mod panel_touch;
 mod phone_details;
 #[path = "../phone_home.rs"]
 mod phone_home;
+#[path = "../phone_search.rs"]
+mod phone_search;
 #[path = "../screensaver.rs"]
 mod screensaver;
 #[path = "../scroll_anchor.rs"]

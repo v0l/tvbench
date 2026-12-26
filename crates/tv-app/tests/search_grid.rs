@@ -9,11 +9,10 @@ use tv_app::stage::Stage;
 
 type TextBox = (String, f32, f32, f32, f32);
 
-const SHAPES: [(f32, f32); 5] = [
+const SHAPES: [(f32, f32); 4] = [
     (1280.0, 720.0),
     (1920.0, 1080.0),
     (3840.0, 2160.0),
-    (390.0, 844.0),
     (1080.0, 1920.0),
 ];
 
@@ -334,7 +333,7 @@ fn rte_journey_through_the_keyboard_details_and_back() {
     .iter()
     .map(|s| s.to_string())
     .collect();
-    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
         let mut app = channels_app(&names, "rte");
         app.open_tab(Destination::Search.index());
         frame(&mut app, &mut st, w, h);

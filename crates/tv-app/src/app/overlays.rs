@@ -84,7 +84,7 @@ impl App {
         }
 
         let hints_wanted = self.env.settings.key_hints
-            && self.phone_home().is_none()
+            && !self.on_phone()
             && self.input.device() == Device::Keyboard
             && self.hint_age < HINT_SECS
             && !self.playback.is_active();

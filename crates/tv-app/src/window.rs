@@ -571,16 +571,18 @@ impl ApplicationHandler for Shell {
                 let step_ms = step_started.elapsed().as_secs_f32() * 1000.0;
                 let want_cursor = self.app.cursor_visible();
                 live.cursor_update(want_cursor);
-                let want_ime = self.app.ime_wanted() && !cfg!(target_os = "android");
+                let want_ime = self.app.ime_wanted();
                 if want_ime != live.ime_on {
                     live.window.set_ime_allowed(want_ime);
                     live.ime_on = want_ime;
+                    log::info!("ime allowed {want_ime} screen {}", self.app.screen_name());
                 }
                 if want_ime && let Some(r) = self.app.ime_area() {
                     live.window.set_ime_cursor_area(
                         PhysicalPosition::new(r.x as f64, r.y as f64),
                         PhysicalSize::new(r.w.max(1.0) as f64, r.h.max(1.0) as f64),
                     );
+                    log::debug!("ime area {:.0},{:.0} {:.0}x{:.0}", r.x, r.y, r.w, r.h);
                 }
                 if self.app.take_fullscreen_toggle() {
                     let on = live.window.fullscreen().is_some();
@@ -734,8 +736,10 @@ impl ApplicationHandler for Shell {
 pub fn provide_platform() {
     #[cfg(feature = "desktop")]
     tv_app::clipboard::provide_system(tv_app::window_clipboard::ACCESS);
-    if cfg!(feature = "ios") {
+    if cfg!(any(feature = "ios", target_os = "android")) {
         tv_app::osk::provide_system_keyboard();
+    }
+    if cfg!(feature = "ios") {
         tv_app::provide_sandbox();
     }
 }

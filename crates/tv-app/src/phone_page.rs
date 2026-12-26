@@ -30,8 +30,7 @@ pub trait PhoneCell: Copy + PartialEq {
 }
 
 pub fn screen(env: &Env) -> Option<PhoneScreen> {
-    let lay = env.layout;
-    env.screen.phone(lay.w * lay.scale, lay.h * lay.scale)
+    crate::layout::phone_of(&env.layout, &env.screen)
 }
 
 pub struct PhonePage<C> {

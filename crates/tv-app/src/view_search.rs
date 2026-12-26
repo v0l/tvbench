@@ -1,4 +1,4 @@
-use glass_bench_core::focus::{Action, Align, FocusGrid, Key, RowSpec};
+use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::geom::Rect;
 use glass_bench_core::motion::{Tween, curve, time};
 use glass_bench_core::scroll::Scroller;
@@ -19,24 +19,13 @@ use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
 use glass_bench_core::text_field::{Edit, TextField};
 
-const KEYS: [&str; 4] = ["abcdefg", "hijklmn", "opqrstu", "vwxyz  "];
-pub const KEY_ROWS: usize = 4;
-const KEY_COLS: usize = 7;
+mod keys;
+mod phone;
+pub use keys::KEY_ROWS;
+pub use phone::Cell;
+use keys::{key_char, key_grid, key_row, paint_keys};
+
 const PITCH_Y: f32 = 424.0;
-
-fn key_span(r: usize, c: usize) -> (f32, f32) {
-    let w = if r == 3 && c >= 5 { 118.0 } else { 78.0 };
-    let x = c as f32 * 90.0 + if r == 3 && c == 6 { 40.0 } else { 0.0 };
-    (x, x + w)
-}
-
-fn key_row(r: usize) -> RowSpec {
-    RowSpec::strip(KEY_COLS).with_spans((0..KEY_COLS).map(|c| key_span(r, c)).collect())
-}
-
-fn key_grid(specs: Vec<RowSpec>) -> FocusGrid {
-    FocusGrid::new(specs).aligned(Align::Column)
-}
 const CLIP_TOP: f32 = 150.0;
 const RESULT_CAPTION: f32 = 40.0;
 
@@ -63,6 +52,9 @@ pub struct SearchView {
     hits: Hits,
     pub focus_field: bool,
     io: PageIo,
+    phone: Option<Box<phone::Phone>>,
+    kb_wanted: bool,
+    kb_closed: bool,
 }
 
 impl SearchView {
@@ -99,16 +91,17 @@ impl SearchView {
             hits: crate::ui::hits(),
             focus_field: false,
             io: PageIo::default(),
+            phone: None,
+            kb_wanted: false,
+            kb_closed: false,
         }
     }
 
     pub fn open(&mut self, reduced: bool) {
         self.appear
             .retarget(1.0, if reduced { 0.0 } else { time::SCREEN }, curve::SCREEN);
-    }
-
-    fn key_char(row: usize, col: usize) -> Option<char> {
-        KEYS.get(row)?.chars().nth(col)
+        self.kb_wanted = true;
+        self.kb_closed = false;
     }
 
     fn refresh(&mut self, data: &Data) {
@@ -138,6 +131,19 @@ impl SearchView {
         self.pending.is_some()
     }
 
+    pub fn phone_kb_open(&self) -> bool {
+        self.phone.is_some() && self.kb_wanted && !self.kb_closed
+    }
+
+    pub fn kb_closed(&self) -> bool {
+        self.kb_closed
+    }
+
+    pub fn kb_reopen(&mut self) {
+        self.kb_closed = false;
+        self.kb_wanted = true;
+    }
+
     pub fn backspace(&mut self, data: &Data) {
         self.edit(Edit::Backspace { word: false }, data);
     }
@@ -156,6 +162,7 @@ impl SearchView {
             self.rebuild_grid(old);
         }
     }
+
 
     fn rebuild_grid(&mut self, old_cols: usize) {
         let before = self.grid.focus();
@@ -250,6 +257,12 @@ impl SearchView {
 
     pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.fit(&env.layout);
+        self.sync_phone(env);
+        if self.phone.is_some() {
+            if let Some(out) = self.phone_key(key, env) {
+                return out;
+            }
+        }
         let before = self.grid.focus();
         match self.grid.press(key) {
             Action::Moved => {
@@ -260,7 +273,7 @@ impl SearchView {
             Action::Select => {
                 let f = self.grid.focus();
                 if f.row < KEY_ROWS {
-                    match Self::key_char(f.row, f.col) {
+                    match key_char(f.row, f.col) {
                         Some(' ') if f.row == 3 && f.col == 5 => {
                             self.backspace(&env.data);
                         }
@@ -320,12 +333,20 @@ impl SearchView {
         self.anim.step(dt, env.settings.reduced);
         self.appear.step(dt);
         self.yscroll.step(dt);
+        if let Some(p) = &mut self.phone {
+            p.page.step(dt);
+        }
     }
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
         let lay = env.layout;
         self.fit(&lay);
+        self.sync_phone(env);
+        if self.phone.is_some() {
+            self.paint_phone(st, p, env);
+            return;
+        }
         let (dx, dy) = (self.dx, self.dy - self.yscroll.offset());
         let e = self.appear.value();
         ui::backdrop(
@@ -361,34 +382,7 @@ impl SearchView {
         );
         self.hits.set_field(geom);
 
-        let letter_rows = if crate::osk::system_keyboard() {
-            0
-        } else {
-            KEY_ROWS
-        };
-        for r in 0..letter_rows {
-            for c in 0..KEY_COLS {
-                let label = match (r, c) {
-                    (3, 5) => "Del".to_string(),
-                    (3, 6) => "Clear".to_string(),
-                    _ => Self::key_char(r, c)
-                        .map(|c| c.to_string())
-                        .unwrap_or_default(),
-                };
-                let (x0, x1) = key_span(r, c);
-                let rect = Rect::new(96.0 + dx + x0, 300.0 + dy + r as f32 * 90.0, x1 - x0, 76.0);
-                let f = self.anim.amt(r, c).clamp(0.0, 1.0);
-                crate::osk::show_key(
-                    p,
-                    &mut st.r,
-                    rect,
-                    &label,
-                    f,
-                    glass_bench_ui::KeyTone::Plain,
-                );
-                self.hits.item(rect, Some(clip), r, c);
-            }
-        }
+        paint_keys(p, &mut st.r, &mut self.hits, &self.anim, clip, dx, dy);
 
         let (mx, my) = if self.side_by_side {
             (1000.0 + dx, 330.0 + dy)
@@ -501,6 +495,11 @@ impl Surface for SearchView {
     }
 
     fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
+        if self.phone.is_some() {
+            if let Some(moved) = self.phone_focus_at(row, col, via) {
+                return moved;
+            }
+        }
         if !self.grid.focus_at(row, col) {
             return false;
         }
@@ -522,6 +521,9 @@ impl Surface for SearchView {
     }
 
     fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, touch: bool) -> bool {
+        if let Some(moved) = self.phone_scroll(dy, touch, self.io.env.layout.scale) {
+            return moved;
+        }
         self.sync_extent(self.io.env.reduced);
         scroll_by(&mut self.yscroll, dy, touch)
     }
@@ -543,6 +545,15 @@ impl Surface for SearchView {
         self.focus_at(KEY_ROWS, 0, FocusVia::Key);
         Reaction::Submitted
     }
+
+    fn close_keyboard(&mut self) -> bool {
+        if self.phone_kb_open() {
+            self.kb_closed = true;
+            self.kb_wanted = false;
+            return true;
+        }
+        false
+    }
 }
 
 impl PageSurface for SearchView {
@@ -556,6 +567,14 @@ impl PageSurface for SearchView {
 
     fn apply_edit(&mut self, e: Edit, env: &mut Env) {
         self.edit(e, &env.data);
+    }
+
+    fn apply_back(&mut self, env: &mut Env) -> Outcome {
+        self.sync_phone(env);
+        if self.phone.is_some() {
+            return Outcome::Go(crate::nav::Destination::Home);
+        }
+        Outcome::Back
     }
 }
 
