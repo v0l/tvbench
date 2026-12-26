@@ -67,7 +67,6 @@ The scripts in `tools/` that drove the real binary in a private sway were remove
 | Unit and in process tests | nothing | `tv-core`, `tv-update`, `tv-app/tests` |
 | Drawing tests | lavapipe | `glass_bench_render` golden, `stress_layout`, `player_flow` |
 | Real server tests | a Jellyfin container you start on a spare port with ffmpeg `testsrc` media, never someone else's | `tv-providers/tests/jellyfin.rs` and `tv-app/tests/jellyfin_app.rs` read `TVBENCH_JELLYFIN_URL`, `TVBENCH_JELLYFIN_USER`, `TVBENCH_JELLYFIN_PASSWORD` |
-| Bundle tests | `rauc` and `squashfs-tools` | `tv-update/tests/rollback.rs`, CI job `bundle` |
 | Image script tests | bash | `scripts/test-boot-units.sh`, `scripts/test-debian-scripts.sh` |
 | Image build and qemu boot | hours of build time, qemu | [debian-os.md](debian-os.md) |
 | Hardware | a Pi 5 and a TV | no test runs it, results go in [status.md](status.md) |

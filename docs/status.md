@@ -3,7 +3,7 @@
 What has been run, and where. This is the only place that records hardware results. The states are:
 
 - works in tests: covered by `cargo test` or a repository script, with fakes for the hardware
-- works in qemu: seen in the qemu `virt` image, software rendering and decode
+- works in qemu: seen in the qemu `virt` machine running the Debian image, software rendering and decode
 - works on real hardware: run on the real device
 - not yet tried: nothing has run it
 
@@ -36,13 +36,8 @@ A Raspberry Pi 5 runs tvbench on Debian 13 as a service on the direct display; t
 | Discovery on a real LAN (Jellyfin, Emby, DLNA) | works on this LAN | Desktop run (`tests/real_lan_discovery.rs`, `TVBENCH_LAN_PROOF=1`): 25 local addresses searched, 2 SSDP answers, neither offered as DLNA: the SAT>IP server is listed under Tuner, the AV receiver is rejected as having no media library. The Jellyfin server was found by the UDP 7359 route (the broadcast reached it through another interface) and by Add by address on 8096. mDNS found nothing there. Emby: fakes only |
 | Phone remote and pairing | works in tests | `tv-remote` protocol tests and a headless browser at phone width |
 | Apps catalogue and row | works in tests | parser tests and `tests/apps_row.rs` |
-| A/B slot logic, tryboot, mark good, rollback | works in tests | `tv-update` simulator against a model of the Pi firmware, real scripts with fake tools |
-| Bundle build, signature, wrong key refused | works in tests | `scripts/build-bundle.sh` and `rauc info` in CI |
-| Release key rule in the image build | works in tests | `crates/tv-update/tests/postbuild.rs` |
 | Card writer device filter and verify | works in tests | loop file tests in `tvbench-flash` and `tvbench-usb` |
 | Boot units and diagnostics scripts | works in tests | `scripts/test-boot-units.sh` against fakes |
-| Pi 5 image build | works in tests | image builds, size 360 MiB of the 400 MB budget, contents inspected |
-| Image boots to the launcher | works in qemu | `scripts/qemu-boot.sh`, serial log and screen dump |
 | Video plays with sound from a local file | works in qemu | software H.264 and AAC, virtio sound received PCM |
 | Launcher crash evidence kept across restarts | works in qemu | five forced crashes recorded, next boot says unclean |
 | SSH by key | works in tests | the deb unit and the RPi image build set the key only login; the switch is covered by `scripts/test-boot-units.sh` |
@@ -83,7 +78,7 @@ A Raspberry Pi 5 runs tvbench on Debian 13 as a service on the direct display; t
 
 ## Config storage on the box
 
-All state lives in the config directory (`/data/tvbench/config` on the box, `TVBENCH_CONFIG_DIR` in tests) as two SQLite files (`crates/tv-store/src/config.rs` and `library.rs`). Checked by the store tests: the one time import over redacted real files, kill -9 during a write, concurrent writers, `Clear cache` leaving `config.db` alone. Measured on the desktop with a copy of a real config dir: the first start imported 5 files and the 545 service book in 178 ms of config work, a later start took 25 ms. The Pi is untried.
+All state lives in the config directory (`/var/lib/tvbench/config` on the box, `TVBENCH_CONFIG_DIR` in tests) as two SQLite files (`crates/tv-store/src/config.rs` and `library.rs`). Checked by the store tests: the one time import over redacted real files, kill -9 during a write, concurrent writers, `Clear cache` leaving `config.db` alone. Measured on the desktop with a copy of a real config dir: the first start imported 5 files and the 545 service book in 178 ms of config work, a later start took 25 ms. The Pi is untried.
 
 | Data | Where | On a parse error of an old file |
 |---|---|---|

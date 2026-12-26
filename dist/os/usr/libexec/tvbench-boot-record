@@ -11,7 +11,6 @@ frame=${TVBENCH_FIRST_FRAME:-/run/tvbench/first-frame}
 frame_wait=${TVBENCH_FRAME_WAIT:-120}
 journalctl_cmd=${TVBENCH_JOURNALCTL:-journalctl}
 systemctl_cmd=${TVBENCH_SYSTEMCTL:-systemctl}
-rauc_cmd=${TVBENCH_RAUC:-rauc}
 fdtget_cmd=${TVBENCH_FDTGET:-fdtget}
 fdt=${TVBENCH_FDT:-/sys/firmware/fdt}
 keep=${TVBENCH_DIAG_KEEP:-20}
@@ -136,7 +135,6 @@ start() {
         echo "reset_reason=$(reset_reason)"
         echo "watchdog_bootstatus=$(watchdog_bootstatus)"
         echo "undervoltage_now=$(undervoltage_now)"
-        echo "rauc_status=$($rauc_cmd status --output-format=shortened 2>/dev/null | tr '\n' ' ' | cut -c1-300)"
         echo "--- previous boot journal, last 100 lines"
         prev_journal -n 100 -o short-monotonic
     } > "$tmp"

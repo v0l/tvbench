@@ -2,7 +2,7 @@
 set -u
 frame=${TVBENCH_FIRST_FRAME:-/run/tvbench/first-frame}
 limit=${TVBENCH_TIMELINE_TIMEOUT:-25}
-units=${TVBENCH_TIMELINE_UNITS:-"systemd-journald.service systemd-udevd.service tvbench-growdata.service data.mount systemd-timesyncd.service dbus.service seatd.service NetworkManager.service NetworkManager-wait-online.service rauc.service tvbench-cec.service tvbench.service tvbench-markgood.service multi-user.target network-online.target"}
+units=${TVBENCH_TIMELINE_UNITS:-"systemd-journald.service systemd-udevd.service systemd-timesyncd.service dbus.service seatd.service NetworkManager.service NetworkManager-wait-online.service tvbench-cec.service tvbench.service multi-user.target network-online.target"}
 
 uptime_s() {
     cut -d' ' -f1 /proc/uptime

@@ -28,17 +28,16 @@ The builder removes the three seed files, creates `/etc/cloud/cloud-init.disable
 
 ## Paths
 
-The Buildroot layout (read only root, a `/data` partition, `/boot` as the FAT partition) maps to a normal writable root.
+The units and helpers in `dist/os/` are written for a read only root with a `/data` partition and a `/boot` FAT partition. Debian has a normal writable root:
 
-| Buildroot | Debian |
+| In `dist/os` | Debian |
 |---|---|
 | `/data/tvbench` | `/var/lib/tvbench`, a normal directory on the root |
 | `/data/log/journal` | `/var/log/journal`, persistent |
 | `/boot` | `/boot/firmware` |
 | `/boot/tvbench.env`, `/boot/tvbench-wifi.conf` | `/boot/firmware/tvbench.env`, `/boot/firmware/tvbench-wifi.conf` |
-| `data.mount`, `boot.mount` units | dropped from the unit dependencies |
 
-`build-deb.sh` rewrites the paths in the units and helpers while staging, so the Buildroot overlay stays the single source. The root partition is grown to fill the card by `tvbench-grow-root.service`, which keeps the disk id fixed (see [build.md](build.md)); the stock `resize` word is not used because its initramfs script rewrites the disk id at random. There is no data partition and no `tvbench-growdata.service`.
+`build-deb.sh` rewrites these paths in the units and helpers while staging. The root partition is grown to fill the card by `tvbench-grow-root.service`, which keeps the disk id fixed (see [build.md](build.md)); the stock `resize` word is not used because its initramfs script rewrites the disk id at random. There is no data partition and no `tvbench-growdata.service`.
 
 ## Flashing
 
@@ -103,7 +102,7 @@ Updates are apt. `unattended-upgrades` is installed for security updates and not
 
 ## Licence of the image
 
-The launcher is MIT. It links FFmpeg, ALSA, GLib and libc dynamically. Debian's `libavcodec61` is a GPL build, so the combined image is not LGPL only. The Buildroot image stayed LGPL by keeping FFmpeg GPL options off. An LGPL FFmpeg is lumina's `scripts/build-ffmpeg.sh`; this image uses Debian's FFmpeg until that is packaged, and the licence for redistribution of the whole image is GPL for that part.
+The launcher is MIT. It links FFmpeg, ALSA, GLib and libc dynamically. Debian's `libavcodec61` is a GPL build, so the combined image is not LGPL only. An LGPL FFmpeg is lumina's `scripts/build-ffmpeg.sh`; this image uses Debian's FFmpeg until that is packaged, and the licence for redistribution of the whole image is GPL for that part.
 
 ## Boot test
 
@@ -128,7 +127,7 @@ tvbench.service: Control process exited, code=exited, status=216/GROUP
 ```
 
 - The image ships no ssh host keys and `/etc/machine-id` is empty but present, so Debian's `ConditionFirstBoot` key generation never runs. The fix is `tvbench-first-boot.service`, keyed on the missing `/etc/ssh/ssh_host_ed25519_key` file, `Before=ssh.service`, running `ssh-keygen -A`.
-- The Buildroot unit named a group `seat` that Debian does not have (seatd runs with `-g video`). The group is dropped from the unit and the postinst. `check-rpi-image.sh` now fails when a tvbench unit names a group missing from the image's `/etc/group`.
+- The unit named a group `seat` that Debian does not have (seatd runs with `-g video`). The group is dropped from the unit and the postinst. `check-rpi-image.sh` now fails when a tvbench unit names a group missing from the image's `/etc/group`.
 
 `/etc/tvbench` does not exist on purpose: configuration is in `/var/lib/tvbench/config` and the optional `/boot/firmware/tvbench.env`.
 
