@@ -192,7 +192,7 @@ impl LiveView {
         self.guide_busy = gv.waiting() || gv.active;
         self.guide_line = gv.line(crate::live::local_hm);
         let key = self
-            .programmes_row
+            .guide_row_asked()
             .and_then(|r| self.model.channel(r))
             .map(|c| c.id.id.clone())
             .unwrap_or_default();

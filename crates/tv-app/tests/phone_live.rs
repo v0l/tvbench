@@ -37,8 +37,12 @@ fn channels(n: usize) -> Vec<EpgChannel> {
 }
 
 fn open(w: f32, h: f32, density: f32, safe: [f32; 4]) -> Phone {
+    open_with(w, h, density, safe, channels(COUNT))
+}
+
+fn open_with(w: f32, h: f32, density: f32, safe: [f32; 4], chans: Vec<EpgChannel>) -> Phone {
     let mut p = Phone::new(w, h, density, safe);
-    let model = EpgModel::new(channels(COUNT), T0 + 600, 3 * 3600);
+    let model = EpgModel::new(chans, T0 + 600, 3 * 3600);
     p.app.open_live_with_model(model);
     p.app
         .live_view_mut()
@@ -192,23 +196,149 @@ fn a_vertical_fling_scrolls_the_channels_and_reaches_the_last_one_above_the_card
     );
 }
 
+fn programme(p: &Phone, row: usize, index: usize) -> Rect {
+    live(p)
+        .blocks()
+        .iter()
+        .find(|b| b.0 == row && b.1 == index)
+        .unwrap_or_else(|| panic!("programme {index} of row {row} is not on screen"))
+        .2
+}
+
+fn dp(p: &Phone, r: Rect) -> Rect {
+    let k = tv_app::layout::Layout::new(p.w, p.h, 0).scale / p.density;
+    Rect::new(r.x * k, r.y * k, r.w * k, r.h * k)
+}
+
 #[test]
-fn a_tap_on_a_later_programme_shows_it_on_the_now_card() {
+fn a_tap_on_a_later_programme_opens_its_panel_with_a_finger_sized_play_button() {
+    for (w, h, density, safe) in PHONES {
+        let mut p = open(w, h, density, safe);
+        p.app.use_fake_player();
+        let later = programme(&p, 0, 2);
+        p.tap_rect(later);
+        let panel = view(&p).panel.clone().expect("the programme panel");
+        assert_eq!((panel.row, panel.event), (0, 2), "{w}x{h}");
+        assert!(p.app.playing.is_none());
+        let drawn = texts(&mut p);
+        for want in ["Programme 1.2", "No description in the guide"] {
+            assert!(
+                drawn
+                    .iter()
+                    .any(|(t, _)| t.replace('\n', " ").contains(want)),
+                "{w}x{h}: {want} is not on the panel {drawn:?}"
+            );
+        }
+        let play = dp(&p, p.app.slot_rect(0, 98).expect("play button"));
+        let sheet = dp(&p, p.app.slot_rect(0, 99).expect("panel"));
+        assert!(
+            play.x >= sheet.x && play.right() <= sheet.right(),
+            "{w}x{h}: play {play:?} leaves the panel {sheet:?}"
+        );
+        assert!(
+            drawn
+                .iter()
+                .any(|(t, _)| t.replace('\n', " ").contains("30 min")),
+            "{w}x{h}: the duration is cut off {drawn:?}"
+        );
+        assert!(
+            p.app.slot_rect(1, 0).is_none(),
+            "{w}x{h}: a channel row behind the panel still takes taps"
+        );
+        assert!(play.h >= 48.0, "{w}x{h}: play is {} high", play.h);
+        assert!(
+            play.x >= safe[0] && play.bottom() <= h / density - safe[3],
+            "{w}x{h}: play {play:?} is off screen"
+        );
+        p.tap_rect(play);
+        p.app.start_playback_for_scene_wait();
+        assert!(p.app.playing.is_some(), "{w}x{h} {:?}", p.app.toast_text());
+    }
+}
+
+#[test]
+fn select_on_an_empty_programme_strip_reads_the_channel_with_keys_too() {
+    let (w, h, density, safe) = PHONES[0];
+    let mut chans = channels(COUNT);
+    chans[0].events.clear();
+    let mut p = open_with(w, h, density, safe, chans);
+    p.app.press(Key::Right);
+    p.app.press(Key::Select);
+    p.frames(3);
+    assert_eq!(view(&p).reads_scoped, 1);
+    assert!(p.app.playing.is_none());
+}
+
+#[test]
+fn the_panel_keeps_its_cast_and_text_apart_at_every_phone_size() {
+    for (w, h, density, safe) in PHONES {
+        let mut p = open(w, h, density, safe);
+        let later = programme(&p, 0, 2);
+        p.tap_rect(later);
+        p.app.live_view_mut().unwrap().set_programme_info_for_test(
+            tv_core::metadata::programme::ProgrammeInfo {
+                cast: vec!["Ann Actor".into(), "Bo Player".into()],
+                poster_url: Some("http://127.0.0.1:1/poster.png".into()),
+                ..Default::default()
+            },
+        );
+        p.frames(3);
+        let drawn = texts(&mut p);
+        assert!(
+            drawn.iter().any(|(t, _)| t.starts_with("With Ann")),
+            "{w}x{h}: {drawn:?}"
+        );
+        p.st.begin_frame(1.0 / 60.0);
+        let boxes = p.app.paint(&mut p.st, p.w, p.h).text_boxes();
+        for (i, a) in boxes.iter().enumerate() {
+            for b in &boxes[i + 1..] {
+                let apart = a.1 + a.3 <= b.1 + 1.0
+                    || b.1 + b.3 <= a.1 + 1.0
+                    || a.2 + a.4 <= b.2 + 1.0
+                    || b.2 + b.4 <= a.2 + 1.0;
+                assert!(apart, "{w}x{h}: {a:?} overlaps {b:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn back_closes_the_programme_panel_on_a_phone() {
     let (w, h, density, safe) = PHONES[0];
     let mut p = open(w, h, density, safe);
     let later = block(&p, 1, 2);
     p.tap_rect(later);
-    assert_eq!(view(&p).model.focus_row(), 1);
-    let title = view(&p).model.focused_event().unwrap().title.clone();
-    assert_ne!(title, "Programme 2.1");
+    assert!(view(&p).panel.is_some());
+    let back = p.app.back_control_rect().expect("a Back button");
+    let back = dp(&p, back);
+    p.tap_rect(back);
+    assert!(view(&p).panel.is_none(), "tapping Back");
+    let later = programme(&p, 1, 2);
+    p.tap_rect(later);
+    p.app.press(Key::Back);
+    p.frames(3);
     assert!(view(&p).panel.is_none());
-    assert!(p.app.playing.is_none());
-    assert!(
-        texts(&mut p)
-            .iter()
-            .any(|(t, size)| *size >= 22.0 && t.contains(&title)),
-        "{title} is not on the card"
-    );
+    assert!(!live(&p).blocks().is_empty());
+}
+
+#[test]
+fn a_channel_with_no_guide_is_read_from_the_now_card() {
+    for (w, h, density, safe) in PHONES {
+        let mut chans = channels(COUNT);
+        chans[0].events.clear();
+        let mut p = open_with(w, h, density, safe, chans);
+        let drawn = texts(&mut p);
+        assert!(
+            drawn.iter().any(|(t, _)| t == "Read this channel now"),
+            "{w}x{h}: {drawn:?}"
+        );
+        let button = live(&p).read_button().expect("read button");
+        assert!(button.h >= 48.0, "{w}x{h}: {button:?}");
+        assert!(button.bottom() <= live(&p).card_area().bottom() + 0.5);
+        p.tap_rect(button);
+        assert_eq!(view(&p).reads_scoped, 1, "{w}x{h}");
+        assert!(p.app.playing.is_none());
+    }
 }
 
 #[test]
@@ -348,6 +478,24 @@ fn arrow_keys_keep_the_focused_channel_and_programme_on_screen() {
 }
 
 #[test]
+fn guides_are_loaded_for_the_channels_scrolled_to_on_a_phone() {
+    let (w, h, density, safe) = PHONES[0];
+    let mut p = open(w, h, density, safe);
+    for _ in 0..6 {
+        p.drag((200.0, 560.0), (200.0, 180.0));
+        p.frames(6);
+    }
+    p.frames(60);
+    let top = live(&p).top_row();
+    assert!(top > 10, "{top}");
+    let seen = view(&p).visible_range();
+    assert!(
+        seen.contains(&(top + 1)),
+        "{seen:?} does not cover row {top}"
+    );
+}
+
+#[test]
 fn a_tv_or_desktop_window_keeps_the_grid() {
     for (w, h) in [(1280.0, 800.0), (1920.0, 1080.0)] {
         let p = open(w, h, 1.0, [0.0; 4]);
@@ -376,6 +524,17 @@ fn write_stills_of_the_phone_live_screen_when_asked() {
         p.frames(10);
         shot(&mut p, &dir, name);
     }
+    let (w, h, density, safe) = PHONES[0];
+    let mut p = open(w, h, density, safe);
+    let later = block(&p, 1, 2);
+    p.tap_rect(later);
+    p.frames(30);
+    shot(&mut p, &dir, "390x844_panel");
+    let mut chans = channels(COUNT);
+    chans[0].events.clear();
+    let mut p = open_with(w, h, density, safe, chans);
+    p.frames(30);
+    shot(&mut p, &dir, "390x844_no_guide");
 }
 
 fn shot(p: &mut Phone, dir: &std::path::Path, name: &str) {

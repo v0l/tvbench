@@ -98,6 +98,7 @@ pub struct LiveView {
     clock: f32,
     pub refreshes_started: usize,
     pub refresh_asked: Vec<MediaId>,
+    read_focus: bool,
     pub frame_rows: usize,
     pub panel: Option<Panel>,
     view_changed: Option<bool>,
@@ -189,6 +190,7 @@ impl LiveView {
             clock: 0.0,
             refreshes_started: 0,
             refresh_asked: Vec::new(),
+            read_focus: false,
             frame_rows: 0,
             panel: None,
             view_changed: None,
@@ -469,6 +471,10 @@ impl LiveView {
     }
 
     pub fn visible_range(&self) -> std::ops::Range<usize> {
+        if let Some(p) = &self.phone {
+            let top = p.top_row().min(self.model.count());
+            return top..(top + self.geo.visible + 1).min(self.model.count());
+        }
         self.metrics()
             .visible(self.scroll.offset(), self.geo.area.h)
     }
@@ -514,6 +520,11 @@ impl LiveView {
         self.model.row_ids(from, from + self.geo.visible * 3)
     }
 
+    fn guide_row_asked(&self) -> Option<usize> {
+        self.programmes_row
+            .or_else(|| self.phone.as_ref().map(|_| self.model.focus_row()))
+    }
+
     pub fn read_this_channel(&mut self, env: &Env) -> Outcome {
         if self.watching {
             return Outcome::Toast("Guide reading is off while you watch".to_string());
@@ -521,7 +532,7 @@ impl LiveView {
         if self.refresh_job.is_some() {
             return Outcome::None;
         }
-        let Some(row) = self.programmes_row else {
+        let Some(row) = self.guide_row_asked() else {
             return Outcome::None;
         };
         let ids = self.model.row_ids(row, row + 1);

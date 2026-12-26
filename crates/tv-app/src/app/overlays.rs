@@ -37,6 +37,11 @@ impl App {
         {
             return Some(s);
         }
+        if let Page::Live(v) = &self.screen
+            && let Some(s) = v.phone_screen_facts()
+        {
+            return Some(s);
+        }
         None
     }
 

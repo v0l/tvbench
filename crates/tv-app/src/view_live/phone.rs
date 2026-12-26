@@ -18,6 +18,9 @@ pub const ROW_GAP: f32 = 12.0;
 pub const PX_PER_MIN: f32 = 5.0;
 pub const CARD_H: f32 = 156.0;
 pub const SIDE_CARD_W: f32 = 320.0;
+pub const PANEL_W: f32 = 520.0;
+pub const PANEL_H: f32 = 420.0;
+pub(super) const READ_SLOT: usize = usize::MAX;
 pub(super) const CHIP_TEXT: f32 = 17.0;
 const CHIPS_TOP: f32 = 8.0;
 const STATUS_H: f32 = 28.0;
@@ -47,6 +50,7 @@ pub struct PhoneLive {
     card: Rect,
     blocks: Vec<(usize, usize, Rect)>,
     refresh_asked: bool,
+    read: Option<Rect>,
 }
 
 impl phone_page::HasScreen for PhoneLive {
@@ -66,6 +70,7 @@ impl PhoneLive {
             card: Rect::default(),
             blocks: Vec::new(),
             refresh_asked: false,
+            read: None,
         }
     }
 
@@ -96,6 +101,10 @@ impl PhoneLive {
 
     pub fn card_area(&self) -> Rect {
         self.card
+    }
+
+    pub fn read_button(&self) -> Option<Rect> {
+        self.read
     }
 
     pub fn blocks(&self) -> &[(usize, usize, Rect)] {
@@ -166,6 +175,10 @@ impl LiveView {
         self.phone.is_some()
     }
 
+    pub fn phone_screen_facts(&self) -> Option<PhoneScreen> {
+        self.phone.as_ref().map(|p| p.page.screen)
+    }
+
     pub fn phone_scale(&self) -> f32 {
         self.phone.as_ref().map_or(1.0, |p| p.page.screen.density)
     }
@@ -209,6 +222,9 @@ impl LiveView {
         let Some(p) = self.phone.as_mut() else {
             return false;
         };
+        if self.panel.is_some() {
+            return false;
+        }
         let k = p.page.scale().max(f32::EPSILON);
         let at = Point {
             x: at.x / k,
@@ -295,6 +311,14 @@ impl LiveView {
             return;
         };
         let k = phone.page.screen.density / env.layout.scale;
+        phone.read = None;
+        if self.panel.is_some() {
+            phone.blocks.clear();
+            self.hits.begin();
+            self.draw_phone_panel(st, p, phone.page.screen, k);
+            self.phone = Some(phone);
+            return;
+        }
         let count = if self.loading { 0 } else { self.model.count() };
         let mut cells = vec![Vec::new()];
         cells.extend((0..count).map(|i| vec![Cell::Channel(i)]));
@@ -333,7 +357,7 @@ impl LiveView {
             self.show_status(st, p);
         }
         if count > 0 {
-            self.draw_phone_card(st, p, phone.card);
+            self.draw_phone_card(st, p, &mut phone, k);
         }
         self.draw_typed_number(st, p);
         p.pop_transform();
@@ -485,13 +509,42 @@ impl LiveView {
         );
     }
 
-    fn draw_phone_card(&mut self, st: &mut Stage, p: &mut Painter, r: Rect) {
+    fn draw_phone_panel(&mut self, st: &mut Stage, p: &mut Painter, s: PhoneScreen, k: f32) {
+        let [left, top, right, bottom] = s.safe;
+        let inner = (s.width - left - right - PAD * 2.0).max(TOUCH);
+        let w = inner.min(PANEL_W);
+        let y = top + TOUCH + PAD * 0.5;
+        let h = (s.height - bottom - PAD * 0.5 - y).min(PANEL_H);
+        let r = Rect::new(left + PAD + (inner - w) * 0.5, y, w, h);
+        p.push_scale_about(0.0, 0.0, k);
+        self.draw_panel(st, p, r, k);
+        p.pop_transform();
+    }
+
+    fn draw_phone_card(&mut self, st: &mut Stage, p: &mut Painter, phone: &mut PhoneLive, k: f32) {
+        let r = phone.card;
         let Some(c) = self.model.focused_channel() else {
             return;
         };
         let event = self.model.focused_event();
+        let unread = !c.events.iter().any(|e| e.end > self.now);
+        let empty = unread.then_some(&self.empty_text);
         ui::look().fill(p, r, CARD_RADIUS, glass_bench_ui::Tone::Paper, 0.10);
+        let inner = r.inflate(-12.0);
         st.live_cards
-            .phone_card(p, r.inflate(-12.0), c, event, self.now, self.guide_busy);
+            .phone_card(p, inner, c, event, self.now, self.guide_busy, empty);
+        if unread {
+            let label = if self.refresh_job.is_some() {
+                "Reading this channel"
+            } else {
+                "Read this channel now"
+            };
+            let y = inner.bottom() - TOUCH;
+            let w = ui::pill(st, p, inner.x, y, TOUCH, label, false);
+            let button = Rect::new(inner.x, y, w, TOUCH);
+            phone.read = Some(button);
+            let at = Rect::new(button.x * k, button.y * k, button.w * k, button.h * k);
+            self.hits.item(at, None, 0, READ_SLOT);
+        }
     }
 }

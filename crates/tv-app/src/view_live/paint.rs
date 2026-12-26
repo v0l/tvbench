@@ -272,6 +272,13 @@ impl LiveView {
     }
 
     pub(super) fn show_panel(&mut self, st: &mut Stage, p: &mut Painter) {
+        let g = self.geo;
+        let w = (g.w * 0.6).clamp(420.0, 900.0).min(g.w);
+        let r = Rect::new(g.x + (g.w - w) * 0.5, g.area.y + 20.0, w, 360.0);
+        self.draw_panel(st, p, r, 1.0);
+    }
+
+    pub(super) fn draw_panel(&mut self, st: &mut Stage, p: &mut Painter, r: Rect, k: f32) {
         let Some(panel) = self.panel.clone() else {
             return;
         };
@@ -281,10 +288,8 @@ impl LiveView {
         let Some(e) = c.events.get(panel.event) else {
             return;
         };
-        let g = self.geo;
-        let w = (g.w * 0.6).clamp(420.0, 900.0).min(g.w);
-        let r = Rect::new(g.x + (g.w - w) * 0.5, g.area.y + 20.0, w, 360.0);
-        self.hits.item(r, None, 0, 99);
+        let scaled = |r: Rect| Rect::new(r.x * k, r.y * k, r.w * k, r.h * k);
+        self.hits.item(scaled(r), None, 0, 99);
         let info = self
             .prog_info
             .as_ref()
@@ -327,7 +332,7 @@ impl LiveView {
                 );
             }
         }
-        self.hits.item(out.play, None, 0, 98);
+        self.hits.item(scaled(out.play), None, 0, 98);
     }
 
     pub(super) fn draw_channel_list(&mut self, st: &mut Stage, p: &mut Painter) {
@@ -406,6 +411,10 @@ impl LiveView {
     }
 
     pub(super) fn focus_cell(&mut self, row: usize, col: usize) -> bool {
+        self.read_focus = self.phone.is_some() && (row, col) == (0, super::phone::READ_SLOT);
+        if self.read_focus {
+            return true;
+        }
         if row == 0 {
             if col >= self.chip_count() {
                 return false;
