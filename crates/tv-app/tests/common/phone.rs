@@ -77,6 +77,16 @@ impl Phone {
         self.frames(3);
     }
 
+    pub fn pan(&mut self, from: (f32, f32), to: (f32, f32)) {
+        self.touch(TouchPhase::Started, from.0, from.1);
+        for _ in 0..8 {
+            self.touch(TouchPhase::Moved, to.0, to.1);
+            self.frames(2);
+        }
+        self.touch(TouchPhase::Ended, to.0, to.1);
+        self.frames(12);
+    }
+
     pub fn drag(&mut self, from: (f32, f32), to: (f32, f32)) {
         self.touch(TouchPhase::Started, from.0, from.1);
         for step in 1..=4 {

@@ -66,9 +66,22 @@ impl Part {
     }
 }
 
+fn depth(stage: &Stage) -> u8 {
+    match stage {
+        Stage::Pick { .. } => 0,
+        Stage::Form { .. } => 1,
+        Stage::Keyboard { .. }
+        | Stage::Folder { .. }
+        | Stage::Working { .. }
+        | Stage::QuickConnect { .. } => 2,
+        Stage::Done => 3,
+    }
+}
+
 pub(super) struct Phone {
     page: PhonePage<Cell>,
-    stage: Option<Discriminant<Stage>>,
+    stage: Option<(Discriminant<Stage>, u8)>,
+    left_at: Vec<(Discriminant<Stage>, f32)>,
     followed: Option<(Discriminant<Stage>, usize)>,
     design_scale: f32,
 }
@@ -86,8 +99,28 @@ impl Phone {
         Phone {
             page,
             stage: None,
+            left_at: Vec::new(),
             followed: None,
             design_scale: 1.0,
+        }
+    }
+}
+
+impl Phone {
+    fn enter(&mut self, stage: &Stage) {
+        let now = (discriminant(stage), depth(stage));
+        let before = self.stage.replace(now);
+        if before.is_some_and(|b| b == now) {
+            return;
+        }
+        if let Some((kind, _)) = before {
+            self.left_at.retain(|(k, _)| *k != kind);
+            self.left_at.push((kind, self.page.offset()));
+        }
+        let back = before.is_some_and(|(_, d)| now.1 < d);
+        match self.left_at.iter().find(|(k, _)| back && *k == now.0) {
+            Some(&(_, offset)) => self.page.resume_at(offset),
+            None => self.page.to_top(),
         }
     }
 }
@@ -98,15 +131,26 @@ impl SourceUi {
     }
 
     pub fn phone_targets(&self) -> &[(Cell, Rect)] {
-        self.phone
-            .as_ref()
-            .map(|p| p.page.targets())
-            .unwrap_or(&[])
+        self.phone.as_ref().map(|p| p.page.targets()).unwrap_or(&[])
     }
 
-    pub(super) fn light(&mut self) {
+    pub(crate) fn light_for(&mut self, key: Key) {
+        if key != Key::Select {
+            self.light();
+        }
+    }
+
+    pub(crate) fn light(&mut self) {
         if let Some(p) = &mut self.phone {
             p.page.lit = true;
+        }
+    }
+
+    pub(crate) fn touched(&mut self, via: FocusVia) {
+        if let Some(p) = &mut self.phone
+            && via == FocusVia::Tap
+        {
+            p.page.lit = false;
         }
     }
 
@@ -119,27 +163,40 @@ impl SourceUi {
         phone_page::switch(&mut self.phone, env, "sources", Phone::new);
         if let Some(p) = &mut self.phone {
             p.design_scale = env.layout.scale;
-            if p.stage.replace(discriminant(&ed.stage)) != Some(discriminant(&ed.stage)) {
-                p.page.to_top();
-            }
+            p.enter(&ed.stage);
             p.page.step(dt);
         }
     }
 
-    pub(crate) fn key_cell(&self, row: usize, col: usize, kb: &Keyboard) -> (usize, usize) {
-        self.phone_key_cell(row, kb).unwrap_or((row, col))
+    pub(crate) fn entry_focus(&mut self, row: usize, via: FocusVia) -> bool {
+        let Some(p) = &mut self.phone else {
+            return false;
+        };
+        p.page.focus_at(row, 0, via);
+        true
     }
 
-    fn phone_key_cell(&self, row: usize, kb: &Keyboard) -> Option<(usize, usize)> {
-        let cell = self.phone.as_ref()?.page.targets().get(row)?.0;
-        let key = match cell {
-            Cell::Done => KeyCell::Done,
-            Cell::Reveal => KeyCell::Toggle,
-            Cell::Row(_) => return None,
-        };
-        (0..=kb.layout().row_count())
-            .flat_map(|r| (0..kb.layout().cols()).map(move |c| (r, c)))
-            .find(|&(r, c)| kb.cell(r, c) == Some(key))
+    pub(crate) fn entry_key(&mut self, key: Key, kb: &Keyboard) -> Option<Option<(usize, usize)>> {
+        let p = self.phone.as_mut()?;
+        match key {
+            Key::Back => None,
+            Key::Select => {
+                let cell = match p.page.focused()? {
+                    Cell::Done => KeyCell::Done,
+                    Cell::Reveal => KeyCell::Toggle,
+                    Cell::Row(_) => return Some(None),
+                };
+                Some(
+                    (0..=kb.layout().row_count())
+                        .flat_map(|r| (0..kb.layout().cols()).map(move |c| (r, c)))
+                        .find(|&(r, c)| kb.cell(r, c) == Some(cell)),
+                )
+            }
+            _ => {
+                p.page.press(key);
+                Some(None)
+            }
+        }
     }
 
     fn phone_parts(&self, ed: &Editor) -> Vec<Part> {
@@ -228,18 +285,20 @@ impl SourceUi {
         parts.extend((detected..items.len()).map(|i| entry(i, items[i])));
     }
 
-    pub(super) fn paint_phone(
-        &mut self,
-        ed: &Editor,
-        st: &mut Canvas,
-        p: &mut Painter,
-        env: &Env,
-    ) {
+    pub(super) fn paint_phone(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
         let Some(mut phone) = self.phone.take() else {
             return;
         };
         let parts = self.phone_parts(ed);
-        let cells: Vec<Vec<Cell>> = parts.iter().filter_map(Part::cell).map(|c| vec![c]).collect();
+        let cells: Vec<Vec<Cell>> = parts
+            .iter()
+            .filter_map(Part::cell)
+            .map(|c| vec![c])
+            .collect();
+        let start = match ed.keyboard() {
+            Some(_) => cells.len().saturating_sub(1),
+            None => ed.selected(),
+        };
         phone.page.sync(cells, (0, 0));
         let w = phone.page.inner_w();
         let lit = phone.page.lit_cell();
@@ -255,7 +314,7 @@ impl SourceUi {
             } else {
                 FocusVia::Tap
             };
-            phone.page.focus_at(ed.selected(), 0, via);
+            phone.page.focus_at(start, 0, via);
             phone.followed = Some(at);
         }
         let skin = card_skin();

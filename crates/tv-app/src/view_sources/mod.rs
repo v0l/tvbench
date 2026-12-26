@@ -7,10 +7,11 @@ pub use phone::Cell;
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use glass_bench_render::Painter;
 use glass_bench_core::focus::{Focus, Key, Nav};
 use glass_bench_core::geom::Rect;
 use glass_bench_core::motion::{Spring, Tween, curve, spring_cfg, time};
+use glass_bench_core::scroll::FocusVia;
+use glass_bench_render::Painter;
 use tv_core::registry::Registry;
 use tv_core::sources::editor::{
     Editor, Effect, Event, Mode, Outcome, Reply, Stage, TestState, run_effect,
@@ -179,7 +180,16 @@ impl SourceFlow {
 
     pub fn press(&mut self, key: Key) {
         self.ui.hits.follow_focus();
-        self.ui.light();
+        if let Some(kb) = self.editor.keyboard()
+            && let Some(cell) = self.ui.entry_key(key, kb)
+        {
+            if let Some((row, col)) = cell {
+                self.handle(Event::FocusCell(row, col));
+                self.handle(Event::Key(Key::Select));
+            }
+            return;
+        }
+        self.ui.light_for(key);
         self.handle(Event::Key(key));
     }
 
@@ -194,11 +204,13 @@ impl SourceFlow {
         self.handle(Event::Nav(n));
     }
 
-    pub fn focus_at(&mut self, row: usize, col: usize) -> bool {
+    pub fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
         self.ui.hits.hold_scroll();
-        if let Some(kb) = self.editor.keyboard() {
-            let (row, col) = self.ui.key_cell(row, col, kb);
-            self.handle(Event::FocusCell(row, col));
+        self.ui.touched(via);
+        if self.editor.keyboard().is_some() {
+            if !self.ui.entry_focus(row, via) {
+                self.handle(Event::FocusCell(row, col));
+            }
         } else {
             self.handle(Event::Highlight(row));
         }

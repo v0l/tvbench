@@ -120,12 +120,12 @@ impl Surface for SetupLayer<'_> {
     fn hits(&self) -> &Hits {
         self.0.hits()
     }
-    fn focus_at(&mut self, row: usize, col: usize, _via: FocusVia) -> bool {
-        self.0.focus_at(row, col);
+    fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
+        self.0.focus_at(row, col, via);
         true
     }
     fn navigate(&mut self, n: Nav) -> bool {
-        self.0.handle(SetupEvent::Nav(n));
+        self.0.nav(n);
         true
     }
     fn press(&mut self, key: Key) -> Reaction {
@@ -159,8 +159,8 @@ impl Surface for SourcesLayer<'_> {
     fn hits(&self) -> &Hits {
         self.0.hits()
     }
-    fn focus_at(&mut self, row: usize, col: usize, _via: FocusVia) -> bool {
-        self.0.focus_at(row, col)
+    fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
+        self.0.focus_at(row, col, via)
     }
     fn navigate(&mut self, n: Nav) -> bool {
         self.0.nav(n);
