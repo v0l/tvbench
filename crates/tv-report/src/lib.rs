@@ -407,6 +407,8 @@ fn open_file_message(rumor: &UnsignedEvent, net: &dyn Network) -> Result<Receive
     })
 }
 
+pub const VIEWER_PAGE: &str = include_str!("../viewer/dist/index.html");
+
 pub fn recipient() -> PublicKey {
     PublicKey::parse(RECIPIENT).unwrap_or_else(|e| unreachable!("the recipient key is fixed: {e}"))
 }
