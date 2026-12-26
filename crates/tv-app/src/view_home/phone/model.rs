@@ -90,10 +90,6 @@ impl Model {
         }
     }
 
-    pub(super) fn cell(&self, row: usize, col: usize) -> Option<Cell> {
-        self.cells.get(row)?.get(col).copied()
-    }
-
     pub(super) fn start(&self) -> (usize, usize) {
         let find = |want: fn(&Cell) -> bool| {
             self.cells

@@ -3316,6 +3316,10 @@ impl App {
         self.details.last().is_some_and(|d| !d.guide.is_empty())
     }
 
+    pub fn phone_details(&self) -> Option<&DetailsView> {
+        self.details.last()
+    }
+
     pub fn details_poster_rect(&self) -> Option<Rect> {
         self.details.last().map(|d| d.poster_rect())
     }

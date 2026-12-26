@@ -1,5 +1,8 @@
 mod input;
 mod paint;
+mod phone;
+
+pub use phone::{Cell, HERO, PLOT, TITLE};
 
 use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::geom::{Color, Rect};
@@ -13,6 +16,7 @@ use crate::app::Env;
 use crate::data::first_children_playable;
 use crate::layout::Layout;
 use crate::page::{PageIo, PageSurface, scroll_by};
+use crate::phone_page::PhonePage;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, ink};
 use crate::view_home::Outcome;
@@ -58,6 +62,7 @@ pub struct DetailsView {
     fixable: bool,
     audio_note: crate::audio_outlook::Note,
     io: PageIo,
+    phone: Option<Box<PhonePage<Cell>>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -158,10 +163,12 @@ impl DetailsView {
             notice: crate::notice_card::NoticeCard::new(),
             audio_note: crate::audio_outlook::Note::default(),
             io: PageIo::default(),
+            phone: None,
             fixable: crate::data::metadata_enricher(&crate::config::config_dir())
                 .is_some_and(|m| m.mode(&item_provider) != tv_core::metadata::Mode::Off),
         };
         v.layout(true);
+        v.sync_phone(env);
         v
     }
 
@@ -210,6 +217,7 @@ impl DetailsView {
         self.error = err;
         self.loading = false;
         self.layout(false);
+        self.sync_phone(env);
         if let Some(id) = self.play_target() {
             self.preplay = Some(env.data.preplay_job(id));
         }
@@ -245,6 +253,7 @@ impl DetailsView {
             play_id: id,
         });
         self.layout(false);
+        self.sync_phone(env);
         if before.row >= 1 {
             self.grid
                 .set_focus(before.row + self.warn_rows(), before.col);
@@ -393,6 +402,10 @@ impl DetailsView {
         if self.closing {
             return Outcome::None;
         }
+        self.sync_phone(env);
+        if self.phone.is_some() {
+            return self.phone_key(key, env);
+        }
         match self.grid.press(key) {
             Action::Moved => {
                 let f = self.grid.focus();
@@ -406,6 +419,15 @@ impl DetailsView {
         }
     }
 
+    fn children_title(&self) -> &'static str {
+        match self.item.kind {
+            MediaKind::Anime => "Episodes",
+            MediaKind::Show => "Seasons",
+            MediaKind::Album => "Tracks",
+            _ => "Contents",
+        }
+    }
+
     pub fn children_len(&self) -> usize {
         self.children().len()
     }
@@ -413,84 +435,101 @@ impl DetailsView {
     fn select(&mut self, env: &Env) -> Outcome {
         let f = self.grid.focus();
         if f.row == 0 {
-            let (_, kind) = self.buttons[f.col].clone();
-            return match kind {
-                ButtonKind::Play | ButtonKind::Resume => {
-                    let id = if self.item.kind.is_playable() {
-                        self.item.id.clone()
-                    } else {
-                        first_children_playable(self.children())
-                            .map(|c| c.id.clone())
-                            .unwrap_or_else(|| self.item.id.clone())
-                    };
-                    Outcome::Play(id)
-                }
-                ButtonKind::Watched => {
-                    self.item.watched = !self.item.watched;
-                    env.data.set_watched(&self.item.id, self.item.watched);
-                    self.buttons[f.col].0 = if self.item.watched {
-                        "Mark unwatched"
-                    } else {
-                        "Mark watched"
-                    }
-                    .to_string();
-                    Outcome::Toast(
-                        if self.item.watched {
-                            "Marked watched"
-                        } else {
-                            "Marked unwatched"
-                        }
-                        .into(),
-                    )
-                }
-                ButtonKind::FixMatch => Outcome::OpenFixMatch(Box::new(self.item.clone())),
-                ButtonKind::PlaybackOptions => match self.play_target() {
-                    Some(id) => Outcome::OpenPlaybackOptions(Box::new(self.item.clone()), id),
-                    None => Outcome::None,
-                },
-                ButtonKind::Favourite => {
-                    self.item.favourite = !self.item.favourite;
-                    env.data.set_favourite(&self.item.id, self.item.favourite);
-                    self.buttons[f.col].0 = if self.item.favourite {
-                        "Remove favourite"
-                    } else {
-                        "Favourite"
-                    }
-                    .to_string();
-                    Outcome::Toast(
-                        if self.item.favourite {
-                            "Added to favourites"
-                        } else {
-                            "Removed from favourites"
-                        }
-                        .into(),
-                    )
-                }
+            return self.act(f.col, env);
+        }
+        if f.row >= 1 && f.row < self.kids_row() && self.warn.is_some() {
+            return if f.row == 2 {
+                self.play_transcoded()
+            } else {
+                Outcome::None
             };
         }
-        if f.row >= 1
-            && f.row < self.kids_row()
-            && let Some(w) = &self.warn
-        {
-            let transcode_row = f.row == 2;
-            if transcode_row && let Some(t) = &w.target {
-                return Outcome::PlayWith {
-                    id: w.play_id.clone(),
-                    option: Some(t.option_id()),
-                    choice: tv_core::outlook::Choice::Transcoded {
-                        because: w.outlook.clone(),
-                        label: w.target_label().unwrap_or_default(),
-                    },
-                };
-            }
+        self.open_child(f.col, Rect::new(0.0, 0.0, 0.0, 0.0), (f.row, f.col))
+    }
+
+    fn act(&mut self, i: usize, env: &Env) -> Outcome {
+        let Some((_, kind)) = self.buttons.get(i).cloned() else {
             return Outcome::None;
+        };
+        match kind {
+            ButtonKind::Play | ButtonKind::Resume => {
+                let id = if self.item.kind.is_playable() {
+                    self.item.id.clone()
+                } else {
+                    first_children_playable(self.children())
+                        .map(|c| c.id.clone())
+                        .unwrap_or_else(|| self.item.id.clone())
+                };
+                Outcome::Play(id)
+            }
+            ButtonKind::Watched => {
+                self.item.watched = !self.item.watched;
+                env.data.set_watched(&self.item.id, self.item.watched);
+                self.buttons[i].0 = if self.item.watched {
+                    "Mark unwatched"
+                } else {
+                    "Mark watched"
+                }
+                .to_string();
+                Outcome::Toast(
+                    if self.item.watched {
+                        "Marked watched"
+                    } else {
+                        "Marked unwatched"
+                    }
+                    .into(),
+                )
+            }
+            ButtonKind::FixMatch => Outcome::OpenFixMatch(Box::new(self.item.clone())),
+            ButtonKind::PlaybackOptions => match self.play_target() {
+                Some(id) => Outcome::OpenPlaybackOptions(Box::new(self.item.clone()), id),
+                None => Outcome::None,
+            },
+            ButtonKind::Favourite => {
+                self.item.favourite = !self.item.favourite;
+                env.data.set_favourite(&self.item.id, self.item.favourite);
+                self.buttons[i].0 = if self.item.favourite {
+                    "Remove favourite"
+                } else {
+                    "Favourite"
+                }
+                .to_string();
+                Outcome::Toast(
+                    if self.item.favourite {
+                        "Added to favourites"
+                    } else {
+                        "Removed from favourites"
+                    }
+                    .into(),
+                )
+            }
         }
-        match self.children().get(f.col) {
+    }
+
+    fn play_transcoded(&self) -> Outcome {
+        let Some(w) = &self.warn else {
+            return Outcome::None;
+        };
+        let Some(t) = &w.target else {
+            return Outcome::None;
+        };
+        Outcome::PlayWith {
+            id: w.play_id.clone(),
+            option: Some(t.option_id()),
+            choice: tv_core::outlook::Choice::Transcoded {
+                because: w.outlook.clone(),
+                label: w.target_label().unwrap_or_default(),
+            },
+        }
+    }
+
+    fn open_child(&self, i: usize, from: Rect, slot: (usize, usize)) -> Outcome {
+        match self.children().get(i) {
             Some(c) if c.kind.is_playable() => Outcome::Play(c.id.clone()),
             Some(c) => Outcome::OpenDetails {
                 item: Box::new(c.clone()),
-                from: Rect::new(0.0, 0.0, 0.0, 0.0),
-                slot: (f.row, f.col),
+                from,
+                slot,
             },
             None => Outcome::None,
         }
@@ -526,6 +565,10 @@ impl DetailsView {
         self.enter.step(dt);
         self.xscroll.step(dt);
         self.yscroll.step(dt);
+        self.sync_phone(env);
+        if let Some(phone) = &mut self.phone {
+            phone.step(dt);
+        }
         self.dy = self.base_dy - self.yscroll.offset();
         self.backdrop.step(dt);
     }

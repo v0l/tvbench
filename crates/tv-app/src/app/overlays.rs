@@ -1,3 +1,5 @@
+use crate::layout::PhoneScreen;
+use crate::phone_page::PAD;
 use glass_bench_core::geom::Rect;
 use glass_bench_core::input::Device;
 use glass_bench_render::Painter;
@@ -23,6 +25,13 @@ impl App {
                 || matches!(&self.screen, Page::Settings(v) if v.inside_a_page()))
     }
 
+    fn phone_page_screen(&self) -> Option<PhoneScreen> {
+        if self.panel.is_some() {
+            return None;
+        }
+        self.details.last()?.phone_screen()
+    }
+
     pub fn back_control_wanted(&self) -> bool {
         ui::pointer_mode() && self.pushed_view_open()
     }
@@ -36,26 +45,29 @@ impl App {
         if self.back_control_wanted() {
             nav.push(());
         }
+        let phone = self.phone_page_screen();
+        let k = phone.map_or(1.0, |s| s.density / lay.scale);
+        let (width_dp, height_dp) = (lay.w / k, lay.h / k);
         let scale = glass_bench_core::Scale {
             factor: 1.0,
-            width_dp: lay.w,
-            height_dp: lay.h,
+            width_dp,
+            height_dp,
         };
         let mut skin = ui::skin();
-        skin.theme.type_scale.button = 24.0;
+        let text = if phone.is_some() { 14.0 } else { 24.0 };
+        skin.theme.type_scale.button = text;
         skin.theme.spacing.button_pad = 24.0;
-        let pill = glass_bench_ui::back_pill_for(
-            &nav,
-            &mut st.r,
-            &skin,
-            &scale,
-            lay.left().min(lay.w * 0.05),
-            4.0,
-        );
+        let (x, y) = match phone {
+            Some(s) => (s.safe[0] + PAD, s.safe[1]),
+            None => (lay.left().min(lay.w * 0.05), 4.0),
+        };
+        let pill = glass_bench_ui::back_pill_for(&nav, &mut st.r, &skin, &scale, x, y);
         if let Some(l) = &pill {
+            p.push_scale_about(0.0, 0.0, k);
             glass_bench_ui::back_pill(p, &skin, l, 0.0);
+            p.pop_transform();
         }
-        self.back_hit = pill.map(|l| l.hit);
+        self.back_hit = pill.map(|l| Rect::new(l.hit.x * k, l.hit.y * k, l.hit.w * k, l.hit.h * k));
 
         let skin = ui::skin();
         let tokens = &skin.theme.list;

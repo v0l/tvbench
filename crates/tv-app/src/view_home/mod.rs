@@ -414,7 +414,7 @@ impl HomeView {
 impl crate::nav::Screen for HomeView {
     fn grid(&self) -> &FocusGrid {
         match &self.phone {
-            Some(p) => &p.grid,
+            Some(p) => &p.page.grid,
             None => &self.grid,
         }
     }
@@ -459,7 +459,7 @@ impl Surface for HomeView {
 
     fn navigate(&mut self, n: glass_bench_core::focus::Nav) -> bool {
         if let Some(p) = &mut self.phone {
-            return p.grid.navigate(n);
+            return p.page.grid.navigate(n);
         }
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);

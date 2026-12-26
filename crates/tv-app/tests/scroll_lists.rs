@@ -262,7 +262,7 @@ fn lists() -> Vec<List> {
 }
 
 const COVERED_ELSEWHERE: &[(&str, &str)] = &[
-    ("view_home/phone/mod.rs", "walked by phone_home"),
+    ("phone_page.rs", "walked by phone_home and phone_details"),
     ("view_home/mod.rs", "walked by scroll_walk"),
     ("view_library.rs", "walked by scroll_walk"),
     ("view_search.rs", "walked by scroll_walk"),
