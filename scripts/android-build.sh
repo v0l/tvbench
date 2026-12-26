@@ -113,7 +113,8 @@ for abi in $ABIS; do
 done
 [ "$(grep -c 'lib/.*/libtvbench.so' <<<"$LISTING")" = "$(wc -w <<<"$ABIS")" ] || { echo "APK carries a native library for an ABI that was not asked for" >&2; exit 1; }
 grep -q "classes.*dex" <<<"$LISTING" || { echo "APK has no code, the activity and the ExoPlayer bridge are missing" >&2; exit 1; }
-
+BRIDGED=$("$BT/dexdump" "$APK" 2>/dev/null | grep -c "Lorg/glassbench/text/TextBridge;" || true)
+[ "$BRIDGED" -gt 0 ] || { echo "APK has no org.glassbench.text.TextBridge, the soft keyboard sends no text" >&2; exit 1; }
 BADGING=$("$BT/aapt2" dump badging "$APK")
 grep -q "application-icon-[0-9]*:'res/" <<<"$BADGING" || { echo "APK has no launcher icon" >&2; exit 1; }
 grep -q "leanback-launchable-activity" <<<"$BADGING" || { echo "APK is not launchable on Android TV" >&2; exit 1; }
