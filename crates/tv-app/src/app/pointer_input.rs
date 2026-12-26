@@ -1,7 +1,8 @@
 use glass_bench_core::focus::Nav;
 use glass_bench_core::input::{Command, Context, Device, Event, Point};
 use glass_bench_core::router;
-use glass_bench_core::text_field::Edit;
+use glass_bench_core::text_field::{Edit, TextState};
+use glass_bench_core::text_focus::KeyboardHint;
 
 use super::App;
 use crate::app::Page;
@@ -12,6 +13,18 @@ impl App {
             Page::Search(s) => s.phone_on() && s.phone_kb_open(),
             _ => self.text_entry_active(),
         }
+    }
+
+    pub fn ime_field(&self) -> Option<(KeyboardHint, TextState)> {
+        if !self.ime_wanted() {
+            return None;
+        }
+        let f = self.field_ref()?;
+        Some((f.keyboard(), f.state()))
+    }
+
+    pub fn take_ime_show(&mut self) -> bool {
+        std::mem::take(&mut self.ime_show)
     }
 
     pub fn field_caret_x(&self) -> Option<f32> {

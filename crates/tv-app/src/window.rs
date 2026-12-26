@@ -5,6 +5,8 @@ use anyhow::Result;
 use glass_bench::winit_keys::{key_name_physical, mods_of};
 use glass_bench::winit_run::{WindowSafeArea, safe_dp};
 use glass_bench_core::input::{Button, Event, Ime, Point, TouchPhase};
+use glass_bench_core::text_field::TextState;
+use glass_bench_core::text_focus::KeyboardHint;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::cursor_policy::{CursorDriver, CursorEvent, CursorSink};
@@ -100,6 +102,8 @@ struct Live {
     cursor: CursorDriver,
     transparent_cursor: Option<CustomCursor>,
     ime_on: bool,
+    #[cfg(target_os = "android")]
+    soft_input: Option<glass_bench::android_input::AndroidInput>,
     hdr_active: bool,
     sdr_format: wgpu::TextureFormat,
     pq_formats: Vec<wgpu::TextureFormat>,
@@ -121,6 +125,24 @@ impl Live {
             transparent: self.transparent_cursor.as_ref(),
         };
         self.cursor.update(want_visible, &mut sink);
+    }
+
+    fn soft_keyboard(&mut self, want_ime: bool) -> bool {
+        #[cfg(target_os = "android")]
+        if self.soft_input.is_some() {
+            return true;
+        }
+        self.window.set_ime_allowed(want_ime);
+        false
+    }
+
+    fn soft_sync(&mut self, show_edge: bool, field: Option<(KeyboardHint, TextState)>) {
+        #[cfg(target_os = "android")]
+        if let Some(soft) = self.soft_input.as_mut() {
+            soft.sync(show_edge, field);
+            return;
+        }
+        let _ = (show_edge, field);
     }
 }
 
@@ -345,6 +367,20 @@ impl Shell {
         }
         tv_app::wake::spawn_clock_ticker();
         pump.configure(config.clone());
+        #[cfg(target_os = "android")]
+        let soft_input = {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            let soft = glass_bench::android_input::AndroidInput::attach(event_loop.android_app());
+            log::info!(
+                "soft keyboard bridge {}",
+                if soft.is_some() {
+                    "attached"
+                } else {
+                    "missing"
+                }
+            );
+            soft
+        };
         self.live = Some(Live {
             pump,
             busy: GpuBusy::new(),
@@ -357,6 +393,8 @@ impl Shell {
             cursor,
             transparent_cursor,
             ime_on: false,
+            #[cfg(target_os = "android")]
+            soft_input,
             hdr_active: false,
             sdr_format,
             pq_formats: tv_app::surface_plan::pq_formats(&surface_caps),
@@ -566,17 +604,33 @@ impl ApplicationHandler for Shell {
                 self.router.end_turn();
                 let dt = now.duration_since(live.last).as_secs_f32().min(0.1);
                 live.last = now;
+                #[cfg(target_os = "android")]
+                if let Some(soft) = live.soft_input.as_mut() {
+                    for ime in soft.receive() {
+                        log::info!("soft keyboard ime {ime:?}");
+                        self.app.input(Event::Ime(ime));
+                    }
+                }
                 let step_started = Instant::now();
                 self.app.step(dt);
                 let step_ms = step_started.elapsed().as_secs_f32() * 1000.0;
                 let want_cursor = self.app.cursor_visible();
                 live.cursor_update(want_cursor);
                 let want_ime = self.app.ime_wanted();
+                let reassert = self.app.take_ime_show();
+                let show_edge = want_ime && (!live.ime_on || reassert);
                 if want_ime != live.ime_on {
-                    live.window.set_ime_allowed(want_ime);
                     live.ime_on = want_ime;
-                    log::info!("ime allowed {want_ime} screen {}", self.app.screen_name());
+                    match live.soft_keyboard(want_ime) {
+                        true => {
+                            log::info!("ime bridged {want_ime} screen {}", self.app.screen_name())
+                        }
+                        false => {
+                            log::info!("ime allowed {want_ime} screen {}", self.app.screen_name())
+                        }
+                    }
                 }
+                live.soft_sync(show_edge, self.app.ime_field());
                 if want_ime && let Some(r) = self.app.ime_area() {
                     live.window.set_ime_cursor_area(
                         PhysicalPosition::new(r.x as f64, r.y as f64),
