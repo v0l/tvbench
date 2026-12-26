@@ -381,6 +381,7 @@ fn the_focused_field_is_visible_to_the_contrast_audit() {
     use glass_bench_core::Scale;
     let mut p = open(PHONES[0]);
     search(&mut p, "Shelf");
+    p.wait_art();
     p.app.focus_slot(0, 0);
     p.frames(3);
     let painter = p.app.paint(&mut p.st, p.w, p.h);

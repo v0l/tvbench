@@ -46,6 +46,14 @@ impl Phone {
         }
     }
 
+    pub fn wait_art(&mut self) {
+        tv_wait::until("the card art to load", || {
+            self.frames(1);
+            self.st.tex.in_flight() == 0
+        });
+        self.frames(8);
+    }
+
     pub fn touch(&mut self, phase: TouchPhase, x: f32, y: f32) {
         self.app.input(Event::Touch {
             id: 1,
