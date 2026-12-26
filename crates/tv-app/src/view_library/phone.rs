@@ -66,7 +66,7 @@ impl LibraryView {
         phone_page::switch(&mut self.phone, env, "library", Phone::new);
     }
 
-    fn phone_cells(&mut self, phone: &mut Phone) -> Vec<Vec<Cell>> {
+    fn phone_cells(&mut self, phone: &mut Phone) {
         phone.cols = cols_for(phone.page.inner_w());
         let cols = phone.cols;
         let filters: Vec<Cell> = (0..self.lib.filters().len()).map(Cell::Filter).collect();
@@ -79,8 +79,7 @@ impl LibraryView {
             .collect();
         let mut cells = vec![filters, sorts];
         cells.extend(rows);
-        phone.page.sync(cells.clone(), (2, 0));
-        cells
+        phone.page.sync(cells, (2, 0));
     }
 
     pub(crate) fn phone_unlit(&self) -> bool {
@@ -123,7 +122,6 @@ impl LibraryView {
                 item.favourite = on;
             }
         }
-        let _ = env;
         Some(if on {
             "Added to favourites"
         } else {
@@ -205,7 +203,7 @@ impl LibraryView {
         self.backdrop.paint(st, p, lay.full, ui::ambient_drift(st, self.t, env.settings.reduced));
         glass_bench_ui::dimmed_backdrop(p, &ui::skin(), lay.full, 0.9, 0.62);
 
-        let cells = self.phone_cells(&mut phone);
+        self.phone_cells(&mut phone);
         let inner = phone.page.inner_w();
         let focus = phone.page.lit_cell();
         let filters: Vec<&str> = self.lib.filters().iter().map(|(_, l)| *l).collect();
@@ -277,7 +275,6 @@ impl LibraryView {
                 }
             },
         );
-        let _ = cells;
         self.phone = Some(phone);
     }
 }
