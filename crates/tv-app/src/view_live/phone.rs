@@ -1,67 +1,54 @@
-use glass_bench_core::focus::{Jump, Nav};
 use glass_bench_core::geom::Rect;
-use glass_bench_core::input::Point;
-use glass_bench_core::scroll::{FocusVia, Scroller};
+use glass_bench_core::input::{Command, Point, TouchPhase};
+use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 use glass_bench_render::Painter;
-use glass_bench_ui::{
-    Overflow, Segment, SegmentedConfig, SegmentedState, layout_segments, measure_segments,
-    segmented_control,
-};
 use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
-use tv_core::epg::{EpgEvent, EpgModel};
+use tv_core::epg::{BlockKind, HISTORY_SECS, HORIZON_SECS};
 
 use super::*;
 use crate::layout::PhoneScreen;
-use crate::phone_page::{self, PAD, PhoneCell, PhonePage, TOUCH, card_skin};
+use crate::phone_page::{self, CARD_RADIUS, PAD, PhoneCell, PhonePage, TOUCH};
 use crate::stage::Stage;
 
-pub const ROW_H: f32 = 96.0;
-pub const ROW_GAP: f32 = 8.0;
-pub const GUIDE_ROW_H: f32 = 72.0;
-pub const GUIDE_GAP: f32 = 8.0;
-pub const CHIP_H: f32 = 52.0;
+pub const HEAD_H: f32 = 56.0;
+pub const STRIP_H: f32 = 64.0;
+pub const STRIP_GAP: f32 = 4.0;
+pub const ROW_H: f32 = HEAD_H + STRIP_GAP + STRIP_H;
+pub const ROW_GAP: f32 = 12.0;
+pub const PX_PER_MIN: f32 = 5.0;
 pub const CARD_H: f32 = 156.0;
-pub const NOW_W: f32 = 76.0;
-pub const PX_PER_MIN: f32 = 36.0;
-const CHIP_TEXT: f32 = 17.0;
-const BACK_W: f32 = 56.0;
-const CHIP_PAD: f32 = 0.12;
+pub const SIDE_CARD_W: f32 = 300.0;
+pub(super) const CHIP_TEXT: f32 = 17.0;
+const CHIPS_TOP: f32 = 8.0;
+const STATUS_H: f32 = 28.0;
+const LEAD: f32 = 0.15;
+const PPS: f32 = PX_PER_MIN / 60.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cell {
-    Chip(usize),
     Channel(usize),
-    Back,
-    Block(usize, usize),
 }
 
 impl PhoneCell for Cell {
     fn id(self) -> Id {
         match self {
-            Cell::Chip(i) => Id::new("phone-live-chip").index(i as u32),
             Cell::Channel(i) => Id::new("phone-live-channel").index(i as u32),
-            Cell::Back => Id::new("phone-live-back"),
-            Cell::Block(r, c) => Id::new("phone-live-block")
-                .index(r as u32)
-                .index(c as u32),
         }
     }
 }
 
 pub struct PhoneLive {
     pub page: PhonePage<Cell>,
-    x: Scroller,
-    x_fit: bool,
-    inside: Option<usize>,
-    chips: SegmentedState,
-    chip_draws: Vec<(usize, Rect, bool)>,
-    chip_row: Rect,
-    guide_area: Rect,
-    card_area: Rect,
-    chip_layout: Option<glass_bench_ui::SegmentedLayout>,
+    time: Scroller,
+    time_held: bool,
+    seen_focus: Option<(usize, i64, bool)>,
+    list: Rect,
+    card: Rect,
+    blocks: Vec<(usize, usize, Rect)>,
+    refresh_asked: bool,
 }
 
-impl crate::phone_page::HasScreen for PhoneLive {
+impl phone_page::HasScreen for PhoneLive {
     fn screen_mut(&mut self) -> &mut PhoneScreen {
         &mut self.page.screen
     }
@@ -69,111 +56,104 @@ impl crate::phone_page::HasScreen for PhoneLive {
 
 impl PhoneLive {
     pub fn new(screen: PhoneScreen) -> PhoneLive {
-        let theme = ui::skin().theme;
         PhoneLive {
             page: PhonePage::new(screen),
-            x: Scroller::new(glass_bench_core::scroll::ScrollConfig {
-                fling_min: CHIP_PAD,
-                ..Default::default()
-            }),
-            x_fit: false,
-            inside: None,
-            chips: SegmentedState::new(&theme, 1, 0),
-            chip_draws: Vec::new(),
-            chip_row: Rect::default(),
-            guide_area: Rect::default(),
-            card_area: Rect::default(),
-            chip_layout: None,
+            time: crate::ui::scroller(),
+            time_held: false,
+            seen_focus: None,
+            list: Rect::default(),
+            card: Rect::default(),
+            blocks: Vec::new(),
+            refresh_asked: false,
         }
     }
 
     pub fn step(&mut self, dt: f32) {
         self.page.step(dt);
-        self.x.step(dt);
-        self.chips.step(dt);
+        self.time.step(dt);
     }
 
-    pub fn guide_row(&self) -> Option<usize> {
-        self.inside
+    pub fn follow_now(&mut self) {
+        self.time_held = false;
     }
 
-    pub fn focused_block(&self) -> Option<usize> {
-        match self.page.focused() {
-            Some(Cell::Block(_, b)) => Some(b),
-            _ => None,
-        }
+    pub fn list_offset(&self) -> f32 {
+        self.page.offset()
     }
 
-    pub fn x_offset(&self) -> f32 {
-        self.x.offset()
+    pub fn time_offset(&self) -> f32 {
+        self.time.offset()
     }
 
-    pub fn x_max(&self) -> f32 {
-        self.x.max()
-    }
-
-    pub fn guide_area(&self) -> Rect {
-        self.guide_area
+    pub fn list_area(&self) -> Rect {
+        self.list
     }
 
     pub fn card_area(&self) -> Rect {
-        self.card_area
+        self.card
     }
 
-    pub fn chip_draws(&self) -> &[(usize, Rect, bool)] {
-        &self.chip_draws
+    pub fn blocks(&self) -> &[(usize, usize, Rect)] {
+        &self.blocks
     }
 
-    pub fn targets(&self) -> &[(Cell, Rect)] {
-        self.page.targets()
-    }
-
-    pub fn design_targets(&self, design_scale: f32) -> Vec<(Cell, Rect)> {
-        self.targets()
+    pub fn channel_heads(&self) -> Vec<(usize, Rect)> {
+        self.page
+            .targets()
             .iter()
-            .map(|(c, _)| (*c, self.page.design_rect(*c, design_scale)))
+            .map(|(c, r)| {
+                let Cell::Channel(i) = *c;
+                (i, Rect::new(r.x, r.y, r.w, HEAD_H))
+            })
             .collect()
     }
 
-    pub fn open_row(&mut self, row: usize) {
-        self.inside = Some(row);
-        self.x_fit = false;
-        self.x.scroll_to(0.0);
-        self.page.to_top();
+    pub(super) fn keep_in_place(&mut self, focus: (usize, i64, bool)) {
+        self.seen_focus = Some(focus);
     }
 
-    pub fn close_row(&mut self) {
-        self.inside = None;
-        self.page.to_top();
+    pub(super) fn take_refresh(&mut self) -> bool {
+        std::mem::take(&mut self.refresh_asked)
     }
 
-    fn span(&self, window: i64) -> f32 {
-        let view = self.guide_area.w.max(TOUCH);
-        let pps = PX_PER_MIN / 60.0;
-        self.page.inner_w() + (window as f32 * pps).max(view)
+    fn arrange(&mut self) {
+        let screen = self.page.screen;
+        let [left, top, _, bottom] = screen.safe;
+        let inner = self.page.inner_w();
+        let head = CHIPS_TOP + TOUCH + 4.0 + STATUS_H;
+        let list_y = top + head;
+        let side = screen.width > screen.height;
+        let card_w = if side {
+            SIDE_CARD_W.min(inner * 0.38)
+        } else {
+            inner
+        };
+        let list_w = if side { inner - card_w - PAD } else { inner };
+        let card = if side {
+            Rect::new(
+                left + PAD + list_w + PAD,
+                list_y,
+                card_w,
+                (screen.height - bottom - PAD - list_y).clamp(TOUCH, CARD_H * 1.5),
+            )
+        } else {
+            Rect::new(
+                left + PAD,
+                screen.height - bottom - PAD - CARD_H,
+                inner,
+                CARD_H,
+            )
+        };
+        self.page.head = head;
+        self.page.foot = if side {
+            bottom
+        } else {
+            bottom + PAD + CARD_H + PAD
+        };
+        let list_h = (screen.height - list_y - self.page.foot).max(HEAD_H);
+        self.list = Rect::new(left + PAD, list_y, list_w, list_h);
+        self.card = card;
     }
-
-    fn scroll_guide(&mut self, dx: f32, window: i64, touch: bool) -> bool {
-        if self.inside.is_none() {
-            return false;
-        }
-        let view = self.guide_area.w.max(TOUCH);
-        self.x.set_extent(self.span(window), view);
-        crate::page::scroll_by(&mut self.x, dx, touch)
-    }
-}
-
-pub(super) fn guide_events(model: &EpgModel, row: usize, now: i64) -> Vec<EpgEvent> {
-    model
-        .channel(row)
-        .map(|c| {
-            c.events
-                .iter()
-                .filter(|e| e.end > now)
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 impl LiveView {
@@ -181,484 +161,333 @@ impl LiveView {
         self.phone.is_some()
     }
 
-    fn phone_cells(&mut self, chips: usize) {
-        let now = self.now;
-        let Some(p) = self.phone.as_ref() else {
-            return;
-        };
-        let inside = p.inside;
-        let mut cells: Vec<Vec<Cell>> = vec![(0..chips).map(Cell::Chip).collect()];
-        let start = match inside {
-            Some(row) => {
-                let events = guide_events(&self.model, row, now);
-                let mut line: Vec<Cell> = vec![Cell::Back];
-                line.extend((0..events.len()).map(|b| Cell::Block(row, b)));
-                cells.push(line);
-                (1, 0)
-            }
-            None => {
-                for i in 0..self.model.count() {
-                    cells.push(vec![Cell::Channel(i)]);
-                }
-                (self.model.focus_row() + 1, 0)
-            }
-        };
-        if let Some(p) = self.phone.as_mut() {
-            p.page.sync(cells, start);
-        }
+    pub fn phone_scale(&self) -> f32 {
+        self.phone.as_ref().map_or(1.0, |p| p.page.screen.density)
     }
 
-    pub fn paint_phone(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        let lay = env.layout;
-        self.stacked = true;
-        self.anchor = lay.anchor_within(0.0, lay.h);
-        let sk = ui::skin();
-        crate::panel::show_backdrop(p, env);
-        self.hits.begin();
-        let chips = self.chip_count();
-        let labels: Vec<String> = (0..chips).map(|i| self.chip_label(i)).collect();
-        self.phone_cells(chips);
-        self.layout_phone(env, st, &labels);
-        self.draw_phone_chips(st, p, &sk, &labels);
-        self.show_phone_status(st, p);
-        let (area, card, inside) = match self.phone.as_ref() {
-            Some(p) => (p.guide_area, p.card_area, p.inside),
-            None => return,
-        };
-        self.geo.area = area;
-        self.geo.detail = None;
-        if self.loading {
-            ui::message(p, self.geo.x, area.y + 20.0, "Loading channels", "");
-        } else if self.model.count() == 0 {
-            let hint = if self.model.channel_count() == 0 {
-                "Scan for channels in Settings, Live TV"
-            } else {
-                "No channels in this group"
-            };
-            ui::message(p, self.geo.x, area.y + 20.0, "Nothing here yet.", hint);
-        } else {
-            self.layout_phone_cells(env, area);
-            if let Some(row) = inside {
-                self.draw_phone_guide(st, p, row, area, card);
-            }
-            self.draw_phone_channels(st, p, area);
-        }
-        self.draw_typed_number(st, p);
-    }
-
-    fn layout_phone_cells(&mut self, env: &Env, area: Rect) {
-        let Some(phone) = self.phone.as_mut() else {
-            return;
-        };
-        let top = phone.page.screen.safe[1];
-        let pad_top = (area.y - top).max(0.0);
-        let w = area.w;
-        let inside = phone.inside;
-        let now = self.now;
-        let model = &self.model;
-        let pps = PX_PER_MIN / 60.0;
-        if let Some(row) = inside {
-            let events = guide_events(model, row, now);
-            let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
-                phone_page::root(t, w);
-                if pad_top > 0.0 {
-                    t.spacer().flex(0.0).h(pad_top);
-                }
-                t.row()
-                    .w(w)
-                    .h(GUIDE_ROW_H)
-                    .gap(Space::None)
-                    .align(Align::Center);
-                t.custom(Cell::Back.id(), BACK_W, GUIDE_ROW_H).flex(0.0);
-                for (bi, e) in events.iter().enumerate() {
-                    let bw = (((e.end - e.start) as f32) * pps).max(TOUCH * 2.0);
-                    t.custom(Cell::Block(row, bi).id(), bw, GUIDE_ROW_H)
-                        .flex(0.0);
-                }
-                t.end();
-                t.end();
-            };
-            phone.page.layout(env, &mut build);
-            return;
-        }
-        let count = self.model.count();
-        let pitch = ROW_H + ROW_GAP;
-        let view = area.h.max(ROW_H);
-        let offset = phone.page.offset();
-        let total = if count == 0 {
-            0.0
-        } else {
-            count as f32 * pitch - ROW_GAP
-        };
-        let max = (total - view).max(0.0);
-        let offset = offset.clamp(0.0, max);
-        let first = ((offset / pitch).floor() as usize).min(count);
-        let shown = ((view / pitch).ceil() as usize).max(1) + 2;
-        let end = (first + shown).min(count);
-        let lead = if first == 0 {
-            0.0
-        } else {
-            first as f32 * pitch - ROW_GAP
-        };
-        let trail = if end >= count {
-            0.0
-        } else {
-            (count - end) as f32 * pitch - ROW_GAP
-        };
-        let _ = total;
-        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
-            phone_page::root(t, w);
-            if pad_top > 0.0 {
-                t.spacer().flex(0.0).h(pad_top);
-            }
-            if lead > 0.0 {
-                t.spacer().flex(0.0).h(lead);
-            }
-            for i in first..end {
-                let cell = Cell::Channel(i);
-                t.row().w(w).h(ROW_H).gap(Space::None).align(Align::Center);
-                t.custom(cell.id(), w, ROW_H).flex(1.0);
-                t.end();
-                if i + 1 < count {
-                    t.spacer().flex(0.0).h(ROW_GAP);
-                }
-            }
-            if trail > 0.0 {
-                t.spacer().flex(0.0).h(trail);
-            }
-            t.end();
-        };
-        phone.page.layout(env, &mut build);
-    }
-
-    fn layout_phone(&mut self, env: &Env, st: &mut Stage, labels: &[String]) {
-        let sk = ui::skin();
-        let Some(p) = self.phone.as_ref() else {
-            return;
-        };
-        let [left, top, _, bottom] = p.page.screen.safe;
-        let height = p.page.screen.height;
-        let inner = p.page.inner_w();
-        let reduced = env.settings.reduced;
-        let chip_y = top + PAD;
-        let chip_row = Rect::new(left + PAD, chip_y, inner, CHIP_H);
-        let inside = p.inside.is_some();
-        let card_h = if inside { CARD_H } else { 0.0 };
-        let card_y = height - bottom - PAD - card_h;
-        let list_y = chip_y + CHIP_H + 16.0;
-        let room = (card_y - 16.0 - list_y).max(GUIDE_ROW_H);
-        let rows = (((room + GUIDE_GAP) / (GUIDE_ROW_H + GUIDE_GAP)).floor() as usize).max(1);
-        let list_h = (rows as f32 * (GUIDE_ROW_H + GUIDE_GAP) - GUIDE_GAP).min(room);
-        let area = Rect::new(left + PAD, list_y, inner, list_h);
-        let card_area = Rect::new(left + PAD, card_y, inner, card_h);
-
-        self.geo = lp::geometry(&env.layout, false, ROW_H, ROW_GAP);
-        self.geo.x = left + PAD;
-        self.geo.w = inner;
-        self.geo.chips_y = chip_y;
-        self.geo.header_y = chip_y + CHIP_H + 2.0;
-        self.geo.area = area;
-        self.geo.row_h = if inside { GUIDE_ROW_H } else { ROW_H };
-        self.geo.gap = GUIDE_GAP;
-        self.geo.visible = rows;
-        self.geo.ch_w = NOW_W.min(inner * 0.22);
-        self.geo.grid_x = self.geo.x + self.geo.ch_w + 8.0;
-        self.geo.grid_w = (self.geo.x + inner - self.geo.grid_x).max(100.0);
-
-        let segments: Vec<Segment> = labels.iter().map(|l| Segment::new(l)).collect();
-        let selected = self.selected_chip();
-        let n = labels.len();
-        let view = area.w.max(TOUCH);
-        let span = p.span(self.model.window_secs()).max(view);
-
-        let mut seg = sk.theme.segmented;
-        seg.height = CHIP_H;
-        seg.text_size = CHIP_TEXT;
-        seg.track_pad = 0.0;
-        let cfg = SegmentedConfig {
-            overflow: Overflow::Scroll,
-            track: false,
-            ..Default::default()
-        };
-        let measures = measure_segments(&mut st.r, &sk, &segments, &cfg);
-        let chips_area = Rect::new(chip_row.x, chip_row.y, chip_row.w, CHIP_H);
-        let layout = layout_segments(&seg, &measures, chips_area, &cfg);
+    pub fn phone_touch(&mut self, phase: TouchPhase) {
         let Some(p) = self.phone.as_mut() else {
             return;
         };
-        p.guide_area = area;
-        p.card_area = card_area;
-        p.chip_row = chip_row;
-        if p.chips.len() != n {
-            let theme = sk.theme.with_reduced_motion(reduced);
-            p.chips = SegmentedState::new(&theme, n, selected);
-        }
-        let show_focus = self.chips_focus && self.focus_visible;
-        p.chips.set_selected(selected);
-        p.chips.sync_focus(show_focus.then_some(self.chip));
-        p.chips.fit(&layout);
-        let offset = p.chips.offset();
-        p.chip_draws = layout
-            .rects
-            .iter()
-            .enumerate()
-            .map(|(i, r)| {
-                let r = r.translate(-offset, 0.0);
-                let whole = r.x >= chip_row.x - 0.5 && r.right() <= chip_row.right() + 0.5;
-                (i, r, whole)
-            })
-            .collect();
-        p.chip_layout = Some(layout);
-        p.x.set_reduced(reduced);
-        p.x.set_extent(span, view);
-        if !p.x_fit {
-            p.x.scroll_to(0.0);
-            p.x_fit = true;
+        match phase {
+            TouchPhase::Started => {
+                p.page.touch(true);
+            }
+            TouchPhase::Ended => p.refresh_asked |= p.page.touch(false),
+            TouchPhase::Cancelled => {
+                p.page.touch(false);
+            }
+            TouchPhase::Moved => {}
         }
     }
 
-    fn draw_phone_chips(
-        &mut self,
-        st: &mut Stage,
-        p: &mut Painter,
-        sk: &glass_bench_ui::Skin,
-        labels: &[String],
-    ) {
-        let Some(phone) = self.phone.as_ref() else {
+    pub(super) fn fit_phone(&mut self) {
+        let Some(p) = self.phone.as_mut() else {
             return;
         };
-        let Some(layout) = &phone.chip_layout else {
+        p.arrange();
+        let (list, top) = (p.list, p.page.screen.safe[1]);
+        self.geo.x = list.x;
+        self.geo.w = list.w;
+        self.geo.area = list;
+        self.geo.detail = None;
+        self.geo.chips_y = top + CHIPS_TOP;
+        self.geo.header_y = list.y - STATUS_H - 6.0;
+        self.geo.ch_w = list.w;
+        self.geo.row_h = ROW_H;
+        self.geo.gap = ROW_GAP;
+        self.geo.visible = (((list.h + ROW_GAP) / (ROW_H + ROW_GAP)).floor() as usize).max(1);
+        self.model.set_window_secs(HORIZON_SECS + HISTORY_SECS);
+    }
+
+    pub(super) fn phone_scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) -> bool {
+        let Some(p) = self.phone.as_mut() else {
+            return false;
+        };
+        let k = p.page.scale().max(f32::EPSILON);
+        let at = Point {
+            x: at.x / k,
+            y: at.y / k,
+        };
+        self.idle = 0.0;
+        if at.y < p.list.y - STATUS_H {
+            let (Some(layout), Some(state)) = (&self.chip_layout, self.chip_state.as_mut()) else {
+                return false;
+            };
+            let before = state.offset();
+            state.pointer(
+                layout,
+                &Command::Scroll {
+                    at,
+                    dx: dx / k,
+                    dy: 0.0,
+                    touch,
+                },
+            );
+            return state.offset() != before;
+        }
+        if dx != 0.0 {
+            p.time_held = true;
+            return crate::page::scroll_by(&mut p.time, dx / k, touch);
+        }
+        p.page.scroll_or_pull(dy, touch)
+    }
+
+    fn follow_phone(&mut self) {
+        let Some(p) = self.phone.as_mut() else {
             return;
         };
-        let segments: Vec<Segment> = labels.iter().map(|l| Segment::new(l)).collect();
-        let mut skin = sk.clone();
-        skin.theme.segmented.height = CHIP_H;
-        skin.theme.segmented.text_size = CHIP_TEXT;
-        skin.theme.segmented.track_pad = 0.0;
-        let band = phone.chip_row.inflate(2.0);
-        for (i, r, whole) in &phone.chip_draws {
-            if *whole {
-                self.hits.item(*r, Some(band), 0, *i);
+        let start = self.model.window_start();
+        let end = (0..self.model.count())
+            .filter_map(|i| self.model.channel(i)?.events.last().map(|e| e.end))
+            .max()
+            .unwrap_or(start)
+            .max(self.model.now() + HISTORY_SECS)
+            .min(self.model.window_end());
+        let view = p.list.w;
+        p.time.set_extent((end - start) as f32 * PPS, view);
+        let now_x = (self.model.now() - start) as f32 * PPS;
+        if !p.time_held {
+            p.time.restore(ScrollSnapshot {
+                offset: now_x - view * LEAD,
+            });
+        }
+        let focus = (
+            self.model.focus_row(),
+            self.model.focus_time(),
+            self.chips_focus,
+        );
+        let before = p.seen_focus;
+        if before == Some(focus) || self.chips_focus {
+            return;
+        }
+        let (part, size) = if self.name_focus {
+            (0.0, HEAD_H)
+        } else {
+            (HEAD_H + STRIP_GAP, STRIP_H)
+        };
+        let top = focus.0 as f32 * (ROW_H + ROW_GAP) + part;
+        if (before.is_none() && focus.0 == 0) || p.page.reveal_span(top, size) {
+            p.seen_focus = Some(focus);
+        }
+        if before.is_some_and(|b| b.1 != focus.1)
+            && let Some(block) = self.model.focused_block()
+        {
+            let x0 = (block.start - start) as f32 * PPS;
+            let x1 = (block.end - start) as f32 * PPS;
+            let shown = p.time.target();
+            if x0 >= shown + view - TOUCH || x1 <= shown + TOUCH {
+                p.time_held = true;
+                p.time.scroll_to(x0 - view * LEAD);
             }
         }
-        p.push_clip(band);
-        segmented_control(p, &skin, &segments, layout, &phone.chips);
-        p.pop_clip();
-        let _ = st;
     }
 
-    fn show_phone_status(&mut self, st: &mut Stage, p: &mut Painter) {
-        let g = self.geo;
-        let inside = self.phone.as_ref().and_then(|p| p.inside);
-        let text = if !self.status.is_empty() {
-            self.status.clone()
-        } else if self.loading {
-            "Loading channels".to_string()
-        } else if let Some(row) = inside {
-            self.model
-                .channel(row)
-                .map(|c| format!("{} {}", c.number, c.name))
-                .unwrap_or_default()
-        } else {
-            tv_core::count::counted(self.model.count(), "channel")
-        };
-        st.live_cards
-            .status(p, Rect::new(g.x, g.header_y, g.w, 32.0), &text);
-    }
-
-    fn draw_phone_channels(&mut self, st: &mut Stage, p: &mut Painter, area: Rect) {
+    pub(super) fn paint_phone(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
+        crate::panel::show_backdrop(p, env);
+        self.follow_phone();
         let Some(mut phone) = self.phone.take() else {
             return;
         };
-        let skin = card_skin();
-        let focus_on = self.focus_visible && !self.chips_focus;
-        let focus_row = self.model.focus_row();
-        let now = self.now;
-        let pending = self.guide_busy;
+        let k = phone.page.screen.density / env.layout.scale;
+        let count = if self.loading { 0 } else { self.model.count() };
+        let mut cells = vec![Vec::new()];
+        cells.extend((0..count).map(|i| vec![Cell::Channel(i)]));
+        phone.page.sync(cells, (0, 0));
+        self.layout_phone(env, &mut phone, count);
+        self.draw_phone_rows(p, &mut phone);
         let model = &self.model;
+        phone.page.clipped(p, &mut |p| {
+            for (i, _) in phone.channel_heads() {
+                if let (Some(tile), Some(c)) = (
+                    phone.page.placed(crate::live_rows::TILE.index(i as u32)),
+                    model.channel(i),
+                ) {
+                    crate::live_paint::show_logo(st, p, tile, c);
+                }
+            }
+        });
+        self.frame_rows = phone.page.targets().len();
+        for &(row, block, r) in &phone.blocks {
+            let at = Rect::new(r.x * k, r.y * k, r.w * k, r.h * k);
+            let list = phone.list;
+            let clip = Rect::new(list.x * k, list.y * k, list.w * k, list.h * k);
+            self.hits.item(at, Some(clip), row + 1, block + 1);
+        }
+        p.push_scale_about(0.0, 0.0, k);
+        self.draw_group_chips(st, p, env, Some(k));
+        if phone.page.pulled() > 0.0 {
+            let text = if phone.page.pull_armed() {
+                "Release to refresh the guide"
+            } else {
+                "Pull to refresh the guide"
+            };
+            let at = Rect::new(self.geo.x + 6.0, self.geo.header_y, self.geo.w, STATUS_H);
+            st.live_cards.status(p, at, text);
+        } else {
+            self.show_status(st, p);
+        }
+        if count > 0 {
+            self.draw_phone_card(st, p, phone.card, k);
+        }
+        self.draw_typed_number(st, p);
+        p.pop_transform();
+        self.phone = Some(phone);
+    }
+
+    fn layout_phone(&mut self, env: &Env, phone: &mut PhoneLive, count: usize) {
+        let w = phone.list.w;
+        let pitch = ROW_H + ROW_GAP;
+        let total = (count as f32 * pitch - ROW_GAP).max(0.0);
+        let offset = phone.page.offset().min((total - phone.list.h).max(0.0));
+        let first = ((offset / pitch).floor() as usize).min(count);
+        let end = (first + (phone.list.h / pitch).ceil() as usize + 1).min(count);
+        let empty = if self.loading {
+            Some(("Loading channels", ""))
+        } else if count > 0 {
+            None
+        } else if self.model.channel_count() == 0 {
+            Some((
+                "Nothing here yet.",
+                "Scan for channels in Settings, Live TV",
+            ))
+        } else {
+            Some(("Nothing here yet.", "No channels in this group"))
+        };
+        let model = &self.model;
+        phone
+            .page
+            .layout(env, &mut |t: &mut Tree, _: &Responses, _: &Query| {
+                phone_page::root(t, w);
+                if let Some((title, hint)) = empty {
+                    phone_page::space(t, PAD);
+                    phone_page::label(t, title, 22.0, w);
+                    phone_page::soft(t, hint, 16.0, w);
+                }
+                if first > 0 {
+                    phone_page::space(t, first as f32 * pitch);
+                }
+                for i in first..end {
+                    let Some(c) = model.channel(i) else {
+                        continue;
+                    };
+                    t.col()
+                        .id(Cell::Channel(i).id())
+                        .w(w)
+                        .h(ROW_H)
+                        .flex(0.0)
+                        .gap(Space::None)
+                        .align(Align::Start);
+                    crate::live_rows::phone_head(t, i, c, w, HEAD_H);
+                    t.end();
+                    if i + 1 < count {
+                        phone_page::space(t, ROW_GAP);
+                    }
+                }
+                if end < count {
+                    phone_page::space(t, (count - end) as f32 * pitch - ROW_GAP);
+                }
+                t.end();
+            });
+    }
+
+    fn draw_phone_rows(&mut self, p: &mut Painter, phone: &mut PhoneLive) {
+        let mut skin = ui::skin();
+        let epg = &mut skin.theme.epg;
+        epg.title_size = 16.0;
+        epg.time_size = 13.0;
+        epg.title_dy = 10.0;
+        epg.time_dy = 34.0;
+        epg.block_pad = 10.0;
+        epg.min_text_w = 48.0;
+        epg.min_time_w = 100.0;
+        let model = &self.model;
+        let pending = self.guide_busy;
+        let now = self.now;
+        let lit = self.focus_visible && !self.chips_focus;
+        let (focus_row, focus_time, on_name) =
+            (model.focus_row(), model.focus_time(), self.name_focus);
+        let offset = phone.time.offset();
+        let start = model.window_start();
+        let window = phone.page.window();
+        let blocks = &mut phone.blocks;
+        blocks.clear();
         phone.page.paint(
             p,
             &mut self.hits,
             &mut |p, cell, _at, r| {
-                let Cell::Channel(i) = cell else {
-                    return;
-                };
+                let Cell::Channel(i) = cell;
                 let Some(c) = model.channel(i) else {
                     return;
                 };
-                let focused = focus_on && i == focus_row;
-                { crate::live_rows::draw_phone_channel(p, &skin, r, c, now, pending, focused) };
-            },
-            &mut |p, _targets| {
-                if focus_on {
-                    let _ = (p, focus_row);
+                let head = Rect::new(r.x, r.y, r.w, HEAD_H);
+                ui::look().fill(p, head, CARD_RADIUS, glass_bench_ui::Tone::Paper, 0.10);
+                if lit && on_name && i == focus_row {
+                    glass_bench_ui::focus_ring(p, &skin, head, CARD_RADIUS, 1.0);
                 }
-            },
-        );
-        self.frame_rows = phone.page.targets().len();
-        self.phone = Some(phone);
-        let _ = st;
-    }
-
-    fn draw_phone_guide(&mut self, st: &mut Stage, p: &mut Painter, row: usize, area: Rect, card: Rect) {
-        let Some(c) = self.model.channel(row).cloned() else {
-            return;
-        };
-        let skin = ui::skin();
-        let events = guide_events(&self.model, row, self.now);
-        let m = &self.model;
-        let pps = PX_PER_MIN / 60.0;
-        let focused = self.phone_block_focus();
-        let focus_on = self.focus_visible;
-        let now = self.now;
-        let Some(mut phone) = self.phone.take() else {
-            return;
-        };
-        let offset = phone.x.offset();
-        let grid = Rect::new(self.geo.grid_x, area.y, self.geo.grid_w, area.h);
-        let window_start = m.window_start();
-        let now_x = grid.x + ((m.now() - window_start) as f32 * pps) - offset;
-        phone.page.paint(
-            p,
-            &mut self.hits,
-            &mut |p, cell, _at, r| match cell {
-                Cell::Back => {
-                    ui::pill(st, p, r.x, r.y + r.h * 0.5 - 22.0, 44.0, "Back", focus_on);
-                }
-                Cell::Block(_, bi) => {
-                    let Some(e) = events.get(bi) else {
-                        return;
+                let strip = Rect::new(r.x, head.bottom() + STRIP_GAP, r.w, STRIP_H);
+                let seen_top = strip.y.max(window.y);
+                let seen_h = (strip.bottom().min(window.bottom()) - seen_top).max(0.0);
+                p.push_clip(strip);
+                for (bi, b) in model.blocks(i).iter().enumerate() {
+                    let x0 = strip.x + (b.start - start) as f32 * PPS - offset;
+                    let x1 = strip.x + (b.end - start) as f32 * PPS - offset;
+                    let left = x0.max(strip.x);
+                    let right = x1.min(strip.right());
+                    if right - left < 1.0 {
+                        continue;
+                    }
+                    let br = Rect::new(left + 1.0, strip.y, (right - left - 2.0).max(1.0), STRIP_H);
+                    let focused =
+                        !on_name && i == focus_row && focus_time >= b.start && focus_time < b.end;
+                    let (title, time) = crate::live_paint::block_text(c, b, pending);
+                    let progress = match b.kind {
+                        BlockKind::Event(e) => c.events[e].progress_at(now),
+                        BlockKind::NoGuide => None,
                     };
-                    let x = grid.x + ((e.start - window_start) as f32 * pps) - offset;
-                    let br = Rect::new(x, area.y, r.w, r.h);
-                    p.push_clip(grid);
-                    let lit = focused == Some(bi) && focus_on;
                     glass_bench_ui::epg_block(
                         p,
                         &skin,
                         br,
                         &glass_bench_ui::EpgBlockSpec {
-                            title: &e.title,
-                            time: &format!(
-                                "{} to {}",
-                                crate::live::local_hm(e.start),
-                                crate::live::local_hm(e.end)
-                            ),
-                            progress: e.progress_at(now),
-                            empty: false,
-                            focused: lit,
-                            focus: if lit { 1.0 } else { 0.0 },
-                            clip: grid,
+                            title: &title,
+                            time: &time,
+                            progress,
+                            empty: b.kind == BlockKind::NoGuide,
+                            focused,
+                            focus: if focused && lit { 1.0 } else { 0.0 },
+                            clip: strip,
                         },
                     );
-                    p.pop_clip();
+                    if seen_h > 0.0 {
+                        blocks.push((i, bi, Rect::new(left, seen_top, right - left, seen_h)));
+                    }
                 }
-                _ => {}
-            },
-            &mut |p, _t| {
-                p.push_clip(grid);
-                if events.is_empty() {
-                    ui::message(
+                let now_x = strip.x + (now - start) as f32 * PPS - offset;
+                if (strip.x..strip.right()).contains(&now_x) {
+                    glass_bench_ui::epg_now_line(
                         p,
-                        grid.x + 8.0,
-                        grid.y + 8.0,
-                        "No guide data for this channel",
-                        "Refresh the guide to read it from the air",
+                        now_x,
+                        strip.y,
+                        strip.bottom(),
+                        crate::theme::Hue::LiveNow.color(),
                     );
                 }
-                glass_bench_ui::epg_now_line(
-                    p,
-                    now_x,
-                    area.y,
-                    area.bottom(),
-                    crate::theme::Hue::LiveNow.color(),
-                );
                 p.pop_clip();
             },
+            &mut |_, _| {},
         );
-        self.phone = Some(phone);
-        if card.h > 0.0 {
-            self.draw_phone_card(st, p, card, &c, row);
-        }
     }
 
-    fn phone_block_focus(&self) -> Option<usize> {
-        let p = self.phone.as_ref()?;
-        match p.page.focused() {
-            Some(Cell::Block(_, b)) => Some(b),
-            _ => None,
-        }
-    }
-
-    fn draw_phone_card(
-        &mut self,
-        st: &mut Stage,
-        p: &mut Painter,
-        r: Rect,
-        c: &tv_core::epg::EpgChannel,
-        row: usize,
-    ) {
-        let k = self
-            .phone
-            .as_ref()
-            .map(|ph| ph.page.screen.density / self.io.env.layout.scale)
-            .unwrap_or(1.0);
-        p.push_scale_about(0.0, 0.0, k);
-        st.live_cards.phone_card(p, r, c, self.now, self.guide_busy);
-        p.pop_transform();
-        let hr = Rect::new(r.x * k, r.y * k, r.w * k, r.h * k);
-        self.hits.item(hr, None, 0, 97);
-        let _ = row;
-    }
-
-    fn phone_block_focus(&self) -> Option<usize> {
-        let p = self.phone.as_ref()?;
-        match p.page.focused() {
-            Some(Cell::Block(_, b)) => Some(b),
-            _ => None,
-        }
-    }
-
-    fn phone_row_window(&self) -> LiveWindow {
-        let area = self.geo.area;
-        let row_h = self.geo.row_h;
-        let gap = self.geo.gap;
-        let pitch = row_h + gap;
-        let inside = self.phone.as_ref().and_then(|p| p.inside);
-        let count = match inside {
-            Some(row) => guide_events(&self.model, row, self.now).len(),
-            None => self.model.count(),
+    fn draw_phone_card(&mut self, st: &mut Stage, p: &mut Painter, r: Rect, k: f32) {
+        let Some(c) = self.model.focused_channel() else {
+            return;
         };
-        let offset = self.phone.as_ref().map(|p| p.page.offset()).unwrap_or(0.0);
-        let first = ((offset / pitch).floor() as usize).min(count);
-        let visible = (((area.h + gap) / pitch).floor() as usize).max(1);
-        let end = (first + visible + 1).min(count);
-        let focus = if inside.is_some() {
-            self.phone_block_focus().map(|b| b + 1)
-        } else {
-            (self.focus_visible && !self.chips_focus).then_some(self.model.focus_row())
-        };
-        LiveWindow {
-            first,
-            end,
-            offset,
-            row_h,
-            gap,
-            focus,
-            current: None,
-            reduced: false,
-        }
-    }
-
-    pub fn phone_type_digit(&mut self, c: char) -> bool {
-        if self.phone.as_ref().is_some_and(|p| p.inside.is_some()) {
-            return false;
-        }
-        self.type_digit(c)
+        let event = self.model.focused_event();
+        ui::look().fill(p, r, CARD_RADIUS, glass_bench_ui::Tone::Paper, 0.10);
+        st.live_cards
+            .phone_card(p, r.inflate(-12.0), c, event, self.now, self.guide_busy);
+        let at = Rect::new(r.x * k, r.y * k, r.w * k, r.h * k);
+        self.hits.item(at, None, self.model.focus_row() + 1, 0);
     }
 }
-
-pub(super) fn guide_events(model: &EpgModel, row: usize, now: i64) -> Vec<EpgEvent> {
-    model
-        .channel(row)
-        .</table>

@@ -2,7 +2,6 @@ use super::*;
 
 impl LiveView {
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        let lay = env.layout;
         self.fit(env);
         if self.phone.is_some() {
             self.sync_grid();
@@ -12,7 +11,7 @@ impl LiveView {
         self.follow_focus();
         crate::panel::show_backdrop(p, env);
         self.hits.begin();
-        self.draw_group_chips(st, p, env);
+        self.draw_group_chips(st, p, env, None);
         self.show_status(st, p);
         if self.loading {
             ui::message(
@@ -63,9 +62,23 @@ impl LiveView {
         self.draw_typed_number(st, p);
     }
 
-    pub(super) fn draw_group_chips(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
+    pub(super) fn draw_group_chips(
+        &mut self,
+        st: &mut Stage,
+        p: &mut Painter,
+        env: &Env,
+        phone: Option<f32>,
+    ) {
         let g = self.geo;
-        let skin = ui::skin();
+        let k = phone.unwrap_or(1.0);
+        let mut skin = ui::skin();
+        if phone.is_some() {
+            skin.theme.segmented.height = crate::phone_page::TOUCH;
+            skin.theme.segmented.text_size = super::phone::CHIP_TEXT;
+            skin.theme.segmented.pad = crate::phone_page::PAD;
+            skin.theme.segmented.gap = crate::phone_page::PAD * 0.5;
+            skin.theme.segmented.track_pad = 0.0;
+        }
         let n = self.chip_count();
         let labels: Vec<String> = (0..n).map(|i| self.chip_label(i)).collect();
         let segments: Vec<Segment> = labels.iter().map(|l| Segment::new(l)).collect();
@@ -90,7 +103,11 @@ impl LiveView {
         };
         state.set_selected(selected);
         state.sync_focus(show_focus.then_some(self.chip));
-        state.fit(&layout);
+        let fitted = (selected, show_focus.then_some(self.chip));
+        if phone.is_none() || self.chip_fitted != Some(fitted) {
+            state.fit(&layout);
+            self.chip_fitted = Some(fitted);
+        }
         let offset = state.offset();
         let band = layout.viewport.inflate(2.0);
         self.chip_band = band;
@@ -107,10 +124,12 @@ impl LiveView {
             .collect();
         for (i, r, whole) in &self.chip_draws {
             if *whole {
-                self.hits.item(*r, Some(band), 0, *i);
+                let scaled = |r: Rect| Rect::new(r.x * k, r.y * k, r.w * k, r.h * k);
+                self.hits.item(scaled(*r), Some(scaled(band)), 0, *i);
             }
         }
         segmented_control(p, &skin, &segments, &layout, state);
+        self.chip_layout = Some(layout);
     }
 
     pub(super) fn show_status(&mut self, st: &mut Stage, p: &mut Painter) {
@@ -411,7 +430,7 @@ impl LiveView {
             return false;
         }
         self.chips_focus = false;
-        self.name_focus = col == 0 && !self.list_mode();
+        self.name_focus = col == 0 && self.on_grid();
         if col == 0 {
             self.model.jump_to_row(idx);
         } else {

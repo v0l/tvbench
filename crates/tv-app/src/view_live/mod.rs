@@ -71,6 +71,8 @@ pub struct LiveView {
     pub chip_draws: Vec<(usize, Rect, bool)>,
     pub chip_band: Rect,
     chip_state: Option<SegmentedState>,
+    chip_layout: Option<glass_bench_ui::SegmentedLayout>,
+    chip_fitted: Option<(usize, Option<usize>)>,
     pub force_list: bool,
     pub programmes_row: Option<usize>,
     pub prog_sel: usize,
@@ -159,6 +161,8 @@ impl LiveView {
             chip_draws: Vec::new(),
             chip_band: Rect::new(0.0, 0.0, 0.0, 0.0),
             chip_state: None,
+            chip_layout: None,
+            chip_fitted: None,
             force_list: false,
             programmes_row: None,
             prog_sel: 0,
@@ -229,12 +233,19 @@ impl LiveView {
         self.name_focus = false;
         if was_following {
             self.model.follow_now();
+            if let Some(p) = self.phone.as_mut() {
+                p.follow_now();
+            }
         }
         self.sync_grid();
     }
 
     pub fn list_mode(&self) -> bool {
         self.stacked || self.force_list
+    }
+
+    fn on_grid(&self) -> bool {
+        self.phone.is_some() || !self.list_mode()
     }
 
     pub fn group_chips(&self) -> usize {
@@ -343,7 +354,7 @@ impl LiveView {
         let row = self.model.focus_row();
         let blocks = self.model.blocks(row);
         self.grid.set_row_len(row + 1, blocks.len() + 1);
-        let at = if self.list_mode() || self.name_focus {
+        let at = if !self.on_grid() || self.name_focus {
             0
         } else {
             blocks
@@ -358,7 +369,8 @@ impl LiveView {
     fn fit(&mut self, env: &Env) {
         let lay = env.layout;
         self.anchor = crate::ui::scroll_anchor();
-        self.stacked = lay.stacked();
+        self.sync_phone(env);
+        self.stacked = lay.stacked() || self.phone.is_some();
         let list = self.list_mode();
         self.geo = if list {
             lp::geometry(&lay, false, lp::LIST_ROW_H, lp::LIST_GAP)
@@ -375,25 +387,16 @@ impl LiveView {
         if self.chip >= self.chip_count() {
             self.chip = self.chip_count() - 1;
         }
-        self.sync_phone(env);
+        self.fit_phone();
     }
 
     fn sync_phone(&mut self, env: &Env) {
-        let lay = env.layout;
-        let Some(screen) = crate::layout::phone_of(&lay, &env.screen) else {
-            if self.phone.take().is_some() {
-                log::info!("live layout tv {}x{}", lay.w * lay.scale, lay.h * lay.scale);
-            }
-            return;
-        };
-        match &mut self.phone {
-            Some(p) => {
-                *crate::phone_page::HasScreen::screen_mut(p.as_mut()) = screen;
-            }
-            None => {
-                log::info!("live layout phone {screen:?}");
-                self.phone = Some(Box::new(phone::PhoneLive::new(screen)));
-            }
+        let was = self.phone.is_some();
+        crate::phone_page::switch(&mut self.phone, env, "live", phone::PhoneLive::new);
+        if !was && self.phone.is_some() {
+            self.programmes_row = None;
+            self.panel = None;
+            self.chip_fitted = None;
         }
     }
 

@@ -2,18 +2,23 @@
 mod phone;
 
 use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
+use glass_bench_core::input::TouchPhase;
+use glass_bench_paint::Item;
 use phone::{PHONES, Phone};
-use tv_app::view_live::phone::{self as pl, Cell};
+use tv_app::view_live::LiveView;
+use tv_app::view_live::phone::PhoneLive;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
 use tv_core::media::MediaId;
 
 const T0: i64 = 1_800_000_000;
+const COUNT: usize = 60;
 
 fn channels(n: usize) -> Vec<EpgChannel> {
     (1..=n)
         .map(|i| {
             let mut c = EpgChannel::new(
-                MediaId::new("demo", format!("ch-{i}")),
+                MediaId::new("demo", format!("channel-{i}")),
                 i as u32,
                 &format!("Channel {i}{}", if i % 3 == 0 { " HD" } else { "" }),
             );
@@ -21,12 +26,8 @@ fn channels(n: usize) -> Vec<EpgChannel> {
             c.guide_loaded = true;
             let mut t = T0 - 1800;
             let mut events = Vec::new();
-            while t < T0 + 3 * 3600 {
-                events.push(EpgEvent::new(
-                    t,
-                    t + 1800,
-                    &format!("Programme {i} {}", (t / 1800) % 7),
-                ));
+            for k in 0..12 {
+                events.push(EpgEvent::new(t, t + 1800, &format!("Programme {i}.{k}")));
                 t += 1800;
             }
             c.events = events;
@@ -37,8 +38,7 @@ fn channels(n: usize) -> Vec<EpgChannel> {
 
 fn open(w: f32, h: f32, density: f32, safe: [f32; 4]) -> Phone {
     let mut p = Phone::new(w, h, density, safe);
-    p.app.wait_loaded();
-    let model = EpgModel::new(channels(60), T0 + 600, 3 * 3600);
+    let model = EpgModel::new(channels(COUNT), T0 + 600, 3 * 3600);
     p.app.open_live_with_model(model);
     p.app
         .live_view_mut()
@@ -48,214 +48,284 @@ fn open(w: f32, h: f32, density: f32, safe: [f32; 4]) -> Phone {
     p
 }
 
-fn targets(p: &Phone) -> Vec<(Cell, glass_bench_core::geom::Rect)> {
-    p.app
-        .live_view()
-        .unwrap()
-        .phone
-        .as_ref()
-        .map(|ph| ph.targets().to_vec())
-        .unwrap_or_default()
+fn view(p: &Phone) -> &LiveView {
+    p.app.live_view().unwrap()
 }
 
-fn rows(p: &Phone) -> Vec<(usize, glass_bench_core::geom::Rect)> {
-    targets(p)
-        .into_iter()
-        .filter_map(|(c, r)| match c {
-            Cell::Channel(i) => Some((i, r)),
+fn live(p: &Phone) -> &PhoneLive {
+    view(p).phone.as_deref().expect("phone live layout")
+}
+
+fn block(p: &Phone, row: usize, nth: usize) -> Rect {
+    live(p)
+        .blocks()
+        .iter()
+        .filter(|b| b.0 == row)
+        .nth(nth)
+        .unwrap_or_else(|| panic!("no block {nth} in row {row}"))
+        .2
+}
+
+fn texts(p: &mut Phone) -> Vec<(String, f32)> {
+    p.st.begin_frame(1.0 / 60.0);
+    let painter = p.app.paint(&mut p.st, p.w, p.h);
+    painter
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Text(t) if t.inked() => Some((t.text.clone(), t.style.size)),
             _ => None,
         })
         .collect()
 }
 
 #[test]
-fn a_phone_channel_row_is_full_width_and_finger_sized() {
+fn a_phone_channel_row_is_full_width_finger_sized_and_has_its_own_programme_strip() {
     for (w, h, density, safe) in PHONES {
         let p = open(w, h, density, safe);
-        let dw = w / density;
-        let dh = h / density;
-        let list = rows(&p);
-        assert!(!list.is_empty(), "{w}x{h}: no channel rows");
-        let (_, r) = list[0];
-        assert!(
-            r.h >= 56.0,
-            "{w}x{h} dp: row is {} high, want 56+",
-            r.h
-        );
-        assert!(
-            r.w >= dw - safe[0] - safe[2] - 40.0,
-            "{w}x{h}: row is {} wide of {} dp",
-            r.w,
-            dw
-        );
-        assert!(
-            r.x >= safe[0] - 0.5 && r.right() <= dw - safe[2] + 0.5,
-            "{w}x{h}: row {r:?} crosses a side inset"
-        );
-        assert!(r.h >= glass_bench_core::scale::MIN_TOUCH_DP, "{w}x{h}");
-        assert!(dh > safe[1] + safe[3]);
-    }
-}
-
-#[test]
-fn the_tag_row_is_a_scrollable_chip_strip_not_a_clipped_line() {
-    for (w, h, density, safe) in [PHONES[0], PHONES[1], PHONES[4]] {
-        let p = open(w, h, density, safe);
-        let view = p.app.live_view().unwrap();
-        let phone = view.phone.as_ref().unwrap();
-        assert!(
-            phone.chip_draws().len() > 3,
-            "{w}x{h}: {} chips",
-            phone.chip_draws().len()
-        );
-        for (_, r, _) in phone.chip_draws() {
-            assert!(r.w > 40.0, "{w}x{h}: chip only {} wide", r.w);
+        let (dw, dh) = (w / density, h / density);
+        let area = live(&p).list_area();
+        let heads = live(&p).channel_heads();
+        assert!(!heads.is_empty(), "{w}x{h}: no channel rows");
+        for (_, r) in &heads {
+            assert!(r.h >= 56.0, "{w}x{h}: row is {} high", r.h);
+            assert!((r.w - area.w).abs() < 0.5, "{w}x{h}: row {r:?} in {area:?}");
         }
-        let some_cut = phone.chip_draws().iter().find(|(_, _, whole)| !*whole);
-        assert!(some_cut.is_some() || phone.chip_draws().len() <= 4, "{w}x{h}: chips not scrolling");
+        if dh > dw {
+            assert!(
+                area.w >= dw - safe[0] - safe[2] - 33.0,
+                "{w}x{h}: list is {} wide of {dw}",
+                area.w
+            );
+        }
+        assert!(
+            area.x >= safe[0] && area.right() <= dw - safe[2],
+            "{area:?}"
+        );
+        let strip = block(&p, 0, 0);
+        assert!(strip.h >= 48.0, "{w}x{h}: programme is {} high", strip.h);
+        assert!(strip.y >= heads[0].1.bottom() - 0.5);
     }
 }
 
 #[test]
-fn the_live_screen_at_phone_size_has_a_finger_sized_guide_with_horizontal_fling() {
+fn the_list_and_the_now_card_never_overlap_or_leave_the_screen() {
+    for (w, h, density, safe) in PHONES {
+        let p = open(w, h, density, safe);
+        let (dw, dh) = (w / density, h / density);
+        let (list, card) = (live(&p).list_area(), live(&p).card_area());
+        assert!(
+            list.bottom() <= card.y || list.right() <= card.x,
+            "{w}x{h}: list {list:?} under card {card:?}"
+        );
+        assert!(card.right() <= dw - safe[2] && card.bottom() <= dh - safe[3]);
+        assert!(card.h >= 120.0 && card.w >= 220.0, "{w}x{h}: card {card:?}");
+        for b in live(&p).blocks() {
+            assert!(b.2.x >= list.x - 0.5 && b.2.right() <= list.right() + 0.5);
+            assert!(b.2.bottom() <= list.bottom() + 0.5, "{w}x{h}: {b:?}");
+        }
+    }
+}
+
+#[test]
+fn the_tags_are_their_own_chip_row_and_a_finger_drag_scrolls_it() {
+    for (w, h, density, safe) in [PHONES[0], PHONES[1], PHONES[2], PHONES[4]] {
+        let mut p = open(w, h, density, safe);
+        let draws = view(&p).chip_draws.clone();
+        assert!(draws.iter().all(|d| d.1.h >= 44.0), "{draws:?}");
+        assert!(draws[0].1.bottom() <= live(&p).list_area().y);
+        assert!(draws.iter().any(|d| !d.2), "{w}x{h}: the chips all fit");
+        let first = draws[0].1;
+        let y = first.y + first.h * 0.5;
+        p.drag((w / density * 0.8, y), (w / density * 0.2, y));
+        p.frames(3);
+        let after = view(&p).chip_draws[0].1.x;
+        assert!(after < first.x - 40.0, "{w}x{h}: {} -> {after}", first.x);
+    }
+}
+
+#[test]
+fn a_sideways_fling_moves_the_guide_in_time_and_carries_on() {
     let (w, h, density, safe) = PHONES[0];
     let mut p = open(w, h, density, safe);
-    p.app.press(Key::Select);
-    p.frames(4);
-    let view = p.app.live_view().unwrap();
-    assert!(
-        view.phone.as_ref().unwrap().guide_row().is_some(),
-        "Select did not open the guide"
-    );
-    let area = view.phone.as_ref().unwrap().guide_area();
-    assert!(area.h >= 60.0, "guide area only {} high", area.h);
-    let blocks: Vec<(Cell, _)> = targets(&p)
+    let strip = block(&p, 1, 0);
+    let y = strip.y + strip.h * 0.5;
+    let before = live(&p).time_offset();
+    p.drag((330.0, y), (130.0, y));
+    let at_release = live(&p).time_offset();
+    assert!(at_release > before + 100.0, "{before} -> {at_release}");
+    p.frames(30);
+    let coasted = live(&p).time_offset();
+    assert!(coasted > at_release + 20.0, "{at_release} -> {coasted}");
+    assert_eq!(live(&p).list_offset(), 0.0);
+    p.frames(120);
+    let rest = live(&p).time_offset();
+    p.frames(30);
+    assert_eq!(live(&p).time_offset(), rest, "the fling never settles");
+}
+
+#[test]
+fn a_vertical_fling_scrolls_the_channels_and_reaches_the_last_one_above_the_card() {
+    let (w, h, density, safe) = PHONES[0];
+    let mut p = open(w, h, density, safe);
+    let time = live(&p).time_offset();
+    p.drag((200.0, 500.0), (200.0, 300.0));
+    let at_release = live(&p).list_offset();
+    assert!(at_release > 100.0, "{at_release}");
+    p.frames(30);
+    assert!(live(&p).list_offset() > at_release + 20.0);
+    assert_eq!(live(&p).time_offset(), time);
+    for _ in 0..40 {
+        p.drag((200.0, 560.0), (200.0, 180.0));
+        p.frames(6);
+    }
+    p.frames(60);
+    let list = live(&p).list_area();
+    let last = live(&p)
+        .channel_heads()
         .into_iter()
-        .filter(|(c, _)| matches!(c, Cell::Block(..)))
-        .collect();
-    assert!(!blocks.is_empty(), "no guide blocks laid out");
-    let (_, first) = blocks[0];
-    assert!(first.h >= 48.0, "guide block {} high", first.h);
-    for (_, b) in &blocks {
-        assert!(b.w >= 48.0, "guide block only {} wide", b.w);
+        .find(|(i, _)| *i == COUNT - 1)
+        .expect("last channel laid out");
+    assert!(
+        last.1.y >= list.y && last.1.bottom() <= list.bottom(),
+        "{last:?}"
+    );
+}
+
+#[test]
+fn a_tap_on_a_later_programme_shows_it_on_the_now_card() {
+    let (w, h, density, safe) = PHONES[0];
+    let mut p = open(w, h, density, safe);
+    let later = block(&p, 1, 2);
+    p.tap_rect(later);
+    assert_eq!(view(&p).model.focus_row(), 1);
+    let title = view(&p).model.focused_event().unwrap().title.clone();
+    assert_ne!(title, "Programme 2.1");
+    assert!(view(&p).panel.is_none());
+    assert!(p.app.playing.is_none());
+    assert!(
+        texts(&mut p)
+            .iter()
+            .any(|(t, size)| *size >= 22.0 && t.contains(&title)),
+        "{title} is not on the card"
+    );
+}
+
+#[test]
+fn a_tap_on_a_channel_or_its_current_programme_tunes_it() {
+    let (w, h, density, safe) = PHONES[0];
+    for head in [true, false] {
+        let mut p = open(w, h, density, safe);
+        p.app.use_fake_player();
+        let at = if head {
+            live(&p).channel_heads()[1].1
+        } else {
+            block(&p, 1, 1)
+        };
+        p.tap_rect(at);
+        assert_eq!(view(&p).model.focus_row(), 1, "head={head}");
+        p.app.start_playback_for_scene_wait();
+        assert!(
+            p.app.playing.is_some(),
+            "head={head} {:?}",
+            p.app.toast_text()
+        );
     }
-    let before = view.phone.as_ref().unwrap().x_offset();
-    p.drag((area.x + area.w * 0.8, area.y + area.h * 0.5), (area.x + area.w * 0.3, area.y + area.h * 0.5));
-    p.frames(1);
-    let at_release = p.app.live_view().unwrap().phone.as_ref().unwrap().x_offset();
-    assert!(at_release > before, "a drag did not move the guide ({before} -> {at_release})");
-    p.frames(40);
-    let coasted = p.app.live_view().unwrap().phone.as_ref().unwrap().x_offset();
-    assert!(
-        coasted > at_release + 10.0,
-        "the fling did not carry on: {at_release} -> {coasted}"
-    );
 }
 
 #[test]
-fn the_now_playing_card_is_readable_at_phone_size() {
-    let (w, h, density, safe) = PHONES[0];
-    let mut p = open(w, h, density, safe);
-    p.app.press(Key::Select);
-    p.frames(4);
-    let view = p.app.live_view().unwrap();
-    let card = view.phone.as_ref().unwrap().card_area();
-    let dw = w / density;
-    assert!(
-        card.h >= 120.0,
-        "card is {} high, want room for title, time and line",
-        card.h
-    );
-    assert!(card.w >= dw - safe[0] - safe[2] - 40.0, "card is {} wide", card.w);
-    p.st.begin_frame(1.0 / 60.0);
-    let painter = p.app.paint(&mut p.st, p.w, p.h);
-    let texts: Vec<(String, f32)> = painter
-        .items
-        .iter()
-        .filter_map(|i| match i {
-            glass_bench_paint::Item::Text(t) if t.inked() => {
-                Some((t.text.clone(), t.style.size))
-            }
-            _ => None,
-        })
-        .collect();
-    let big: Vec<String> = texts
-        .iter()
-        .filter(|(_, s)| *s >= 22.0)
-        .map(|(t, _)| t.clone())
-        .collect();
-    assert!(
-        big.iter().any(|t| t.contains("Channel 1")),
-        "no readable channel name on the card: {big:?}"
-    );
-    assert!(
-        big.iter().any(|t| t.contains("Programme")),
-        "no readable programme title on the card: {big:?}"
-    );
+fn the_now_card_is_readable_at_every_phone_size() {
+    for (w, h, density, safe) in PHONES {
+        let mut p = open(w, h, density, safe);
+        let drawn = texts(&mut p);
+        for want in ["Channel 1", "Programme 1.1"] {
+            assert!(
+                drawn.iter().any(|(t, s)| *s >= 18.0 && t.contains(want)),
+                "{w}x{h}: {want} not readable"
+            );
+        }
+        assert!(drawn.iter().all(|(_, s)| *s >= 12.0), "{w}x{h}: {drawn:?}");
+    }
 }
 
 #[test]
-fn a_tap_on_a_channel_opens_its_guide_and_back_returns() {
+fn pulling_the_list_down_at_the_top_reads_the_guide_again() {
     let (w, h, density, safe) = PHONES[0];
     let mut p = open(w, h, density, safe);
-    let list = rows(&p);
-    let (_, r) = list[1];
-    p.tap_rect(r);
-    p.frames(4);
-    let view = p.app.live_view().unwrap();
-    assert_eq!(
-        view.phone.as_ref().unwrap().guide_row(),
-        Some(1),
-        "a tap on row 1 did not open its guide"
-    );
-    p.app.press(Key::Back);
-    p.frames(4);
+    let started = view(&p).refreshes_started;
+
+    p.drag((200.0, 300.0), (200.0, 330.0));
+    p.frames(10);
+    assert_eq!(view(&p).refreshes_started, started, "a short pull");
+
+    p.touch(TouchPhase::Started, 200.0, 300.0);
+    p.touch(TouchPhase::Moved, 200.0, 450.0);
+    p.touch(TouchPhase::Moved, 200.0, 560.0);
+    assert!(live(&p).page.pull_armed());
     assert!(
-        p.app.live_view().unwrap().phone.as_ref().unwrap().guide_row().is_none(),
-        "Back did not close the guide"
+        texts(&mut p)
+            .iter()
+            .any(|(t, _)| t.starts_with("Release to")),
+        "no release hint"
     );
+    p.touch(TouchPhase::Ended, 200.0, 560.0);
+    p.frames(3);
+    assert_eq!(view(&p).refreshes_started, started + 1);
+    p.frames(60);
+    assert_eq!(live(&p).page.pulled(), 0.0);
 }
 
 #[test]
-fn the_channel_list_scrolls_by_finger_and_the_fling_carries_on() {
+fn dragging_down_from_further_down_the_list_scrolls_and_does_not_refresh() {
     let (w, h, density, safe) = PHONES[0];
     let mut p = open(w, h, density, safe);
-    let first = rows(&p)[0].1;
-    let (x, y) = (first.x + first.w * 0.5, first.y + first.h * 0.5);
-    p.drag((x, y + 200.0), (x, y + 20.0));
-    p.frames(1);
-    let at_release = rows(&p)[0].1.y;
-    p.frames(40);
-    let coasted = rows(&p)[0].1.y;
-    assert!(
-        coasted < first.y - 40.0,
-        "the list did not scroll: {} -> {coasted}",
-        first.y
-    );
-    assert!(
-        coasted < at_release - 10.0,
-        "the fling carried on: {at_release} -> {coasted}"
-    );
+    p.drag((200.0, 560.0), (200.0, 200.0));
+    p.frames(60);
+    let (offset, started) = (live(&p).list_offset(), view(&p).refreshes_started);
+    p.drag((200.0, 300.0), (200.0, 420.0));
+    p.frames(10);
+    assert!(live(&p).list_offset() < offset);
+    assert_eq!(view(&p).refreshes_started, started);
 }
 
 #[test]
-fn the_guide_moves_its_focus_with_the_arrow_keys() {
+fn arrow_keys_keep_the_focused_channel_and_programme_on_screen() {
     let (w, h, density, safe) = PHONES[0];
     let mut p = open(w, h, density, safe);
-    p.app.press(Key::Select);
-    p.frames(4);
-    let before = focus_block(&p);
-    p.app.press(Key::Right);
-    p.frames(2);
-    let after = focus_block(&p);
+    for _ in 0..12 {
+        p.app.press(Key::Down);
+        p.frames(2);
+    }
+    p.frames(30);
+    assert_eq!(view(&p).model.focus_row(), 12);
+    let list = live(&p).list_area();
+    let head = live(&p)
+        .channel_heads()
+        .into_iter()
+        .find(|(i, _)| *i == 12)
+        .unwrap()
+        .1;
     assert!(
-        after.unwrap_or(0) > before.unwrap_or(0),
-        "Right did not move the guide focus: {before:?} -> {after:?}"
+        head.y >= list.y && head.bottom() <= list.bottom(),
+        "{head:?}"
     );
-    p.app.press(Key::Left);
-    p.frames(2);
-    assert_eq!(focus_block(&p), before);
-    let _ = pl::PX_PER_MIN;
+
+    let time = live(&p).time_offset();
+    for _ in 0..5 {
+        p.app.press(Key::Right);
+        p.frames(2);
+    }
+    p.frames(30);
+    assert!(live(&p).time_offset() > time + 100.0);
+}
+
+#[test]
+fn a_tv_or_desktop_window_keeps_the_grid() {
+    for (w, h) in [(1280.0, 800.0), (1920.0, 1080.0)] {
+        let p = open(w, h, 1.0, [0.0; 4]);
+        assert!(view(&p).phone.is_none(), "{w}x{h}");
+        assert!(!view(&p).list_mode(), "{w}x{h}");
+    }
 }
 
 #[test]
@@ -265,20 +335,18 @@ fn write_stills_of_the_phone_live_screen_when_asked() {
     };
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let sizes: [(f32, f32, f32, [f32; 4], &str); 5] = [
-        (390.0, 844.0, 1.0, [0.0, 47.0, 0.0, 34.0], "phone_390x844"),
-        (412.0, 900.0, 1.0, [0.0, 24.0, 0.0, 48.0], "phone_412x900"),
-        (844.0, 390.0, 1.0, [48.0, 0.0, 0.0, 21.0], "phone_844x390"),
-        (1280.0, 800.0, 1.0, [0.0; 4], "desk_1280x800"),
-        (1920.0, 1080.0, 1.0, [0.0; 4], "tv_1920x1080"),
+    let sizes: [(f32, f32, f32, [f32; 4], &str); 6] = [
+        (390.0, 844.0, 1.0, PHONES[0].3, "390x844"),
+        (412.0, 900.0, 1.0, PHONES[1].3, "412x900"),
+        (1008.0, 2244.0, 2.25, PHONES[2].3, "1008x2244"),
+        (844.0, 390.0, 1.0, PHONES[3].3, "844x390"),
+        (1280.0, 800.0, 1.0, [0.0; 4], "1280x800"),
+        (1920.0, 1080.0, 1.0, [0.0; 4], "1920x1080"),
     ];
     for (w, h, density, safe, name) in sizes {
         let mut p = open(w, h, density, safe);
         p.frames(10);
-        shot(&mut p, &dir, &format!("{name}_list"));
-        p.app.press(Key::Select);
-        p.frames(10);
-        shot(&mut p, &dir, &format!("{name}_guide"));
+        shot(&mut p, &dir, name);
     }
 }
 
@@ -289,13 +357,4 @@ fn shot(p: &mut Phone, dir: &std::path::Path, name: &str) {
     let (fw, fh, rgba) = p.st.r.read_rgba().unwrap();
     let path = dir.join(format!("{name}.png"));
     glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
-}
-
-fn focus_block(p: &Phone) -> Option<usize> {
-    p.app
-        .live_view()
-        .unwrap()
-        .phone
-        .as_ref()
-        .and_then(|ph| ph.focused_block())
 }

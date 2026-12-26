@@ -100,10 +100,20 @@ impl LiveCards {
         self.status.run(p, at, false, &mut build);
     }
 
-    pub fn phone_card(&mut self, p: &mut Painter, r: Rect, c: &EpgChannel, now: i64, pending: bool) {
+    pub fn phone_card(
+        &mut self,
+        p: &mut Painter,
+        r: Rect,
+        c: &EpgChannel,
+        event: Option<&EpgEvent>,
+        now: i64,
+        pending: bool,
+    ) {
         let w = r.w;
-        let tw = (w - 32.0).max(64.0);
-        let (now_ev, next) = c.now_next(now);
+        let tw = w.max(64.0);
+        let (on_now, next) = c.now_next(now);
+        let now_ev = event.or(on_now);
+        let next = next.filter(|_| now_ev.map(|e| e.start) == on_now.map(|e| e.start));
         let head = format!("{}  {}", c.number, c.name);
         let title = now_ev
             .map(|e| e.title.clone())
@@ -128,7 +138,7 @@ impl LiveCards {
                 .w(tw)
                 .wrap_lines(1);
             if !time.is_empty() {
-                line_text(t, &time, 18.0, tw, true, 1);
+                line_text(t, &time, 18.0, tw, true, 2);
             }
             if let Some(f) = progress {
                 t.progress(f).w(tw).h(6.0);

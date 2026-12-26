@@ -20,21 +20,23 @@ impl Surface for LiveView {
     }
 
     fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
-        if self.phone.is_some() {
-            return self.phone_focus_at(row, col, via);
-        }
         let moved = self.focus_cell(row, col);
         if moved && via != FocusVia::Key {
             self.last_focus_row = self.focus_index();
             self.follow = false;
+            let focus = (
+                self.model.focus_row(),
+                self.model.focus_time(),
+                self.chips_focus,
+            );
+            if let Some(p) = self.phone.as_mut() {
+                p.keep_in_place(focus);
+            }
         }
         moved
     }
 
     fn navigate(&mut self, n: Nav) -> bool {
-        if self.phone.is_some() {
-            return self.phone_nav(n);
-        }
         match n {
             Nav::Tab(_) if !self.stacked && !self.loading && self.model.count() > 0 => {
                 self.toggle_view();
@@ -71,9 +73,9 @@ impl Surface for LiveView {
         self.io.press(key)
     }
 
-    fn scroll(&mut self, _at: Point, dx: f32, dy: f32, touch: bool) -> bool {
+    fn scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) -> bool {
         if self.phone.is_some() {
-            return self.phone_scroll(_at, dx, dy, touch);
+            return self.phone_scroll(at, dx, dy, touch);
         }
         self.sync_extent();
         self.scroll.set_reduced(self.io.env.reduced);
@@ -119,6 +121,9 @@ impl PageSurface for LiveView {
     }
 
     fn scroll_bar(&self, lay: &crate::layout::Layout) -> Option<(&Scroller, Rect)> {
+        if self.phone.is_some() {
+            return None;
+        }
         let area = self.geo.area;
         Some((
             &self.scroll,

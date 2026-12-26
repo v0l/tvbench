@@ -78,7 +78,10 @@ pub struct PhonePage<C> {
     pub grid: FocusGrid,
     pub lit: bool,
     pub head: f32,
+    pub foot: f32,
     scroll: Scroller,
+    pull: Scroller,
+    finger: bool,
     cells: Vec<Vec<C>>,
     targets: Vec<(C, Rect)>,
     reveal: Option<ScrollSpec>,
@@ -93,7 +96,10 @@ impl<C: PhoneCell> PhonePage<C> {
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
             lit: false,
             head: 0.0,
+            foot: 0.0,
             scroll: ui::scroller(),
+            pull: ui::scroller(),
+            finger: false,
             cells: Vec::new(),
             targets: Vec::new(),
             reveal: None,
@@ -104,6 +110,7 @@ impl<C: PhoneCell> PhonePage<C> {
 
     pub fn step(&mut self, dt: f32) {
         self.scroll.step(dt);
+        self.pull.step(dt);
         self.pane.step(dt);
     }
 
@@ -210,6 +217,53 @@ impl<C: PhoneCell> PhonePage<C> {
         scroll_by(&mut self.scroll, dy / k, touch)
     }
 
+    pub fn scale(&self) -> f32 {
+        self.frame.k
+    }
+
+    pub fn window(&self) -> Rect {
+        self.frame.window
+    }
+
+    pub fn reveal_span(&mut self, start: f32, size: f32) -> bool {
+        let Some(spec) = self.reveal else {
+            return false;
+        };
+        self.lit = true;
+        self.scroll.set_extent(spec.extent(), spec.view_height);
+        self.scroll
+            .scroll_to(tv_core::scroll::scroll_target(&spec, start, size));
+        true
+    }
+
+    pub fn scroll_or_pull(&mut self, dy: f32, touch: bool) -> bool {
+        let dy = dy / self.frame.k.max(f32::EPSILON);
+        let pulling = self.pulled() > 0.0;
+        if touch && self.finger && (pulling || (dy < 0.0 && self.scroll.offset() <= 0.0)) {
+            self.pull.drag_move(dy, 0.0);
+            return true;
+        }
+        scroll_by(&mut self.scroll, dy, touch)
+    }
+
+    pub fn pulled(&self) -> f32 {
+        (-self.pull.overscroll()).max(0.0)
+    }
+
+    pub fn pull_armed(&self) -> bool {
+        let cap = self.pull.viewport() * self.pull.config().overscroll;
+        cap > 0.0 && self.pulled() >= cap * 0.5
+    }
+
+    pub fn touch(&mut self, down: bool) -> bool {
+        self.finger = down;
+        let fire = !down && self.pull_armed();
+        if !down {
+            self.pull.drag_end(0.0);
+        }
+        fire
+    }
+
     pub fn design_rect(&self, cell: C, design_scale: f32) -> Rect {
         let k = self.screen.density / design_scale;
         self.targets
@@ -226,8 +280,10 @@ impl<C: PhoneCell> PhonePage<C> {
         let at = Rect::new(left + PAD, 0.0, self.inner_w(), TALL);
         self.pane.layout_with(look(), at, reduced, build);
         let top = top + self.head;
-        let view_h = (h - top).max(1.0);
-        let content = self.pane.ui.responses.get(PAGE).rect.h + bottom;
+        let view_h = (h - top - self.foot).max(1.0);
+        let under = if self.foot > 0.0 { 0.0 } else { bottom };
+        let content = self.pane.ui.responses.get(PAGE).rect.h + under;
+        self.pull.set_extent(view_h + 1.0, view_h);
         let k = self.screen.density / env.layout.scale;
         let anchor = env.layout.anchor_within(top * k, view_h * k);
         let spec = ScrollSpec::new(content, view_h, anchor)
@@ -238,7 +294,7 @@ impl<C: PhoneCell> PhonePage<C> {
             .set_extent(if self.lit { spec.extent() } else { content }, view_h);
         self.reveal = Some(spec);
         self.frame = Frame {
-            origin: (left + PAD, top - self.scroll.offset()),
+            origin: (left + PAD, top - self.scroll.offset() + self.pulled()),
             window: Rect::new(0.0, top, w, view_h),
             k,
         };

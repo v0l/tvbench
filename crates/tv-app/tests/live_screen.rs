@@ -167,15 +167,15 @@ fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide
     let mut a = app_with(217, 1);
     let mut st0 = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     for _ in 0..4 {
-        frame(&mut a, &mut st0, 390.0, 844.0);
+        frame(&mut a, &mut st0, 600.0, 960.0);
     }
     key(&mut a, KeyName::Enter);
     key(&mut a, KeyName::Down);
     assert!(a.live_view().unwrap().programmes_row.is_some());
-    still(&mut a, &mut st, 390.0, 844.0, "phone_programmes");
+    still(&mut a, &mut st, 600.0, 960.0, "tall_programmes");
     let mut chans = channels(20, 1);
     chans[0].events.clear();
-    for (w, h) in [(390.0, 844.0), (412.0, 900.0)] {
+    for (w, h) in [(600.0, 960.0), (768.0, 1024.0)] {
         let mut a = App::new();
         a.wait_loaded();
         a.open_live_with_model(EpgModel::new(chans.clone(), T0 + 600, 3 * 3600));
@@ -183,7 +183,7 @@ fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide
         for _ in 0..4 {
             frame(&mut a, &mut st0, w, h);
         }
-        still(&mut a, &mut st, w, h, "phone_list");
+        still(&mut a, &mut st, w, h, "tall_list");
         key(&mut a, KeyName::Enter);
         still(&mut a, &mut st, w, h, "programmes_empty");
     }
@@ -435,10 +435,10 @@ fn the_empty_programmes_page_reads_this_channel_without_the_whole_guide() {
     a.settle(0.3);
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     for _ in 0..4 {
-        frame(&mut a, &mut st, 390.0, 844.0);
+        frame(&mut a, &mut st, 600.0, 960.0);
     }
     key(&mut a, KeyName::Enter);
-    assert!(a.live_view().unwrap().phone.as_ref().unwrap().guide_row().is_some());
+    assert!(a.live_view().unwrap().programmes_row.is_some());
     let started = a.live_view().unwrap().refreshes_started;
     key(&mut a, KeyName::Enter);
     let v = a.live_view().unwrap();
@@ -456,10 +456,10 @@ fn read_this_channel_does_nothing_while_the_user_watches_and_says_why() {
     a.settle(0.3);
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     for _ in 0..4 {
-        frame(&mut a, &mut st, 390.0, 844.0);
+        frame(&mut a, &mut st, 600.0, 960.0);
     }
     key(&mut a, KeyName::Enter);
-    assert!(a.live_view().unwrap().phone.as_ref().unwrap().guide_row().is_some());
+    assert!(a.live_view().unwrap().programmes_row.is_some());
     a.live_view_mut().unwrap().set_watching(true);
     a.input(Event::Key {
         key: KeyName::Enter,
@@ -500,34 +500,31 @@ fn the_list_row_without_events_says_loading_while_the_worker_loads_and_no_data_a
 }
 
 #[test]
-fn the_phone_width_list_opens_a_programme_list_and_select_tunes() {
+fn a_tall_window_list_opens_a_programme_list_and_select_tunes() {
     let mut a = app_with(20, 1);
     a.use_fake_player();
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     for _ in 0..4 {
-        frame(&mut a, &mut st, 390.0, 844.0);
+        frame(&mut a, &mut st, 600.0, 960.0);
     }
     assert!(a.live_view().unwrap().list_mode());
     key(&mut a, KeyName::Enter);
     for _ in 0..3 {
-        frame(&mut a, &mut st, 390.0, 844.0);
+        frame(&mut a, &mut st, 600.0, 960.0);
     }
-    assert!(a.live_view().unwrap().phone.as_ref().unwrap().guide_row().is_some());
+    assert!(a.live_view().unwrap().programmes_row.is_some());
     key(&mut a, KeyName::Down);
     key(&mut a, KeyName::Escape);
-    assert!(a.live_view().unwrap().phone.as_ref().unwrap().guide_row().is_none());
+    assert!(a.live_view().unwrap().programmes_row.is_none());
     key(&mut a, KeyName::Enter);
     let v = a.live_view().unwrap();
-    assert!(
-        v.phone.as_ref().unwrap().guide_row().is_some(),
-        "second open"
-    );
+    assert!(v.programmes_row.is_some(), "second open");
     key(&mut a, KeyName::Enter);
     a.start_playback_for_scene_wait();
     assert!(
         a.playing.is_some(),
         "{:?} {} {:?}",
-        a.live_view().and_then(|v| v.phone.as_ref().and_then(|p| p.guide_row())),
+        a.live_view().map(|v| v.programmes_row),
         a.screen_name(),
         a.toast_text()
     );
