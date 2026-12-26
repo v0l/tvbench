@@ -6698,6 +6698,7 @@ dependencies = [
  "hex",
  "log",
  "nostr",
+ "serde_json",
  "sha2",
  "tar",
 ]
