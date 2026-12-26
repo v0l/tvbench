@@ -66,6 +66,8 @@ done
 check "ssh.service enabled" wants ssh.service
 check "seatd.service enabled" wants seatd.service
 check "tvbench-apt-helper.path enabled" wants tvbench-apt-helper.path
+check "tvbench apt source has a URL and is enabled" bash -c "debugfs -R 'cat /etc/apt/sources.list.d/tvbench.sources' '$dev' 2>/dev/null | grep -q '^URIs: https://' && ! debugfs -R 'cat /etc/apt/sources.list.d/tvbench.sources' '$dev' 2>/dev/null | grep -q '^Enabled: no'"
+check "tvbench apt keyring present" exists /usr/share/keyrings/tvbench-archive-keyring.pgp
 check "root authorized_keys written" bash -c "debugfs -R 'cat /root/.ssh/authorized_keys' '$dev' 2>/dev/null | ssh-keygen -lf /dev/stdin"
 check "password login off" bash -c "debugfs -R 'cat /etc/ssh/sshd_config.d/10-tvbench.conf' '$dev' 2>/dev/null | grep -q '^PasswordAuthentication no'"
 check "no ssh host keys in the image" bash -c "! debugfs -R 'ls /etc/ssh' '$dev' 2>/dev/null | grep -q ssh_host_"

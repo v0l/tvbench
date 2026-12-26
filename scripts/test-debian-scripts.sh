@@ -62,6 +62,7 @@ deb_contents_and_scripts() {
     for f in usr/bin/tvbench usr/bin/tvbench-cec usr/bin/tvbench-bench usr/bin/tvbench-splash usr/libexec/tvbench-start \
         usr/libexec/tvbench-apt-helper usr/lib/systemd/system/tvbench-apt-helper.path \
         usr/lib/systemd/system/tvbench-apt-helper.service etc/apt/apt.conf.d/51tvbench-keep-debs \
+        etc/apt/sources.list.d/tvbench.sources usr/share/keyrings/tvbench-archive-keyring.pgp \
         usr/lib/systemd/system/tvbench.service usr/lib/udev/rules.d/71-tvbench-seat.rules \
         usr/share/tvbench/bench/player.toml usr/lib/tmpfiles.d/tvbench.conf \
         usr/lib/systemd/system/tvbench-first-boot.service usr/lib/systemd/system/tvbench-splash.service \

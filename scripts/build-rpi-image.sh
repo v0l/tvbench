@@ -73,14 +73,6 @@ PermitRootLogin prohibit-password
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 EOF
-    install -m 0644 /dev/stdin "$root/etc/apt/sources.list.d/tvbench.sources" <<'EOF'
-Types: deb
-URIs:
-Suites: stable
-Components: main
-Signed-By: /usr/share/keyrings/tvbench-archive-keyring.pgp
-Enabled: no
-EOF
     install -m 0644 /dev/stdin "$root/etc/apt/apt.conf.d/20auto-upgrades" <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
