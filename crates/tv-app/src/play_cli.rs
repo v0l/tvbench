@@ -324,10 +324,7 @@ mod tests {
     fn the_three_verbs_parse_with_their_options() {
         assert_eq!(parse(&a(&["caps", "--json"])).unwrap().action, Action::Caps);
         assert_eq!(parse(&a(&["tv"])).unwrap().action, Action::Tv);
-        assert_eq!(
-            parse(&a(&["display"])).unwrap().action,
-            Action::Display
-        );
+        assert_eq!(parse(&a(&["display"])).unwrap().action, Action::Display);
         assert_eq!(
             parse(&a(&["measure-audio", "--seconds", "30"]))
                 .unwrap()

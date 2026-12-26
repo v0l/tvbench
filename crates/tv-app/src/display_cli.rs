@@ -32,9 +32,11 @@ impl Read {
 
     pub fn link(&self) -> HdrLink {
         #[cfg(feature = "os")]
-        if let Some(link) = self.edid.as_ref().and_then(|e| {
-            crate::hdmi_link::HdmiLink::load()?.hdr_link(e.ycbcr422, e.ycbcr420)
-        }) {
+        if let Some(link) = self
+            .edid
+            .as_ref()
+            .and_then(|e| crate::hdmi_link::HdmiLink::load()?.hdr_link(e.ycbcr422, e.ycbcr420))
+        {
             return link;
         }
         HdrLink::Rgb10

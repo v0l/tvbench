@@ -545,11 +545,11 @@ fn play_display_answers_for_every_connected_screen() {
     let screens = report["screens"].as_array().unwrap();
     assert_eq!(screens.len(), 2);
     let of = |name: &str| screens.iter().find(|s| s["screen"] == name).unwrap();
-    assert_eq!(of("HDMI-A-1")["hdr10_film_fullscreen"], "Pq { link: Rgb10 }");
-    assert_eq!(of("HDMI-A-1")["compositor_transfer"], "sRGB");
     assert_eq!(
-        of("eDP-1")["hdr10_film_fullscreen"],
-        "Sdr(DisplayHasNoPq)"
+        of("HDMI-A-1")["hdr10_film_fullscreen"],
+        "Pq { link: Rgb10 }"
     );
+    assert_eq!(of("HDMI-A-1")["compositor_transfer"], "sRGB");
+    assert_eq!(of("eDP-1")["hdr10_film_fullscreen"], "Sdr(DisplayHasNoPq)");
     let _ = std::fs::remove_dir_all(&dir);
 }

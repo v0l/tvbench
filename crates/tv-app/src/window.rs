@@ -637,7 +637,8 @@ impl ApplicationHandler for Shell {
                 if let Some(line) = self.app.take_hdr_decision_line() {
                     log::info!("{line}");
                 }
-                self.app.follow_monitor(monitor_name_of(&live.window).as_deref(), read_display);
+                self.app
+                    .follow_monitor(monitor_name_of(&live.window).as_deref(), read_display);
                 if self.app.hdr_decision().1.is_some()
                     && live.output_read.elapsed().as_secs_f32()
                         >= tv_app::controls::INFO_REFRESH_SECS
