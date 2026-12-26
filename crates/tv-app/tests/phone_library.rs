@@ -47,7 +47,7 @@ fn items(p: &Phone) -> Vec<(Cell, Rect)> {
 }
 
 #[test]
-fn the_library_is_two_columns_at_phone_width_and_three_when_wide() {
+fn the_library_takes_its_column_count_from_the_width() {
     for (w, h, density, safe) in PHONE_SIZES {
         let p = open(w, h, density, safe);
         let dw = w / density;
@@ -56,6 +56,9 @@ fn the_library_is_two_columns_at_phone_width_and_three_when_wide() {
         let want = (((inner + 10.0) / 170.0).floor() as usize).clamp(2, 4);
         assert_eq!(c, want, "{w}x{h}: {c} columns at {dw} dp");
         assert!((2..=4).contains(&c), "{w}x{h}: {c} columns");
+        if dw < 500.0 {
+            assert_eq!(c, 2, "{w}x{h}: {dw} dp is two columns");
+        }
         let row: Vec<Rect> = items(&p)
             .into_iter()
             .filter(|(c, _)| matches!(c, Cell::Item(0, _)))
@@ -109,21 +112,20 @@ fn a_drag_reaches_the_last_title_and_the_fling_carries_on() {
             "{w}x{h}: the fling carried on {at_release:?} -> {coasted:?}"
         );
         assert!(first.y > coasted.y, "{w}x{h}: the grid moved");
-        let total = p.app.phone_library().unwrap().shown_len();
-        let last = (total - 1) / cols(&p);
-        let _ = last;
         let mut guard = 0;
-        while !reaches_last(&p) && guard < 40 {
+        while !reaches_last(&p, safe) && guard < 40 {
             p.drag((dw * 0.5, dh * 0.75), (dw * 0.5, dh * 0.2));
             p.frames(30);
             guard += 1;
         }
-        assert!(reaches_last(&p), "{w}x{h}: never reached the last title");
+        assert!(reaches_last(&p, safe), "{w}x{h}: never reached the last title");
         assert_eq!(p.app.details_open(), 0, "{w}x{h}: a scroll opened details");
     }
 }
 
-fn reaches_last(p: &Phone) -> bool {
+const TITLE_H: f32 = 12.0 * 1.45 * 2.0 + 6.0;
+
+fn reaches_last(p: &Phone, safe: [f32; 4]) -> bool {
     let view = p.app.phone_library().unwrap();
     let all = view.shown_len();
     let c = cols(p);
@@ -134,7 +136,7 @@ fn reaches_last(p: &Phone) -> bool {
     else {
         return false;
     };
-    r.bottom() <= p.h / p.density - 0.5
+    r.bottom() + TITLE_H <= p.h / p.density - safe[3] + 0.5
 }
 
 #[test]

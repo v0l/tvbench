@@ -411,12 +411,15 @@ pub fn para<'a>(t: &'a mut Tree, text: &str, size: f32, w: f32, dim: bool) -> B<
 }
 
 pub fn badges(st: &mut Stage, p: &mut Painter, item: &MediaItem, card: Rect) {
+    let sk = ui::skin();
+    let size = (22.0 * sk.theme.chip.text_ratio).round();
     let mut x = card.x + PAD;
     for b in item.badges().shown(tv_core::badges::MAX_BADGES) {
-        let w = ui::pill(st, p, x, card.y + 14.0, 22.0, &b.text, false);
-        x += w + 6.0;
-        if x > card.right() - PAD - w {
+        let w = glass_bench_ui::pill_width(&mut st.r, &sk, &b.text, size);
+        if x + w > card.right() - PAD {
             break;
         }
+        ui::pill(st, p, x, card.y + 14.0, 22.0, &b.text, false);
+        x += w + 6.0;
     }
 }

@@ -119,7 +119,9 @@ impl App {
             Page::Library(v) => {
                 let mut slots = v.phone_solid().to_vec();
                 slots.push((0, v.filter_index()));
-                slots.push((1, v.sort_choice()));
+                if v.phone_on() {
+                    slots.push((1, v.sort_choice()));
+                }
                 slots
             }
             Page::Live(v) => vec![(0, v.selected_chip())],
