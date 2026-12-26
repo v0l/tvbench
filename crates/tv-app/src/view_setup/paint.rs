@@ -25,7 +25,9 @@ impl SetupView {
             && let Some(ed) = self.setup.editor()
         {
             self.source_ui.paint(ed, st, p, env);
-            self.header(p, &lay);
+            if self.source_ui.phone_screen().is_none() {
+                self.header(p, &lay);
+            }
             return;
         }
         self.header(p, &lay);

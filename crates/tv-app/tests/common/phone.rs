@@ -57,6 +57,19 @@ impl Phone {
         });
     }
 
+    pub fn still(&mut self, name: &str) {
+        let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
+            return;
+        };
+        self.frames(6);
+        self.st.begin_frame(1.0 / 60.0);
+        let painter = self.app.paint(&mut self.st, self.w, self.h);
+        self.st.r.render(&painter).unwrap();
+        let (fw, fh, rgba) = self.st.r.read_rgba().unwrap();
+        let path = std::path::Path::new(&dir).join(format!("{name}_{}x{}.png", self.w, self.h));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+
     pub fn tap_rect(&mut self, r: Rect) {
         let (x, y) = r.center();
         self.touch(TouchPhase::Started, x, y);

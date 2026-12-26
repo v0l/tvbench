@@ -262,6 +262,14 @@ impl SetupView {
         }
     }
 
+    pub fn source_ui(&self) -> Option<&SourceUi> {
+        matches!(self.setup.screen, Screen::Sources).then_some(&self.source_ui)
+    }
+
+    pub fn source_ui_mut(&mut self) -> Option<&mut SourceUi> {
+        matches!(self.setup.screen, Screen::Sources).then_some(&mut self.source_ui)
+    }
+
     pub fn in_text_entry(&self) -> bool {
         self.setup.keyboard().is_some()
     }
@@ -294,6 +302,20 @@ impl SetupView {
     pub fn press(&mut self, key: Key) {
         self.hits().follow_focus();
         self.feed(Event::Key(key));
+    }
+
+    pub fn focus_at(&mut self, row: usize, col: usize) {
+        self.hits().hold_scroll();
+        let event = match self.setup.keyboard() {
+            Some(kb) => {
+                let (row, col) = self
+                    .source_ui()
+                    .map_or((row, col), |u| u.key_cell(row, col, kb));
+                Event::FocusCell(row, col)
+            }
+            None => Event::Highlight(row),
+        };
+        self.feed(event);
     }
 
     pub fn back(&mut self) {
@@ -337,7 +359,7 @@ impl SetupView {
         }
         self.appear.step(dt);
         if matches!(self.setup.screen, Screen::Sources) {
-            let cols = crate::view_sources::pick_columns(&env.layout);
+            let cols = crate::view_sources::pick_columns(env);
             if let Some(ed) = self.setup.editor_mut() {
                 ed.set_pick_columns(cols);
             }

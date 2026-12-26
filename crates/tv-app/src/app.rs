@@ -1026,6 +1026,17 @@ impl App {
         self.sources.as_ref().map(|s| &s.editor)
     }
 
+    pub fn source_ui(&self) -> Option<&crate::view_sources::SourceUi> {
+        match &self.setup {
+            Some(s) => s.source_ui(),
+            None => self.sources.as_ref().map(|s| s.ui()),
+        }
+    }
+
+    pub fn open_add_source(&mut self) {
+        self.source_command(SourceCmd::Add);
+    }
+
     pub fn sources_submit(&mut self) {
         if let Some(s) = &mut self.sources {
             s.handle(tv_core::sources::editor::Event::Submit);
@@ -3463,6 +3474,7 @@ impl App {
         self.phone_home().is_some()
             || self.phone_library().is_some()
             || self.phone_search().is_some()
+            || self.source_ui().is_some_and(|u| u.phone_screen().is_some())
     }
 
     pub fn settle(&mut self, secs: f32) {
