@@ -132,6 +132,13 @@ fn cancelling_a_slow_request_returns_cancelled_quickly() {
 }
 
 #[test]
+fn a_provider_starts_even_when_the_socket_path_would_exceed_sun_len() {
+    let id = "a-very-long-provider-identifier-for-the-socket-path-check-1234567890";
+    let p = RemoteProvider::spawn(id, BIN, &[], &config("long")).unwrap();
+    assert!(pollster::block_on(p.health(&Ctx::default())).is_ok());
+}
+
+#[test]
 fn a_provider_that_dies_is_reported_offline_not_a_hang() {
     let p = RemoteProvider::spawn("dies", BIN, &[], &config("dies")).unwrap();
     assert!(pollster::block_on(p.health(&Ctx::default())).is_ok());

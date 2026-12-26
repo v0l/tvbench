@@ -19,13 +19,100 @@ use tv_core::provider::{
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
-fn work_dir(id: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "tvbench-provider-{}-{}",
-        std::process::id(),
-        id.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
-    ))
+const SOCKET_NAME: &str = "provider.sock";
+const SUN_PATH_MAX: usize = 107;
+const PREFIX: &str = "tvbench-provider-";
+const SHORT_PREFIX: &str = "tvb-";
+
+fn safe_id(id: &str) -> String {
+    id.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
 }
+
+fn work_dir_labelled(base: &Path, prefix: &str, id: &str) -> PathBuf {
+    base.join(format!("{prefix}{}-{}", std::process::id(), safe_id(id)))
+}
+
+fn socket_fits(dir: &Path) -> bool {
+    dir.join(SOCKET_NAME).as_os_str().len() <= SUN_PATH_MAX
+}
+
+fn base_fits(base: &Path, prefix: &str, id: &str) -> bool {
+    socket_fits(&work_dir_labelled(base, prefix, id))
+}
+
+fn hash_text(text: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn fit_id(base: &Path, prefix: &str, id: &str) -> String {
+    let full = safe_id(id);
+    let prefix_len = prefix.len() + std::process::id().to_string().len() + 1;
+    let room = SUN_PATH_MAX
+        .saturating_sub(base.as_os_str().len() + 1 + prefix_len + 1 + SOCKET_NAME.len());
+    if full.len() <= room {
+        return full;
+    }
+    let digest = hash_text(id);
+    if room <= digest.len() {
+        return digest[..room.min(digest.len())].to_string();
+    }
+    let keep = room - digest.len() - 1;
+    format!("{}-{digest}", full[..keep.min(full.len())].trim_end_matches('_'))
+}
+
+fn choose_work_dir(long: &Path, short: &Path, id: &str) -> PathBuf {
+    if base_fits(long, PREFIX, id) {
+        return work_dir_labelled(long, PREFIX, id);
+    }
+    log::info!(
+        "{id}: socket path under {} is too long, using {}",
+        long.display(),
+        short.display()
+    );
+    if base_fits(short, PREFIX, id) {
+        return work_dir_labelled(short, PREFIX, id);
+    }
+    work_dir_labelled(short, SHORT_PREFIX, &fit_id(short, SHORT_PREFIX, id))
+}
+
+fn work_dir(id: &str) -> PathBuf {
+    choose_work_dir(&std::env::temp_dir(), Path::new("/tmp"), id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_temp_dir_falls_back_to_a_short_base() {
+        let long = Path::new("/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        let dir = choose_work_dir(long, Path::new("/tmp"), "demo");
+        assert_eq!(dir.parent(), Some(Path::new("/tmp")));
+        assert!(socket_fits(&dir), "{}", dir.display());
+    }
+
+    #[test]
+    fn a_short_temp_dir_is_used_as_is() {
+        let short = Path::new("/tmp/x");
+        let dir = choose_work_dir(short, Path::new("/other"), "demo");
+        assert_eq!(dir.parent(), Some(short));
+    }
+
+    #[test]
+    fn a_long_temp_dir_and_id_still_fit_the_socket_path() {
+        let id = "a-very-long-provider-identifier-for-the-socket-path-check-1234567890";
+        let long = Path::new("/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        let dir = choose_work_dir(long, Path::new("/tmp"), id);
+        assert_eq!(dir.parent(), Some(Path::new("/tmp")));
+        assert!(socket_fits(&dir), "{}", dir.display());
+    }
+}
+
 
 pub fn stderr_tail(id: &str, lines: usize) -> Vec<String> {
     let text = std::fs::read_to_string(work_dir(id).join("stderr.log")).unwrap_or_default();
@@ -172,7 +259,7 @@ impl RemoteProvider {
     ) -> ProviderResult<RemoteProvider> {
         let dir = work_dir(id);
         std::fs::create_dir_all(&dir).map_err(|e| ProviderError::Other(e.to_string()))?;
-        let socket = dir.join("provider.sock");
+        let socket = dir.join(SOCKET_NAME);
         let _ = std::fs::remove_file(&socket);
         let stderr = std::fs::File::create(dir.join("stderr.log"))
             .map(Stdio::from)
