@@ -36,6 +36,8 @@ mod player_flow;
 mod player_pointer;
 #[path = "../quality_parity.rs"]
 mod quality_parity;
+#[path = "../phone_player.rs"]
+mod phone_player;
 #[path = "../real_probe.rs"]
 mod real_probe;
 #[path = "../stalled_open.rs"]

@@ -97,6 +97,7 @@ pub mod playback;
 pub mod playback_info;
 pub mod playback_options;
 pub mod player;
+pub mod player_phone;
 pub mod playing_guide;
 pub mod power_gate;
 #[cfg(feature = "os")]

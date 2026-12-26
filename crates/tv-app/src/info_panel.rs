@@ -19,11 +19,8 @@ const HEAD_H: f32 = 96.0;
 const FOOT_H: f32 = 84.0;
 const PAD: f32 = 36.0;
 const COLUMN_GAP: f32 = 48.0;
-const LABEL_W: f32 = 176.0;
 const MAX_HEIGHT_FRACTION: f32 = 0.6;
 const MODE_LABEL: &str = "Play mode";
-const ACTION_W: f32 = 160.0;
-const ACTION_H: f32 = 36.0;
 const FADE: f32 = 28.0;
 const PANEL: Id = Id::new("stats-panel");
 const ROW: Id = Id::new("stats-row");
@@ -88,8 +85,58 @@ fn tone_fill(t: Tone, accent: Color) -> Color {
 
 const NARROW_BELOW: f32 = 1400.0;
 const SINGLE_COLUMN_BELOW_SCALE: f32 = 0.5;
-const NARROW_ROW_H: f32 = 84.0;
-const NARROW_PAD: f32 = 24.0;
+
+#[derive(Clone, Copy)]
+pub struct Metrics {
+    pub head: f32,
+    pub foot: f32,
+    pub pad: f32,
+    pub narrow_pad: f32,
+    pub row_h: f32,
+    pub narrow_row_h: f32,
+    pub title_row_h: f32,
+    pub action_w: f32,
+    pub action_h: f32,
+    pub label_w: f32,
+    pub column_gap: f32,
+    pub min_h: f32,
+    pub foot_lines: usize,
+    pub gap: f32,
+}
+
+pub const TV: Metrics = Metrics {
+    head: HEAD_H,
+    foot: FOOT_H,
+    pad: PAD,
+    narrow_pad: 24.0,
+    row_h: ROW_H,
+    narrow_row_h: 84.0,
+    title_row_h: TITLE_ROW_H,
+    action_w: 160.0,
+    action_h: 36.0,
+    label_w: 176.0,
+    column_gap: COLUMN_GAP,
+    min_h: HEAD_H + FOOT_H + ROW_H * 3.0,
+    foot_lines: 2,
+    gap: 24.0,
+};
+
+pub const PHONE: Metrics = Metrics {
+    head: 40.0,
+    foot: 44.0,
+    pad: 16.0,
+    narrow_pad: 16.0,
+    row_h: 48.0,
+    narrow_row_h: 48.0,
+    title_row_h: 28.0,
+    action_w: 104.0,
+    action_h: 36.0,
+    label_w: 0.0,
+    column_gap: 0.0,
+    min_h: 40.0 + 44.0 + 28.0 * 2.0 + 48.0 * 2.0,
+    foot_lines: 3,
+    gap: 8.0,
+};
 
 pub fn is_narrow(width: f32) -> bool {
     width < NARROW_BELOW
@@ -122,11 +169,11 @@ enum Item<'a> {
 }
 
 impl Item<'_> {
-    fn height(&self) -> f32 {
+    fn height(&self, m: &Metrics) -> f32 {
         match self {
-            Item::Title(_) => TITLE_ROW_H,
-            Item::Row(_, true) => NARROW_ROW_H,
-            Item::Row(_, false) => ROW_H,
+            Item::Title(_) => m.title_row_h,
+            Item::Row(_, true) => m.narrow_row_h,
+            Item::Row(_, false) => m.row_h,
         }
     }
 }
@@ -137,15 +184,20 @@ pub struct StatsHits {
     pub cols: Vec<Rect>,
 }
 
-pub fn panel_height(lay: &Layout, placed: &Placed, content_h: f32) -> f32 {
-    let room =
-        (placed.bar.y - 24.0 - lay.full.y.max(0.0) - 24.0).max(HEAD_H + FOOT_H + ROW_H * 3.0);
+pub fn panel_height(
+    lay: &Layout,
+    placed: &Placed,
+    content_h: f32,
+    m: &Metrics,
+    top: f32,
+) -> f32 {
+    let room = (placed.bar.y - m.gap * 2.0 - top.max(0.0)).max(m.min_h);
     let cap = (lay.full.h * MAX_HEIGHT_FRACTION).min(room);
-    (HEAD_H + content_h + FOOT_H).min(cap)
+    (m.head + content_h + m.foot).min(cap)
 }
 
-fn column_height(col: &Column) -> f32 {
-    col.items().iter().map(Item::height).sum()
+fn column_height(col: &Column, m: &Metrics) -> f32 {
+    col.items().iter().map(|i| i.height(m)).sum()
 }
 
 fn flat_start(info: &PlaybackInfo, column: usize) -> usize {
@@ -161,12 +213,12 @@ fn flat_start(info: &PlaybackInfo, column: usize) -> usize {
 
 type Span = (f32, f32);
 
-fn item_spans(col: &Column) -> (Vec<Span>, Vec<Span>) {
+fn item_spans(col: &Column, m: &Metrics) -> (Vec<Span>, Vec<Span>) {
     let mut y = 0.0;
     let mut all = Vec::new();
     let mut rows = Vec::new();
     for it in col.items() {
-        let h = it.height();
+        let h = it.height(m);
         all.push((y, h));
         if let Item::Row(..) = it {
             rows.push((y, h));
@@ -176,12 +228,12 @@ fn item_spans(col: &Column) -> (Vec<Span>, Vec<Span>) {
     (all, rows)
 }
 
-fn value_width(col_w: f32, labelled: bool, narrow: bool) -> f32 {
+fn value_width(col_w: f32, labelled: bool, narrow: bool, m: &Metrics) -> f32 {
     if narrow {
         return col_w - 32.0;
     }
     if labelled {
-        col_w - 32.0 - LABEL_W - 16.0
+        col_w - 32.0 - m.label_w - 16.0
     } else {
         col_w - 32.0
     }
@@ -198,11 +250,12 @@ fn value_truncated(
     r: &PanelRow,
     col_w: f32,
     narrow: bool,
+    m: &Metrics,
     measure: &mut dyn FnMut(&str, &TextStyle) -> bool,
 ) -> bool {
     measure(
         &r.value,
-        &value_style(value_width(col_w, !r.label.is_empty(), narrow)),
+        &value_style(value_width(col_w, !r.label.is_empty(), narrow, m)),
     )
 }
 
@@ -215,6 +268,8 @@ pub struct StatsSpec<'a> {
     pub reduced: bool,
     pub single: bool,
     pub narrow: bool,
+    pub look: glass_bench_ui::Look,
+    pub metrics: Metrics,
 }
 
 struct Frame<'a> {
@@ -228,11 +283,12 @@ struct Frame<'a> {
     note: String,
     mode: &'a str,
     accent: Color,
+    metrics: Metrics,
 }
 
-fn build_row(t: &mut Tree, n: usize, r: &Row, narrow: bool, col_w: f32, focused: bool) {
-    let button_w = r.action.map_or(0.0, |_| ACTION_W + 16.0);
-    let ih = if narrow { NARROW_ROW_H } else { ROW_H };
+fn build_row(t: &mut Tree, n: usize, r: &Row, narrow: bool, col_w: f32, focused: bool, m: &Metrics) {
+    let button_w = r.action.map_or(0.0, |_| m.action_w + 16.0);
+    let ih = if narrow { m.narrow_row_h } else { m.row_h };
     t.list_row(ROW.index(n as u32))
         .w(col_w)
         .h(ih - 4.0)
@@ -252,19 +308,19 @@ fn build_row(t: &mut Tree, n: usize, r: &Row, narrow: bool, col_w: f32, focused:
             t.label(&r.label)
                 .role(Role::Hint)
                 .dim()
-                .w(LABEL_W)
+                .w(m.label_w)
                 .wrap_lines(1);
         }
         t.spacer().flex(1.0);
-        let vw = value_width(col_w, !r.label.is_empty(), false) - button_w;
+        let vw = value_width(col_w, !r.label.is_empty(), false, m) - button_w;
         t.label(&r.value).role(Role::Body).max_w(vw).wrap_lines(1);
     }
     if let Some(action) = r.action {
         let b = t
             .badge(action.label())
             .role(Role::Hint)
-            .w(ACTION_W)
-            .h(ACTION_H);
+            .w(m.action_w)
+            .h(m.action_h);
         if !focused {
             b.alpha(0.85);
         }
@@ -284,7 +340,7 @@ fn build_column(t: &mut Tree, idx: usize, f: &Frame) {
     let mut y = 0.0f32;
     let (top, bottom) = (f.offsets[idx] - 0.5, f.offsets[idx] + f.body_h + 0.5);
     for it in col.items() {
-        let ih = it.height();
+        let ih = it.height(&f.metrics);
         let inside = y >= top && y + ih <= bottom;
         y += ih;
         match it {
@@ -292,7 +348,7 @@ fn build_column(t: &mut Tree, idx: usize, f: &Frame) {
                 t.spacer().flex(0.0).h(ih);
             }
             Item::Title(title) => {
-                t.row().h(TITLE_ROW_H).w(f.col_w).align(Align::Center);
+                t.row().h(f.metrics.title_row_h).w(f.col_w).align(Align::Center);
                 t.spacer().flex(0.0).w(16.0);
                 t.label(title)
                     .role(Role::Body)
@@ -307,7 +363,7 @@ fn build_column(t: &mut Tree, idx: usize, f: &Frame) {
             }
             Item::Row(r, narrow) => {
                 let focused = f.focus_in[idx] == Some(row_no);
-                build_row(t, f.base[idx] + row_no, r, narrow, f.col_w, focused);
+                build_row(t, f.base[idx] + row_no, r, narrow, f.col_w, focused, &f.metrics);
                 row_no += 1;
             }
         }
@@ -333,7 +389,7 @@ pub struct Shape {
     pub narrow: bool,
 }
 
-pub fn shape(info: &PlaybackInfo, lay: &Layout, placed: &Placed) -> Shape {
+pub fn shape(info: &PlaybackInfo, lay: &Layout, placed: &Placed, m: &Metrics, top: f32) -> Shape {
     let narrow = is_narrow(placed.bar.w);
     let single = lay.scale < SINGLE_COLUMN_BELOW_SCALE;
     let merged: Vec<Section> = info.left.iter().chain(info.right.iter()).cloned().collect();
@@ -345,10 +401,10 @@ pub fn shape(info: &PlaybackInfo, lay: &Layout, placed: &Placed) -> Shape {
         sections: if single { &[] } else { &info.right },
         narrow,
     };
-    let content_h = column_height(&left).max(column_height(&right));
-    let h = panel_height(lay, placed, content_h);
+    let content_h = column_height(&left, m).max(column_height(&right, m));
+    let h = panel_height(lay, placed, content_h, m, top);
     Shape {
-        rect: Rect::new(placed.bar.x, placed.bar.y - 24.0 - h, placed.bar.w, h),
+        rect: Rect::new(placed.bar.x, placed.bar.y - m.gap - h, placed.bar.w, h),
         single,
         narrow,
     }
@@ -376,13 +432,14 @@ impl InfoPanel {
             sections: if s.single { &[] } else { &info.right },
             narrow: s.narrow,
         };
-        let pad = if s.narrow { NARROW_PAD } else { PAD };
-        let body_h = rect.h - HEAD_H - FOOT_H;
+        let m = s.metrics;
+        let pad = if s.narrow { m.narrow_pad } else { m.pad };
+        let body_h = rect.h - m.head - m.foot;
         let body_w = rect.w - pad * 2.0;
         let col_w = if s.single {
             body_w
         } else {
-            (body_w - COLUMN_GAP) * 0.5
+            (body_w - m.column_gap) * 0.5
         };
         let flat = flat_rows(info);
         let focus = s.focus.map(|f| f.min(flat.len().saturating_sub(1)));
@@ -402,14 +459,20 @@ impl InfoPanel {
             if s.single && n == 1 {
                 continue;
             }
-            let (all, rows) = item_spans(col);
+            let (all, rows) = item_spans(col, &m);
             s.scroll[n].set_spans(all);
-            contents[n] = column_height(col);
+            contents[n] = column_height(col, &m);
             let span = focus_in[n].and_then(|f| rows.get(f).copied());
-            offsets[n] = s.scroll[n].follow_span(span, contents[n], body_h, s.reduced);
+            let following = s.scroll[n].following();
+            let mut off = s.scroll[n].follow_span(span, contents[n], body_h, s.reduced);
+            let end = (contents[n] - body_h).max(0.0);
+            if !following && off < end - 0.5 && s.scroll[n].offset() >= end - 0.5 {
+                off = end;
+            }
+            offsets[n] = off;
         }
         let note = match focus.and_then(|f| flat.get(f)) {
-            Some(r) if !r.value.is_empty() && value_truncated(r, col_w, s.narrow, measure) => {
+            Some(r) if !r.value.is_empty() && value_truncated(r, col_w, s.narrow, &m, measure) => {
                 format!("{} {}", r.label, r.value).trim().to_string()
             }
             _ => "Up and down move through the rows. Back closes.".to_string(),
@@ -426,6 +489,7 @@ impl InfoPanel {
             note,
             mode,
             accent: s.accent,
+            metrics: m,
         };
         self.layout_and_draw(p, s, &frame, &contents, flat.len())
     }
@@ -441,6 +505,7 @@ impl InfoPanel {
         let rect = s.rect;
         let glass = SurfaceStyle::new(glass_stack(&ui::theme(), 0.8));
         let mode_fill = rgb(tone_fill(tone(f.mode), s.accent));
+        let m = f.metrics;
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.panel()
                 .id(PANEL)
@@ -450,31 +515,31 @@ impl InfoPanel {
                 .pad_xy(Space::None, Space::None)
                 .gap(Space::None)
                 .align(Align::Start);
-            t.row().w(rect.w).h(HEAD_H).align(Align::Center);
-            t.spacer().flex(0.0).w(PAD);
+            t.row().w(rect.w).h(m.head).align(Align::Center);
+            t.spacer().flex(0.0).w(m.pad);
             t.label("Playback info")
                 .role(Role::Title)
-                .w((rect.w - PAD * 2.0 - 260.0).max(120.0))
+                .w((rect.w - m.pad * 2.0 - 260.0).max(120.0))
                 .wrap_lines(1);
             t.spacer().flex(1.0);
             t.badge(f.mode).tint(mode_fill).max_w(rect.w * 0.5);
-            t.spacer().flex(0.0).w(PAD);
+            t.spacer().flex(0.0).w(m.pad);
             t.end();
             t.row().w(rect.w).h(f.body_h).align(Align::Start);
             t.spacer().flex(0.0).w(f.pad);
             build_column(t, 0, f);
             if !s.single {
-                t.spacer().flex(0.0).w(COLUMN_GAP);
+                t.spacer().flex(0.0).w(m.column_gap);
                 build_column(t, 1, f);
             }
             t.end();
-            t.row().w(rect.w).h(FOOT_H).align(Align::Start);
-            t.spacer().flex(0.0).w(PAD);
+            t.row().w(rect.w).h(m.foot).align(Align::Start);
+            t.spacer().flex(0.0).w(m.pad);
             t.label(&f.note)
                 .role(Role::Hint)
                 .dim()
-                .w(rect.w - PAD * 2.0)
-                .wrap_lines(2);
+                .w(rect.w - m.pad * 2.0)
+                .wrap_lines(m.foot_lines);
             t.end();
             t.end();
         };
@@ -482,7 +547,7 @@ impl InfoPanel {
             let flat = i.min(total.saturating_sub(1));
             self.pane.ui.set_focus(ROW.index(flat as u32));
         }
-        self.pane.run(p, rect, s.reduced, &mut build);
+        self.pane.run_with(s.look, p, rect, s.reduced, &mut build);
         let skin = ui::skin();
         let mut rows = Vec::new();
         let mut cols = Vec::new();

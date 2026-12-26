@@ -41,6 +41,7 @@ pub struct Controls {
     pub info_scroll: [crate::list_scroll::ListScroll; 2],
     pub menu_scroll: crate::list_scroll::ListScroll,
     pub programme_ready: bool,
+    pub tap: Option<(f32, f32, f32)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -268,6 +269,7 @@ impl Controls {
             info_scroll: Default::default(),
             menu_scroll: Default::default(),
             programme_ready: false,
+            tap: None,
         }
     }
 

@@ -1,5 +1,7 @@
 use glass_bench_core::focus::Key;
-use glass_bench_core::input::Point;
+use glass_bench_core::gestures::TAP_MAX_SECS;
+use glass_bench_core::input::{Device, Point};
+use glass_bench_core::scale::DOUBLE_TAP_DP;
 
 use super::App;
 
@@ -56,6 +58,9 @@ impl App {
     }
 
     pub(super) fn player_click(&mut self, p: Point) {
+        if self.input.device() == Device::Touch && self.player_touch(p) {
+            return;
+        }
         let (x, y) = self.to_design(p);
         let hits = self.player_hits.clone();
         if !self.controls.overlay.visible() {
@@ -100,6 +105,53 @@ impl App {
         } else if !hits.bar.is_some_and(|r| r.contains(x, y)) {
             self.press(Key::Select);
         }
+    }
+
+    fn player_touch(&mut self, p: Point) -> bool {
+        let (x, y) = self.to_design(p);
+        let hits = self.player_hits.clone();
+        if self.controls.overlay.focus.menu().is_some() {
+            return false;
+        }
+        let on_control = hits.chips.iter().any(|(_, r)| r.contains(x, y))
+            || hits.skip.is_some_and(|r| r.contains(x, y))
+            || hits.card.is_some_and(|r| r.contains(x, y))
+            || hits.programme.is_some_and(|r| r.contains(x, y))
+            || hits.seek.is_some_and(|r| r.contains(x, y));
+        if on_control {
+            self.controls.tap = None;
+            return false;
+        }
+        let on_bar = hits.bar.is_some_and(|r| r.contains(x, y));
+        let double = !on_bar
+            && self.controls.tap.is_some_and(|(t, tx, ty)| {
+                let reach = self.env.screen.density * DOUBLE_TAP_DP;
+                self.now - t <= TAP_MAX_SECS
+                    && ((p.x - tx).powi(2) + (p.y - ty).powi(2)).sqrt() <= reach
+            });
+        if double {
+            self.controls.tap = None;
+            let live = self
+                .playback
+                .session
+                .as_ref()
+                .is_some_and(|s| s.live);
+            self.controls.overlay.idle = 0.0;
+            if !live {
+                let half = self.env.layout.w * 0.5;
+                let step = if x < half { -10.0 } else { 30.0 };
+                self.playback.player.seek(step);
+            }
+            return true;
+        }
+        self.controls.tap = Some((self.now, p.x, p.y));
+        if self.controls.overlay.visible() {
+            self.controls.overlay.hide();
+        } else {
+            let cx = self.player_context();
+            self.controls.overlay.show(&cx);
+        }
+        true
     }
 
     pub(super) fn player_seek(&mut self, fraction: f32, released: bool) {

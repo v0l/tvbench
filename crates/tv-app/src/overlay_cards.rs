@@ -6,6 +6,8 @@ use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Surface, Sur
 use crate::pane::Pane;
 use crate::ui;
 
+type Look = glass_bench_ui::Look;
+
 const PILL: Id = Id::new("busy-pill");
 const SKIP: Id = Id::new("skip-button");
 const FIT: Id = Id::new("fitted-card");
@@ -57,6 +59,18 @@ impl OverlayCards {
         label: &str,
         reduced: bool,
     ) {
+        self.busy_pill_look(p, ui::look(), centre, max_w, label, reduced);
+    }
+
+    pub fn busy_pill_look(
+        &mut self,
+        p: &mut Painter,
+        look: Look,
+        centre: (f32, f32),
+        max_w: f32,
+        label: &str,
+        reduced: bool,
+    ) {
         let glass = glass_style(0.7);
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.col().align(Align::Start);
@@ -74,7 +88,7 @@ impl OverlayCards {
             t.end();
         };
         let at = Rect::new(0.0, 0.0, max_w, 200.0);
-        self.pane.layout(at, reduced, &mut build);
+        self.pane.layout_with(look, at, reduced, &mut build);
         let r = self.pane.ui.responses.get(PILL).rect;
         let origin = Rect::new(
             centre.0 - r.w * 0.5 - r.x,
@@ -82,7 +96,7 @@ impl OverlayCards {
             max_w,
             200.0,
         );
-        self.pane.run(p, origin, reduced, &mut build);
+        self.pane.run_with(look, p, origin, reduced, &mut build);
     }
 
     pub fn skip_button(
@@ -94,9 +108,22 @@ impl OverlayCards {
         focused: bool,
         accent: Color,
     ) -> Rect {
+        self.skip_button_look(p, ui::look(), right_top, max_w, label, focused, accent)
+    }
+
+    pub fn skip_button_look(
+        &mut self,
+        p: &mut Painter,
+        look: Look,
+        right_top: (f32, f32),
+        max_w: f32,
+        label: &str,
+        focused: bool,
+        accent: Color,
+    ) -> Rect {
         let glass = SurfaceStyle {
             rest: glass_style(0.7).rest,
-            ..*ui::look().style(Surface::Pill)
+            ..*look.style(Surface::Pill)
         };
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.col().align(Align::Start);
@@ -114,12 +141,12 @@ impl OverlayCards {
             self.pane.ui.set_focus(SKIP);
         }
         let at = Rect::new(0.0, 0.0, max_w, 140.0);
-        self.pane.layout(at, false, &mut build);
+        self.pane.layout_with(look, at, false, &mut build);    
         let r = self.pane.ui.responses.get(SKIP).rect;
         let origin = Rect::new(right_top.0 - r.w - r.x, right_top.1 - r.y, max_w, 140.0);
         let rect = Rect::new(right_top.0 - r.w, right_top.1, r.w, r.h);
         if focused {
-            ui::look().with_accent(accent).glow(
+            look.with_accent(accent).glow(
                 p,
                 rect,
                 44.0,
@@ -128,13 +155,24 @@ impl OverlayCards {
                 0.55,
             );
         }
-        self.pane.run(p, origin, false, &mut build);
+        self.pane.run_with(look, p, origin, false, &mut build);
         rect
     }
 
     pub fn fitted_card(
         &mut self,
         p: &mut Painter,
+        origin: (f32, f32),
+        w: f32,
+        lines: &[CardLine],
+    ) -> Rect {
+        self.fitted_card_look(p, ui::look(), origin, w, lines)
+    }
+
+    pub fn fitted_card_look(
+        &mut self,
+        p: &mut Painter,
+        look: Look,
         origin: (f32, f32),
         w: f32,
         lines: &[CardLine],
@@ -154,17 +192,29 @@ impl OverlayCards {
             t.end();
         };
         let at = Rect::new(origin.0, origin.1, w, 900.0);
-        self.pane.layout(at, false, &mut build);
+        self.pane.layout_with(look, at, false, &mut build);
         let r = self.pane.ui.responses.get(FIT).rect;
         let rect = Rect::new(origin.0 + r.x, origin.1 + r.y, r.w, r.h);
-        ui::look().drop_shadow(p, rect, 36.0, 60.0, 14.0);
-        self.pane.run(p, at, false, &mut build);
+        look.drop_shadow(p, rect, 36.0, 60.0, 14.0);
+        self.pane.run_with(look, p, at, false, &mut build);
         rect
     }
 
     pub fn text_card(
         &mut self,
         p: &mut Painter,
+        at: Rect,
+        lines: &[CardLine],
+        shadow: bool,
+        ring: Option<Color>,
+    ) -> Rect {
+        self.text_card_look(p, ui::look(), at, lines, shadow, ring)
+    }
+
+    pub fn text_card_look(
+        &mut self,
+        p: &mut Painter,
+        look: Look,
         at: Rect,
         lines: &[CardLine],
         shadow: bool,
@@ -181,12 +231,12 @@ impl OverlayCards {
             t.end();
         };
         if shadow {
-            ui::look().drop_shadow(p, at, 32.0, 50.0, 12.0);
+            look.drop_shadow(p, at, 32.0, 50.0, 12.0);
         }
         if let Some(c) = ring {
-            ui::look().ring(p, at.inflate(4.0), 36.0, 4.0, c);
+            look.ring(p, at.inflate(4.0), 36.0, 4.0, c);
         }
-        self.pane.run(p, at, false, &mut build);
+        self.pane.run_with(look, p, at, false, &mut build);
         at
     }
 }

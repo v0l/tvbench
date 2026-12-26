@@ -433,7 +433,11 @@ fn every_value_is_whole_or_ellipsised_with_the_full_text_in_the_footer() {
             let p = app.paint(&mut st, w, h);
             let cut = st.r.truncated_texts(&p);
             let footer = format!("{} {}", row.label, row.value).trim().to_string();
-            let texts = p.text_runs();
+            let texts: Vec<String> = p
+                .text_runs()
+                .iter()
+                .map(|t| t.replace('\n', " "))
+                .collect();
             for c in &cut {
                 if *c == row.value && !texts.contains(&footer) {
                     truncated_without_footer.push(format!("{w}x{h} row {i}: {c}"));

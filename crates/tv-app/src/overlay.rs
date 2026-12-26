@@ -198,6 +198,14 @@ impl Overlay {
         self.focus != Focus::Hidden
     }
 
+    pub fn hide(&mut self) {
+        self.focus = Focus::Hidden;
+        self.scrub = None;
+        self.held = 0.0;
+        self.skip_focused = false;
+        self.card_focused = false;
+    }
+
     pub fn show(&mut self, cx: &Context) {
         self.idle = 0.0;
         if self.focus == Focus::Hidden {

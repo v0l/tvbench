@@ -2804,10 +2804,13 @@ impl App {
             key_hints: self.env.settings.key_hints,
             info_scroll: &c.info_scroll,
             menu_scroll: &c.menu_scroll,
+            phone: crate::layout::phone_of(lay, &self.env.screen),
+            pause_card: self.pause_card,
         };
         let accent = crate::theme::Hue::PlayerAccent.color();
         let hits = crate::overlay_view::paint(st, p, &view, lay, accent);
-        if s.phase == Phase::Paused
+        if view.phone.is_none()
+            && s.phase == Phase::Paused
             && self.pause_card
             && !c.overlay.visible()
             && let Some(text) = synopsis.as_deref()
