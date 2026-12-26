@@ -291,6 +291,7 @@ pub(super) fn page(
             }
             t.end();
             if apps.iter().any(|a| !a.launchable()) {
+                space(t, POSTER_GAP);
                 t.row().w(w).gap(Space::None);
                 for (n, a) in apps.iter().enumerate() {
                     if n > 0 {
