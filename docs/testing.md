@@ -26,7 +26,7 @@ A new test file needs one `#[path = "../name.rs"] mod name;` line in a group fil
 
 ## The time limit
 
-A test never passes or fails on a literal time. Wait for a state or a counter, or derive the bound from what the same run measured (the `WakeupSampler` in `tests/common/wakeup.rs` reports the host wake lateness over the test window). `scripts/check-test-time.sh` fails when a test assert compares against a literal `Duration` or a literal millisecond count and the line is not in `scripts/test-time-baseline.txt`; the baseline lists the members still to convert and only shrinks. `scripts/list-wall-clock-tests.sh` lists every test function that touches a clock, a sleep, a poll or a long frame loop.
+A test never passes or fails on a literal time. Wait for a state or a counter, or derive the bound from what the same run measured (the `WakeupSampler` in `tests/common/wakeup.rs` reports the host wake lateness over the test window). `scripts/check-test-time.sh` fails when a test assert compares against a literal `Duration` or a literal millisecond count and the line is not in `scripts/test-time-baseline.txt`; the baseline lists the members still to convert and only shrinks.
 
 The whole workspace run must stay under 10 minutes and every single test under 1 minute. That is a ceiling, not a target: a change makes the suite faster or no slower, and a new test that costs seconds needs a reason. `scripts/check-test-budget.sh` reads the nextest JUnit file and fails when the run wall time passes 10 minutes, when one test passes 1 minute, or when an area passes its budget below. An area budget is the wall time a developer waits when the area's nextest filter runs alone, the median of 3 runs, and no test in it may pass 1 minute. Summed test seconds are not used: they grow with the parallel tests and with host load. Each budget is the median wall time on clean main plus a margin of the larger of twice the spread (slowest minus fastest run) of the 3 measuring runs and half the median (a spread of 0 s on an idle host says nothing about a busy one), rounded up to a whole second; the median and the spread are written in the table. `scripts/check-test-budget.sh --only Navigation` checks one area, `--junit FILE` checks the whole run wall time and the per test limit of a nextest JUnit file.
 
@@ -58,7 +58,7 @@ export __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent
 
 The second variable hides the GL adapter of a desktop GPU. Without it wgpu can pick that adapter instead of lavapipe and every drawing test fails with `Parent device is lost`.
 
-The scripts in `tools/` (`walk.sh`, `inputwalk.sh`, `setupwalk.sh`, `clipwalk.sh`, `playerwalk.sh`) drive the real binary in a private sway. They poll and retry, take far longer than the limit, and are manual tools for looking at the app. No test or report depends on them.
+The scripts in `tools/` that drove the real binary in a private sway were removed: they polled and retried, took far longer than the limit, and no test depended on them. Tests drive `App` in process instead.
 
 ## What needs what
 
@@ -68,8 +68,8 @@ The scripts in `tools/` (`walk.sh`, `inputwalk.sh`, `setupwalk.sh`, `clipwalk.sh
 | Drawing tests | lavapipe | `glass_bench_render` golden, `stress_layout`, `player_flow` |
 | Real server tests | a Jellyfin container you start on a spare port with ffmpeg `testsrc` media, never someone else's | `tv-providers/tests/jellyfin.rs` and `tv-app/tests/jellyfin_app.rs` read `TVBENCH_JELLYFIN_URL`, `TVBENCH_JELLYFIN_USER`, `TVBENCH_JELLYFIN_PASSWORD` |
 | Bundle tests | `rauc` and `squashfs-tools` | `tv-update/tests/rollback.rs`, CI job `bundle` |
-| Image script tests | bash | `scripts/test-boot-units.sh`, `check-cec.sh`, `check-ssh.sh`, `check-modules.sh` |
-| Image build and qemu boot | hours of build time, qemu | [image.md](image.md) |
+| Image script tests | bash | `scripts/test-boot-units.sh`, `scripts/test-debian-scripts.sh` |
+| Image build and qemu boot | hours of build time, qemu | [debian-os.md](debian-os.md) |
 | Hardware | a Pi 5 and a TV | no test runs it, results go in [status.md](status.md) |
 
 ## Window sizes
@@ -104,7 +104,7 @@ A desktop only or 1080p only check is not done.
 
 ## Screenshots
 
-Screenshots are test output and are not committed. `scripts/shots.sh [DIR]` regenerates them into `out/shots` (gitignored) with `appshots`, `setupshots`, `layoutshots` and `readmeshots`, headless on lavapipe, and the USB maker stills into `target/shots`. `SHOTS_SIZE` and `SHOTS_LAYOUT_SIZE` narrow the sizes.
+Screenshots are test output and are not committed. The `appshots`, `setupshots`, `layoutshots` and `readmeshots` binaries write them to a directory you name, headless on lavapipe, and the USB maker stills go to `target/shots`. `SHOTS_SIZE` and `SHOTS_LAYOUT_SIZE` narrow the sizes.
 
 `layoutshots OUT [WxH] [scene]` renders every scene at every size and prints each violation. It uses the stress library, or a real Jellyfin when the `TVBENCH_JELLYFIN_*` variables are set. Read the pictures for each size.
 

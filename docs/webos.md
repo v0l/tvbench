@@ -4,7 +4,7 @@ How tvbench could run as a native app on an LG webOS TV, from what was read on a
 
 ## Facts read from the TV
 
-Shell: the Homebrew Channel root telnet on port 23. `scripts/webos-facts.sh` repeats the main reads.
+Shell: the Homebrew Channel root telnet on port 23.
 
 | Question | Command | Answer |
 |---|---|---|
@@ -192,7 +192,7 @@ Install from a release: download `tvbench-<tag>-webos-armv7.ipk`, check it again
 2. Packager and appinfo: done, see Package, with lumina's LGPL FFmpeg in `lib/`.
 3. Window and input backend: `tv-app` `webos` module on the TV's SDL, one fullscreen window sized from the output (1920x1080 first, 3840x2160 after `ep2`), key map (arrows, Enter, Back with the access policy hint, colour keys), pointer events for the Magic Remote, all three seats. Layout tests stay in process with synthetic events.
 4. Video: the presented layer player on lumina's FFmpeg demuxer is written and wired in `webos_window.rs`, see webos-play.md. Still to do: a surface alpha mode that shows the plane, and the V4L2 NM12 fallback.
-5. Audio: lumina's decoded PCM through cpal's PulseAudio host first, heard on the TV, then the NDL path and AC3 and EAC3 passthrough checks per [audio.md](audio.md). Atmos stays not claimed until heard through eARC.
+5. Audio: lumina's decoded PCM through cpal's PulseAudio host first, heard on the TV, then the NDL path and AC3 and EAC3 passthrough checks. Atmos stays not claimed until heard through eARC.
 6. Install and update: done, see Release and update.
 7. CI: a job that installs the webosbrew SDK archive, builds the ipk and runs `ipk-verify`, uploading the ipk as an artifact. No TV in CI.
 8. Release workflow: done, see Release and update.

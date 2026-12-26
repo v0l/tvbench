@@ -114,7 +114,7 @@ Before, with the scripts that existed:
 |---|---|---|
 | `webos-build.sh`, cold target dir | 56 | 173 |
 | `webos-build.sh`, one line change | 16 | 161 |
-| aarch64 cross build of `tv-app` | not possible: pkg-config and the arm64 FFmpeg headers were missing, `build-deb.sh` refuses to build off an arm64 host, `build-debian-image.sh` needs an arm64 machine with root | none |
+| aarch64 cross build of `tv-app` | not possible: pkg-config and the arm64 FFmpeg headers were missing, `build-deb.sh` refuses to build off an arm64 host | none |chine with root | none |
 
 After, with `scripts/build`:
 
@@ -145,8 +145,7 @@ Windows box (`ssh win`): Windows 11, rust 1.100, Visual Studio 18 Build Tools wi
 | ios | built on the Mac through `scripts/build ios` from a scratch copy (134 s cold, 30 MB binary, `build.json` and `SHA256SUMS` written, scratch deleted). Not signed, no `.app` yet: `scripts/ios-build.sh` still makes the app bundle |
 | macos | `scripts/build macos` reaches cargo on the Mac and stops at FFmpeg: `ffmpeg-sys-next` finds no `pkg-config` or FFmpeg there (Homebrew has `ffmpeg` installed). Needs `PKG_CONFIG_PATH` or `FFMPEG_DIR` set for the Mac; no app bundle or dmg packager yet |
 | windows | entry present, not run: `scripts/build` needs bash on the Windows box and an FFmpeg for `ffmpeg-sys-next`; no installer packager yet |
-| Buildroot (`build-image.sh`, `build-bundle.sh`) | kept for the read only A/B and RAUC design until the Debian image passes the parity list in [debian-os.md](debian-os.md); no longer the default |
-| `build-debian-image.sh` (root, nspawn) | superseded by `scripts/build rpi5`; kept until the new path is flashed once |
+| Buildroot (`build-image.sh`, `build-bundle.sh`) | kept for the read only A/B and RAUC design until the owner decides whether to drop it; no longer the default |
 
 ## Adding a target
 

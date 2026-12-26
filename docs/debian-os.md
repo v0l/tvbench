@@ -1,23 +1,22 @@
 # Debian OS
 
-The Debian image is a Raspberry Pi OS Lite (Debian 13, trixie, arm64) image with the tvbench packages installed on top. The Buildroot image in [image.md](image.md) stays the flashed image until this one passes the parity list below. Nothing here has run on a Pi yet, see [status.md](status.md). The image is booted in qemu by `scripts/check-debian-image.sh --boot`, see Boot test below.
+The Debian image is a Raspberry Pi OS Lite (Debian 13, trixie, arm64) image with the tvbench packages installed on top. Nothing here has run on a Pi yet, see [status.md](status.md). The image is booted in qemu by `scripts/check-debian-image.sh --boot`, see Boot test below.
 
 ## Build
 
-All of it runs inside an arm64 Linux machine as root. The scripts refuse to run on any other machine.
+All of it runs inside an arm64 Linux machine as root. The image build refuses any other machine.
 
 | Step | Command | Output |
 |---|---|---|
-| launcher binaries | cross build `tv-app` with `--features direct-drm` for `aarch64-unknown-linux-gnu` against an arm64 sysroot, or build natively in the arm64 machine | `tvbench`, `tvbench-cec`, `tvbench-bench` |
-| packages | `TVBENCH_BIN_DIR=... TVBENCH_OS_BIN_DIR=... scripts/build-deb.sh` | `out/deb/tvbench_*_arm64.deb` (plain, no `os` feature), `out/deb/tvbench-os_*_arm64.deb` (the OS) |
+| launcher binaries | `scripts/build linux-aarch64 --release` (cross build with `--features direct-drm` against an arm64 sysroot) | binaries for the packages |
+| packages | `scripts/build-deb.sh` (`TVBENCH_BIN_DIR=... TVBENCH_OS_BIN_DIR=...` to reuse a build) | `out/deb/tvbench_*_arm64.deb` (plain, no `os` feature), `out/deb/tvbench-os_*_arm64.deb` (the OS) |
 | package check | `scripts/check-deb.sh plain.deb os.deb` | fails if the plain package holds OS code or the OS package lacks it |
-| image | `TVBENCH_SSH_KEYS=key.pub scripts/build-debian-image.sh` | `out/tvbench-rpios-pi5.img` |
-| image check | `scripts/check-debian-image.sh out/tvbench-rpios-pi5.img` | mounts the image read only and checks it |
-| boot test | `scripts/check-debian-image.sh --boot out/tvbench-rpios-pi5.img` | boots the image in qemu and checks ssh, first boot, failed units and the launcher |
-| repository | `TVBENCH_REPO_KEY_DIR=... TVBENCH_REPO_KEY_ID=... scripts/build-repo.sh` | `out/apt`, a static directory |
-| script tests | `scripts/test-debian-scripts.sh` | bash, shellcheck, deb contents, maintainer scripts in a fake root, signed repository |
+| image | `TVBENCH_SSH_KEYS=key.pub scripts/build rpi5 --release` | `dist/rpi5/tvbench-rpi5.img` |
+| image check | `scripts/check-rpi-image.sh IMAGE SOURCE_TABLE` | mounts the image read only and checks it |
+| boot test | `scripts/check-debian-image.sh --boot IMAGE` | boots the image in qemu and checks ssh, first boot, failed units and the launcher |
+| script tests | `scripts/test-debian-scripts.sh` | bash, shellcheck, deb contents, maintainer scripts in a fake root |
 
-`build-deb.sh` refuses a binary that `file` does not report as aarch64. `build-debian-image.sh` downloads the official Lite image (about 536 MB) into `TVBENCH_CACHE_DIR`, checks its published sha256, unpacks a copy (3 GB, grown by `TVBENCH_GROW_MB`), loop mounts it, installs the two packages with apt inside `systemd-nspawn`, and writes the result. Apt takes the dependencies from the Debian and Raspberry Pi repositories, so the image build needs network access.
+`build-deb.sh` refuses a binary that `file` does not report as aarch64. `build-rpi-image.sh` unpacks the official Lite image (about 536 MB) into `TVBENCH_CACHE_DIR`, checks its published sha256, installs the two packages over the unpacked root with `dpkg`, and writes the result.
 
 ## Base image
 
@@ -96,7 +95,7 @@ The image carries `linux-image-rpi-2712` 6.18.65. Its modules include `vc4`, `v3
 
 ## Updates and recovery
 
-Updates are apt. `unattended-upgrades` is installed for security updates and nothing upgrades on its own beyond that. A bad upgrade is undone over ssh with `apt install package=oldversion`. Old packages stay in `/var/cache/apt/archives` until `apt clean`. There is no pre upgrade snapshot in this image. The Settings Updates rows and the root helper are described in [updates.md](updates.md).
+Updates are apt. `unattended-upgrades` is installed for security updates and nothing upgrades on its own beyond that. A bad upgrade is undone over ssh with `apt install package=oldversion`. Old packages stay in `/var/cache/apt/archives` until `apt clean`. There is no pre upgrade snapshot in this image. The Settings Updates rows and the root helper live in `crates/tv-app/src/view_settings` and `crates/tvbench-apt-helper`.
 
 ## App repository
 
@@ -161,12 +160,12 @@ First Debian image on a Pi 5, found by reading the Pi's journal and reproduced u
 |---|---|
 | boots to the launcher with no login prompt flash | on the box: boot with a screen attached and watch tty1 until the first frame |
 | kiosk with the transparent cursor | on the box: move a mouse, no cursor is drawn |
-| CEC and standby follow the TV | `scripts/check-cec.sh` on the box, then power the TV off and on |
+| CEC and standby follow the TV | Settings, HDMI control, then power the TV off and on |
 | HDR | play an HDR10 clip, read `/var/lib/tvbench/diag` for the link record |
 | HEVC hardware decode with software fallback | play an HEVC clip and read the player diagnostics for `rpi-hevc-dec` |
 | wifi, ethernet and the setup wizard | join wifi from `/boot/firmware/tvbench-wifi.conf`, unplug and replug ethernet, run the wizard |
 | ssh key login | `ssh root@tvbench` with the key from `TVBENCH_SSH_KEYS`, password login refused |
 | persistent journal | reboot and read `journalctl -b -1` |
-| first boot time against the Buildroot timeline | `scripts/boot-timeline.sh` on the box, report the numbers |
-| the benchmark tool | `tvbench-bench` as in [benchmark.md](benchmark.md) |
+| first boot time | `journalctl -b -o short-monotonic` on the box, report the numbers |
+| the benchmark tool | `tvbench-bench` |
 | recovery | `apt install package=oldversion` over ssh after an upgrade |
