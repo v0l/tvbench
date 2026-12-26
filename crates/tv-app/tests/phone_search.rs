@@ -222,6 +222,8 @@ fn a_tap_on_the_field_brings_the_keyboard_back() {
         p.app.ime_wanted(),
         "a tap on the field reopens the keyboard"
     );
+    assert!(p.app.take_ime_show(), "the tap asks the keyboard to show");
+    assert!(!p.app.take_ime_show());
 }
 
 #[test]

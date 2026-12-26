@@ -617,7 +617,8 @@ impl ApplicationHandler for Shell {
                 let want_cursor = self.app.cursor_visible();
                 live.cursor_update(want_cursor);
                 let want_ime = self.app.ime_wanted();
-                let show_edge = want_ime && !live.ime_on;
+                let reassert = self.app.take_ime_show();
+                let show_edge = want_ime && (!live.ime_on || reassert);
                 if want_ime != live.ime_on {
                     live.ime_on = want_ime;
                     match live.soft_keyboard(want_ime) {

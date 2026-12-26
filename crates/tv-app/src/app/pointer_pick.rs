@@ -114,6 +114,7 @@ impl App {
         self.finish(pending);
         if routed == router::Routed::Handled {
             self.drag_field = true;
+            self.ime_show = true;
             if let Page::Search(s) = &mut self.screen
                 && s.phone_on()
             {

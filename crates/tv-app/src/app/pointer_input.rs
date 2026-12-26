@@ -23,6 +23,10 @@ impl App {
         Some((f.keyboard(), f.state()))
     }
 
+    pub fn take_ime_show(&mut self) -> bool {
+        std::mem::take(&mut self.ime_show)
+    }
+
     pub fn field_caret_x(&self) -> Option<f32> {
         self.field_geom().map(|g| g.text_x + g.caret_x)
     }
