@@ -290,6 +290,17 @@ pub(super) fn page(
                 );
             }
             t.end();
+            if apps.iter().any(|a| !a.launchable()) {
+                t.row().w(w).gap(Space::None);
+                for (n, a) in apps.iter().enumerate() {
+                    if n > 0 {
+                        t.spacer().w(CELL_GAP).flex(0.0);
+                    }
+                    let why = (!a.launchable()).then(|| crate::app_tile::chip_text(a));
+                    soft(t, why.as_deref().unwrap_or_default(), 11.0, cw);
+                }
+                t.end();
+            }
             space(t, CELL_GAP);
         }
     }
