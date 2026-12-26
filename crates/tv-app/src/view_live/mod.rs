@@ -2,6 +2,7 @@ mod input;
 mod jobs;
 mod keys;
 mod paint;
+pub mod phone;
 
 use glass_bench_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
 use glass_bench_core::geom::Rect;
@@ -70,9 +71,12 @@ pub struct LiveView {
     pub chip_draws: Vec<(usize, Rect, bool)>,
     pub chip_band: Rect,
     chip_state: Option<SegmentedState>,
+    chip_layout: Option<glass_bench_ui::SegmentedLayout>,
+    chip_fitted: Option<(usize, Option<usize>)>,
     pub force_list: bool,
     pub programmes_row: Option<usize>,
     pub prog_sel: usize,
+    pub phone: Option<Box<phone::PhoneLive>>,
     pub focus_visible: bool,
     pub grid: FocusGrid,
     hits: Hits,
@@ -93,6 +97,8 @@ pub struct LiveView {
     now: i64,
     clock: f32,
     pub refreshes_started: usize,
+    pub refresh_asked: Vec<MediaId>,
+    read_focus: bool,
     pub frame_rows: usize,
     pub panel: Option<Panel>,
     view_changed: Option<bool>,
@@ -157,9 +163,12 @@ impl LiveView {
             chip_draws: Vec::new(),
             chip_band: Rect::new(0.0, 0.0, 0.0, 0.0),
             chip_state: None,
+            chip_layout: None,
+            chip_fitted: None,
             force_list: false,
             programmes_row: None,
             prog_sel: 0,
+            phone: None,
             focus_visible: true,
             grid: FocusGrid::new(vec![RowSpec::strip(GROUP_CHIPS + 2)]),
             hits: crate::ui::hits(),
@@ -180,6 +189,8 @@ impl LiveView {
             now,
             clock: 0.0,
             refreshes_started: 0,
+            refresh_asked: Vec::new(),
+            read_focus: false,
             frame_rows: 0,
             panel: None,
             view_changed: None,
@@ -226,12 +237,19 @@ impl LiveView {
         self.name_focus = false;
         if was_following {
             self.model.follow_now();
+            if let Some(p) = self.phone.as_mut() {
+                p.follow_now();
+            }
         }
         self.sync_grid();
     }
 
     pub fn list_mode(&self) -> bool {
         self.stacked || self.force_list
+    }
+
+    fn on_grid(&self) -> bool {
+        self.phone.is_some() || !self.list_mode()
     }
 
     pub fn group_chips(&self) -> usize {
@@ -340,7 +358,7 @@ impl LiveView {
         let row = self.model.focus_row();
         let blocks = self.model.blocks(row);
         self.grid.set_row_len(row + 1, blocks.len() + 1);
-        let at = if self.list_mode() || self.name_focus {
+        let at = if !self.on_grid() || self.name_focus {
             0
         } else {
             blocks
@@ -352,17 +370,19 @@ impl LiveView {
         self.grid.set_focus(row + 1, at);
     }
 
-    fn fit(&mut self, lay: &Layout) {
+    fn fit(&mut self, env: &Env) {
+        let lay = env.layout;
         self.anchor = crate::ui::scroll_anchor();
-        self.stacked = lay.stacked();
+        self.sync_phone(env);
+        self.stacked = lay.stacked() || self.phone.is_some();
         let list = self.list_mode();
         self.geo = if list {
-            lp::geometry(lay, false, lp::LIST_ROW_H, lp::LIST_GAP)
+            lp::geometry(&lay, false, lp::LIST_ROW_H, lp::LIST_GAP)
         } else {
-            lp::geometry(lay, true, lp::GRID_ROW_H, lp::GRID_GAP)
+            lp::geometry(&lay, true, lp::GRID_ROW_H, lp::GRID_GAP)
         };
         if self.programmes_row.is_some() {
-            self.geo = lp::geometry(lay, false, lp::PROG_ROW_H, lp::LIST_GAP);
+            self.geo = lp::geometry(&lay, false, lp::PROG_ROW_H, lp::LIST_GAP);
         }
         self.anchor = lay.anchor_within(self.geo.area.y, self.geo.area.h);
         if !list {
@@ -370,6 +390,17 @@ impl LiveView {
         }
         if self.chip >= self.chip_count() {
             self.chip = self.chip_count() - 1;
+        }
+        self.fit_phone();
+    }
+
+    fn sync_phone(&mut self, env: &Env) {
+        let was = self.phone.is_some();
+        crate::phone_page::switch(&mut self.phone, env, "live", phone::PhoneLive::new);
+        if !was && self.phone.is_some() {
+            self.programmes_row = None;
+            self.panel = None;
+            self.chip_fitted = None;
         }
     }
 
@@ -440,6 +471,10 @@ impl LiveView {
     }
 
     pub fn visible_range(&self) -> std::ops::Range<usize> {
+        if let Some(p) = &self.phone {
+            let top = p.top_row().min(self.model.count());
+            return top..(top + self.geo.visible + 1).min(self.model.count());
+        }
         self.metrics()
             .visible(self.scroll.offset(), self.geo.area.h)
     }
@@ -473,16 +508,21 @@ impl LiveView {
             return Outcome::None;
         }
         if i == groups.len() {
-            self.start_refresh(env, "Reading the guide from the air");
+            self.start_refresh(env, "Reading the guide from the air", self.model.focus_row());
         } else {
             self.toggle_view();
         }
         Outcome::None
     }
 
-    fn refresh_ids(&self) -> Vec<MediaId> {
-        let from = self.model.focus_row().saturating_sub(self.geo.visible);
+    fn refresh_ids(&self, row: usize) -> Vec<MediaId> {
+        let from = row.saturating_sub(self.geo.visible);
         self.model.row_ids(from, from + self.geo.visible * 3)
+    }
+
+    fn guide_row_asked(&self) -> Option<usize> {
+        self.programmes_row
+            .or_else(|| self.phone.as_ref().map(|_| self.model.focus_row()))
     }
 
     pub fn read_this_channel(&mut self, env: &Env) -> Outcome {
@@ -492,7 +532,7 @@ impl LiveView {
         if self.refresh_job.is_some() {
             return Outcome::None;
         }
-        let Some(row) = self.programmes_row else {
+        let Some(row) = self.guide_row_asked() else {
             return Outcome::None;
         };
         let ids = self.model.row_ids(row, row + 1);
@@ -506,14 +546,15 @@ impl LiveView {
         Outcome::None
     }
 
-    fn start_refresh(&mut self, env: &Env, note: &str) {
+    fn start_refresh(&mut self, env: &Env, note: &str, row: usize) {
         if self.watching || self.refresh_job.is_some() {
             return;
         }
-        let ids = self.refresh_ids();
+        let ids = self.refresh_ids(row);
         if ids.is_empty() {
             return;
         }
+        self.refresh_asked = ids.clone();
         self.refresh_job = Some(env.data.refresh_guide_job(ids));
         self.refreshes_started += 1;
         self.status = note.to_string();

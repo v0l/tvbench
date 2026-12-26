@@ -3,7 +3,9 @@ use glass_bench_render::Painter;
 use glass_bench_widgets::look::glass_stack;
 use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, SurfaceStyle, Tree};
 
-use crate::overlay_view::{MENU_ROW_H, MenuItem};
+use glass_bench_ui::Look;
+
+use crate::overlay_view::MenuItem;
 use crate::pane::Pane;
 use crate::ui;
 
@@ -27,8 +29,11 @@ pub struct MenuSpec<'a> {
     pub shown: usize,
     pub focus: usize,
     pub rect: Rect,
+    pub head: f32,
+    pub row_h: f32,
     pub reduced: bool,
     pub accent: Color,
+    pub look: Look,
 }
 
 impl MenuPanel {
@@ -42,6 +47,8 @@ impl MenuPanel {
         let more_above = s.first > 0;
         let more_below = s.first + s.shown < total;
         let row_w = s.rect.w - SIDE * 2.0;
+        let head = s.head;
+        let row_h = s.row_h;
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.panel()
                 .id(PANEL)
@@ -55,7 +62,7 @@ impl MenuPanel {
             t.row()
                 .align(Align::Center)
                 .w(row_w)
-                .h(HEAD - HEAD_TOP - 8.0);
+                .h(head - HEAD_TOP - 8.0);
             t.label(s.title)
                 .role(Role::Title)
                 .w(row_w * 0.6)
@@ -77,7 +84,7 @@ impl MenuPanel {
                 let row = t
                     .list_row(ROW.index(n as u32))
                     .w(row_w)
-                    .h(MENU_ROW_H - 8.0)
+                    .h(row_h - 8.0)
                     .gap(Space::None)
                     .pad_xy(Space::Md, Space::None);
                 if item.disabled.is_some() {
@@ -115,8 +122,9 @@ impl MenuPanel {
         if s.focus < total {
             self.pane.ui.set_focus(ROW.index(s.focus as u32));
         }
-        ui::look().drop_shadow(p, s.rect, 32.0, 50.0, 12.0);
-        self.pane.run(p, s.rect, s.reduced, &mut build);
+        s.look.drop_shadow(p, s.rect, 32.0, 50.0, 12.0);
+        self.pane.layout_with(s.look, s.rect, s.reduced, &mut build);
+        self.pane.draw(p, s.rect);
         let mut out = Vec::new();
         for n in s.first..(s.first + s.shown).min(total) {
             let r = self.pane.ui.responses.get(ROW.index(n as u32)).rect;

@@ -84,4 +84,16 @@ impl Pane {
         self.layout(at, reduced, build);
         self.draw(p, at);
     }
+
+    pub fn run_with(
+        &mut self,
+        look: glass_bench_ui::Look,
+        p: &mut Painter,
+        at: Rect,
+        reduced: bool,
+        build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
+    ) {
+        self.layout_with(look, at, reduced, build);
+        self.draw(p, at);
+    }
 }

@@ -122,8 +122,10 @@ impl App {
                 self.controls.reset();
                 self.refresh_home();
             }
-            C::Rewind if seekable => self.playback.player.seek(-10.0),
-            C::FastForward if seekable => self.playback.player.seek(30.0),
+            C::Rewind if seekable => self.playback.player.seek(-crate::overlay::SKIP_BACK_SECS),
+            C::FastForward if seekable => {
+                self.playback.player.seek(crate::overlay::SKIP_FORWARD_SECS)
+            }
             C::ChannelUp => self.zap(1),
             C::ChannelDown => self.zap(-1),
             _ => {}

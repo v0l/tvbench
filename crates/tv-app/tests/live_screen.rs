@@ -167,15 +167,15 @@ fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide
     let mut a = app_with(217, 1);
     let mut st0 = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     for _ in 0..4 {
-        frame(&mut a, &mut st0, 390.0, 844.0);
+        frame(&mut a, &mut st0, 600.0, 960.0);
     }
     key(&mut a, KeyName::Enter);
     key(&mut a, KeyName::Down);
     assert!(a.live_view().unwrap().programmes_row.is_some());
-    still(&mut a, &mut st, 390.0, 844.0, "phone_programmes");
+    still(&mut a, &mut st, 600.0, 960.0, "tall_programmes");
     let mut chans = channels(20, 1);
     chans[0].events.clear();
-    for (w, h) in [(390.0, 844.0), (412.0, 900.0)] {
+    for (w, h) in [(600.0, 960.0), (768.0, 1024.0)] {
         let mut a = App::new();
         a.wait_loaded();
         a.open_live_with_model(EpgModel::new(chans.clone(), T0 + 600, 3 * 3600));
@@ -183,7 +183,7 @@ fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide
         for _ in 0..4 {
             frame(&mut a, &mut st0, w, h);
         }
-        still(&mut a, &mut st, w, h, "phone_list");
+        still(&mut a, &mut st, w, h, "tall_list");
         key(&mut a, KeyName::Enter);
         still(&mut a, &mut st, w, h, "programmes_empty");
     }
@@ -435,7 +435,7 @@ fn the_empty_programmes_page_reads_this_channel_without_the_whole_guide() {
     a.settle(0.3);
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     for _ in 0..4 {
-        frame(&mut a, &mut st, 390.0, 844.0);
+        frame(&mut a, &mut st, 600.0, 960.0);
     }
     key(&mut a, KeyName::Enter);
     assert!(a.live_view().unwrap().programmes_row.is_some());
@@ -456,7 +456,7 @@ fn read_this_channel_does_nothing_while_the_user_watches_and_says_why() {
     a.settle(0.3);
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     for _ in 0..4 {
-        frame(&mut a, &mut st, 390.0, 844.0);
+        frame(&mut a, &mut st, 600.0, 960.0);
     }
     key(&mut a, KeyName::Enter);
     assert!(a.live_view().unwrap().programmes_row.is_some());
@@ -500,17 +500,17 @@ fn the_list_row_without_events_says_loading_while_the_worker_loads_and_no_data_a
 }
 
 #[test]
-fn the_phone_width_list_opens_a_programme_list_and_select_tunes() {
+fn a_tall_window_list_opens_a_programme_list_and_select_tunes() {
     let mut a = app_with(20, 1);
     a.use_fake_player();
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     for _ in 0..4 {
-        frame(&mut a, &mut st, 390.0, 844.0);
+        frame(&mut a, &mut st, 600.0, 960.0);
     }
     assert!(a.live_view().unwrap().list_mode());
     key(&mut a, KeyName::Enter);
     for _ in 0..3 {
-        frame(&mut a, &mut st, 390.0, 844.0);
+        frame(&mut a, &mut st, 600.0, 960.0);
     }
     assert!(a.live_view().unwrap().programmes_row.is_some());
     key(&mut a, KeyName::Down);

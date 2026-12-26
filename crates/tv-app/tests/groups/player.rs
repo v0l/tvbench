@@ -22,6 +22,8 @@ mod info_panel_reach;
 mod info_panel_window_edge;
 #[path = "../overlay_effect_stills.rs"]
 mod overlay_effect_stills;
+#[path = "../phone_player.rs"]
+mod phone_player;
 #[path = "../play_claim.rs"]
 mod play_claim;
 #[path = "../playback_info_panel.rs"]

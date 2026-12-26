@@ -2,9 +2,15 @@ use super::*;
 
 impl LiveView {
     pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
-        self.fit(&env.layout);
+        self.fit(env);
         self.idle = 0.0;
         self.entry.clear();
+        if std::mem::take(&mut self.read_focus) && key == Key::Select {
+            return self.read_this_channel(env);
+        }
+        if key == Key::Select && self.on_empty_strip() {
+            return self.read_this_channel(env);
+        }
         let out = if self.loading {
             match key {
                 Key::Up => Outcome::FocusMenu,
@@ -16,7 +22,7 @@ impl LiveView {
             self.press_programmes(key, env)
         } else if self.chips_focus {
             self.press_chips(key, env)
-        } else if self.list_mode() {
+        } else if !self.on_grid() {
             self.press_list(key)
         } else {
             self.press_grid(key)
@@ -25,8 +31,19 @@ impl LiveView {
         out
     }
 
+    fn on_empty_strip(&self) -> bool {
+        self.phone.is_some()
+            && !self.chips_focus
+            && !self.name_focus
+            && self.panel.is_none()
+            && self
+                .model
+                .focused_channel()
+                .is_some_and(|c| !c.events.iter().any(|e| e.end > self.now))
+    }
+
     pub fn back(&mut self, env: &Env) -> Outcome {
-        self.fit(&env.layout);
+        self.fit(env);
         self.idle = 0.0;
         self.entry.clear();
         let out = self.leave();

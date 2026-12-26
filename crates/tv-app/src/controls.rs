@@ -42,6 +42,7 @@ pub struct Controls {
     pub menu_scroll: crate::list_scroll::ListScroll,
     pub programme_ready: bool,
     bitstream_refusal_logged: Option<String>,
+    pub tap: Option<(f32, f32, f32)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -270,6 +271,7 @@ impl Controls {
             menu_scroll: Default::default(),
             programme_ready: false,
             bitstream_refusal_logged: None,
+            tap: None,
         }
     }
 

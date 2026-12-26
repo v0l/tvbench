@@ -11,7 +11,37 @@ use crate::ui;
 
 const SCROLL: Id = Id::new("live-rows");
 const ROW: Id = Id::new("live-row");
-const TILE: Id = Id::new("live-tile");
+pub const TILE: Id = Id::new("live-tile");
+
+pub fn phone_head(t: &mut Tree, index: usize, c: &EpgChannel, w: f32, h: f32) {
+    t.row().w(w).h(h).gap(Space::None).align(Align::Center);
+    t.spacer().flex(0.0).w(12.0);
+    t.label(&c.number.to_string())
+        .role(Role::Title)
+        .text_size(18.0)
+        .dim()
+        .w(44.0)
+        .wrap_lines(1);
+    t.tile(&c.initials())
+        .id(TILE.index(index as u32))
+        .tint(rgb(channel_tile_color(c)))
+        .scaled()
+        .w(40.0)
+        .h(40.0);
+    t.spacer().flex(0.0).w(12.0);
+    let name = t
+        .label(&c.name)
+        .role(Role::Title)
+        .text_size(20.0)
+        .w((w - 12.0 - 44.0 - 40.0 - 12.0 - 64.0).max(40.0))
+        .wrap_lines(1);
+    if c.encrypted {
+        name.alpha(0.55);
+    }
+    t.spacer().flex(1.0);
+    marks(t, c, h, 14.0);
+    t.end();
+}
 
 #[derive(Default)]
 pub struct LiveRows {

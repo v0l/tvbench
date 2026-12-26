@@ -32,7 +32,15 @@ impl App {
         if let Some(p) = self.details.last() {
             return p.phone_screen();
         }
+        if let Some(s) = self.source_ui() {
+            return s.phone_screen();
+        }
         if let Page::Library(v) = &self.screen
+            && let Some(s) = v.phone_screen_facts()
+        {
+            return Some(s);
+        }
+        if let Page::Live(v) = &self.screen
             && let Some(s) = v.phone_screen_facts()
         {
             return Some(s);

@@ -41,6 +41,9 @@ pub struct PlayerHits {
     pub panel_back: Option<Rect>,
     pub tabs: Vec<(Menu, Rect)>,
     pub list_area: Vec<Rect>,
+    pub list_unit: f32,
+    pub menu_row: f32,
+    pub retry: Option<Rect>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -82,6 +85,8 @@ pub struct View<'a> {
     pub key_hints: bool,
     pub info_scroll: &'a [crate::list_scroll::ListScroll; 2],
     pub menu_scroll: &'a crate::list_scroll::ListScroll,
+    pub phone: Option<crate::layout::PhoneScreen>,
+    pub pause_card: bool,
 }
 
 pub fn clock(secs: f64) -> String {
@@ -287,6 +292,9 @@ pub fn place(st: &mut Stage, v: &View, lay: &Layout) -> Placed {
 }
 
 pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Color) -> PlayerHits {
+    if let Some(phone) = v.phone {
+        return crate::player_phone::paint(st, p, v, &phone, lay, accent);
+    }
     let mut hits = PlayerHits::default();
     let s = v.session;
     let skin = crate::ui::skin();
@@ -303,16 +311,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         show_subtitle(st, p, sub, lay, placed.bar.h + 96.0, fade > 0.5);
     }
     if !menu_open {
-        if matches!(
-            s.flow,
-            Flow::Buffering(_) | Flow::Switching | Flow::Recovering(_)
-        ) {
-            let label = match s.flow {
-                Flow::Buffering(pc) => format!("Buffering {pc}%"),
-                Flow::Switching => "Changing quality".to_string(),
-                Flow::Recovering(n) => format!("Reconnecting, attempt {n}"),
-                _ => String::new(),
-            };
+        if let Some(label) = busy_label(&s.flow) {
             let reduced = st.reduced;
             let centre = (lay.w * 0.5, (lay.h * 0.42).min(ceiling - 84.0) + 42.0);
             st.cards
@@ -329,17 +328,11 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
             st.cards.text_card(
                 p,
                 rect,
-                &[
-                    CardLine::new("The stream has stalled", Role::Title, 1),
-                    CardLine::new(
-                        "Select tries again from the same place. Back stops playback.",
-                        Role::Body,
-                        2,
-                    ),
-                ],
+                &stall_lines("Select tries again from the same place. Back stops playback."),
                 false,
                 None,
             );
+            hits.retry = Some(rect);
         }
         if let Some(sk) = skip_label(s) {
             let right_top = (lay.col_right(), ceiling - 88.0);
@@ -357,7 +350,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         {
             let w = 640.0_f32.min(lay.col_w() - 80.0);
             let rect = Rect::new(lay.col_right() - w, ceiling - 220.0, w, 220.0);
-            let head = format!("Next episode in {}", left.ceil() as u32);
+            let head = next_head(left);
             let ring = v.overlay.card_focused.then(|| accent.alpha(0.9));
             hits.card = Some(st.cards.text_card(
                 p,
@@ -467,7 +460,18 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         } else if *menu == Menu::Stats {
             match v.stats {
                 Some(info) => {
-                    let (rect, rows, cols) = show_stats_menu(st, p, info, v, &placed, lay, accent);
+                    let (rect, rows, cols) = show_stats_menu(
+                        st,
+                        p,
+                        info,
+                        v,
+                        &placed,
+                        lay,
+                        accent,
+                        crate::ui::look(),
+                        crate::info_panel::TV,
+                        lay.full.y.max(0.0),
+                    );
                     areas = cols;
                     (rect, rows)
                 }
@@ -477,13 +481,16 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
                 ),
             }
         } else {
-            let (rect, rows, area) = show_menu(st, p, *menu, items, v, &placed, lay, accent);
+            let (rect, rows, area) =
+                show_menu(st, p, *menu, items, v, &placed, &MenuPlace::tv(lay), accent);
             areas = vec![area];
             (rect, rows)
         };
         hits.menu_rect = Some(rect);
         hits.menu = rows;
         hits.list_area = areas;
+        hits.list_unit = 1.0;
+        hits.menu_row = MENU_ROW_H;
     }
     hits
 }
@@ -538,7 +545,8 @@ pub fn bubble_crop(st: &mut Stage, tp: &tv_core::playback::Trickplay, t: f64) ->
     })
 }
 
-fn show_stats_menu(
+#[allow(clippy::too_many_arguments)]
+pub fn show_stats_menu(
     st: &mut Stage,
     p: &mut Painter,
     info: &PlaybackInfo,
@@ -546,13 +554,16 @@ fn show_stats_menu(
     placed: &Placed,
     lay: &Layout,
     accent: Color,
+    look: glass_bench_ui::Look,
+    metrics: crate::info_panel::Metrics,
+    top: f32,
 ) -> (Rect, Vec<(usize, Rect)>, Vec<Rect>) {
     let focus = match v.overlay.focus {
         Focus::Menu(_, i) => Some(i),
         _ => None,
     };
     let mut measure = |text: &str, style: &TextStyle| st.r.measure_text(text, style).truncated;
-    let shape = crate::info_panel::shape(info, lay, placed);
+    let shape = crate::info_panel::shape(info, lay, placed, &metrics, top);
     let hits = st.info_panel.show(
         p,
         &crate::info_panel::StatsSpec {
@@ -564,21 +575,65 @@ fn show_stats_menu(
             reduced: v.reduced,
             single: shape.single,
             narrow: shape.narrow,
+            look,
+            metrics,
         },
         &mut measure,
     );
     (hits.rect, hits.rows, hits.cols)
 }
 
+pub struct MenuPlace {
+    pub w: f32,
+    pub head: f32,
+    pub row_h: f32,
+    pub top: f32,
+    pub look: glass_bench_ui::Look,
+    pub full_w: bool,
+    pub room_slack: f32,
+    pub min_rows: usize,
+    pub gap: f32,
+}
+
+impl MenuPlace {
+    pub fn tv(lay: &Layout) -> MenuPlace {
+        MenuPlace {
+            w: 760.0_f32.min(lay.col_w() - 80.0),
+            head: 96.0,
+            row_h: MENU_ROW_H,
+            top: lay.full.y.max(0.0),
+            look: crate::ui::look(),
+            full_w: false,
+            room_slack: 80.0,
+            min_rows: 3,
+            gap: 24.0,
+        }
+    }
+
+    pub fn phone(inner_w: f32, top: f32) -> MenuPlace {
+        MenuPlace {
+            w: inner_w,
+            head: 64.0,
+            row_h: 56.0,
+            top,
+            look: crate::phone_page::sheet_look(),
+            full_w: true,
+            room_slack: 16.0,
+            min_rows: 1,
+            gap: 8.0,
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-fn show_menu(
+pub fn show_menu(
     st: &mut Stage,
     p: &mut Painter,
     menu: Menu,
     items: &[MenuItem],
     v: &View,
     placed: &Placed,
-    lay: &Layout,
+    place: &MenuPlace,
     accent: Color,
 ) -> (Rect, Vec<(usize, Rect)>, Rect) {
     let focus_idx = match v.overlay.focus {
@@ -586,10 +641,19 @@ fn show_menu(
         _ => usize::MAX,
     };
     let title = menu_title(menu);
-    let w = 760.0_f32.min(lay.col_w() - 80.0);
-    let head = 96.0;
-    let room = (placed.bar.y - 32.0 - lay.full.y.max(0.0) - 48.0).max(MENU_ROW_H * 3.0);
-    let rows_fit = (((room - head - 24.0) / MENU_ROW_H).floor() as usize).max(3);
+    let MenuPlace {
+        w,
+        head,
+        row_h,
+        top,
+        look,
+        full_w,
+        room_slack,
+        min_rows,
+        gap,
+    } = *place;
+    let room = (placed.bar.y - room_slack - top).max(row_h * min_rows as f32);
+    let rows_fit = (((room - head - 24.0) / row_h).floor() as usize).max(min_rows);
     let total = items.len();
     let follow_first = if total <= rows_fit {
         0
@@ -609,17 +673,21 @@ fn show_menu(
         )
         .round() as usize;
     let shown = rows_fit.min(total);
-    let h = head + shown as f32 * MENU_ROW_H + 24.0;
+    let h = head + shown as f32 * row_h + 24.0;
     let anchor = placed
         .chips
         .iter()
         .find(|(c, _)| menu_chip(menu) == Some(*c))
         .map(|(_, r)| r.x)
         .unwrap_or(placed.bar.x + BAR_PAD);
-    let x = anchor
-        .min(placed.bar.right() - w - BAR_PAD)
-        .max(placed.bar.x + BAR_PAD);
-    let rect = Rect::new(x, placed.bar.y - 24.0 - h, w, h);
+    let x = if full_w {
+        placed.bar.x
+    } else {
+        anchor
+            .min(placed.bar.right() - w - BAR_PAD)
+            .max(placed.bar.x + BAR_PAD)
+    };
+    let rect = Rect::new(x, placed.bar.y - gap - h, w, h);
     let rows_out = st.menu_panel.show(
         p,
         &crate::menu_panel::MenuSpec {
@@ -629,11 +697,14 @@ fn show_menu(
             shown,
             focus: focus_idx,
             rect,
+            head,
+            row_h,
             reduced: v.reduced,
             accent,
+            look,
         },
     );
-    let area = Rect::new(rect.x, rect.y + head, rect.w, shown as f32 * MENU_ROW_H);
+    let area = Rect::new(rect.x, rect.y + head, rect.w, shown as f32 * row_h);
     (rect, rows_out, area)
 }
 
@@ -677,6 +748,26 @@ pub fn plate_rect(
         return None;
     }
     Some(glass_bench_ui::caption_plate(text_w, text_h, x, y, w))
+}
+
+pub fn busy_label(flow: &Flow) -> Option<String> {
+    match flow {
+        Flow::Buffering(pc) => Some(format!("Buffering {pc}%")),
+        Flow::Switching => Some("Changing quality".to_string()),
+        Flow::Recovering(n) => Some(format!("Reconnecting, attempt {n}")),
+        _ => None,
+    }
+}
+
+pub fn stall_lines(help: &str) -> [CardLine<'_>; 2] {
+    [
+        CardLine::new("The stream has stalled", Role::Title, 1),
+        CardLine::new(help, Role::Body, 2),
+    ]
+}
+
+pub fn next_head(left: f64) -> String {
+    format!("Next episode in {}", left.ceil() as u32)
 }
 
 pub fn skip_label(s: &Session) -> Option<String> {

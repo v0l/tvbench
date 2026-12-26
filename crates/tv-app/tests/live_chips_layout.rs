@@ -99,7 +99,7 @@ fn the_chip_row_is_never_clipped_and_keeps_the_focused_chip_in_view_at_four_widt
             let first_whole = draws.iter().filter(|d| d.2).count();
             assert!(
                 first_whole >= 2,
-                "{w}x{h} step {step}: only {first_whole} chips fit"
+                "{w}x{h} step {step}: only {first_whole} chips fit in {band:?} {draws:?}"
             );
             key(&mut a, KeyName::Right);
         }

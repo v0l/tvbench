@@ -1,5 +1,5 @@
 use glass_bench_core::focus::Nav;
-use glass_bench_core::input::{Command, Context, Device, Event, Point};
+use glass_bench_core::input::{Command, Context, Device, Event, Point, TouchPhase};
 use glass_bench_core::router;
 use glass_bench_core::text_field::{Edit, TextState};
 use glass_bench_core::text_focus::KeyboardHint;
@@ -82,6 +82,21 @@ impl App {
         let ctx = Context {
             text_field: self.text_entry_active(),
         };
+        if let Event::Touch {
+            phase: TouchPhase::Started,
+            at,
+            ..
+        } = event
+            && self.second_tap(at)
+        {
+            self.input.set_seek_bar(None);
+        }
+        if let Event::Touch { phase, .. } = &event
+            && !self.playback.is_active()
+            && let crate::app::Page::Live(v) = &mut self.screen
+        {
+            v.phone_touch(*phase);
+        }
         let commands = self.input.handle(event, ctx);
         self.run_commands(commands);
         self.drop_pointer_focus_if_left(left);

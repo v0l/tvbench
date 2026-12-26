@@ -1026,6 +1026,17 @@ impl App {
         self.sources.as_ref().map(|s| &s.editor)
     }
 
+    pub fn source_ui(&self) -> Option<&crate::view_sources::SourceUi> {
+        match &self.setup {
+            Some(s) => s.source_ui(),
+            None => self.sources.as_ref().map(|s| s.ui()),
+        }
+    }
+
+    pub fn open_add_source(&mut self) {
+        self.source_command(SourceCmd::Add);
+    }
+
     pub fn sources_submit(&mut self) {
         if let Some(s) = &mut self.sources {
             s.handle(tv_core::sources::editor::Event::Submit);
@@ -2809,10 +2820,13 @@ impl App {
             key_hints: self.env.settings.key_hints,
             info_scroll: &c.info_scroll,
             menu_scroll: &c.menu_scroll,
+            phone: crate::layout::phone_of(lay, &self.env.screen),
+            pause_card: self.pause_card,
         };
         let accent = crate::theme::Hue::PlayerAccent.color();
         let hits = crate::overlay_view::paint(st, p, &view, lay, accent);
-        if s.phase == Phase::Paused
+        if view.phone.is_none()
+            && s.phase == Phase::Paused
             && self.pause_card
             && !c.overlay.visible()
             && let Some(text) = synopsis.as_deref()
@@ -3464,10 +3478,19 @@ impl App {
         }
     }
 
+    pub fn phone_live(&self) -> Option<&crate::view_live::LiveView> {
+        match &self.screen {
+            Page::Live(v) if v.phone_on() => Some(v),
+            _ => None,
+        }
+    }
+
     pub fn on_phone(&self) -> bool {
         self.phone_home().is_some()
             || self.phone_library().is_some()
             || self.phone_search().is_some()
+            || self.phone_live().is_some()
+            || self.source_ui().is_some_and(|u| u.phone_screen().is_some())
     }
 
     pub fn settle(&mut self, secs: f32) {

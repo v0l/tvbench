@@ -85,8 +85,11 @@ fn the_overlay_surface_stills_at_both_sizes() {
                 shown: 5,
                 focus: 2,
                 rect: Rect::new(w * 0.1, h * 0.1, w * 0.8, h * 0.7),
+                head: 96.0,
+                row_h: 76.0,
                 reduced: true,
                 accent: Color::WHITE,
+                look: tv_app::ui::look(),
             },
         );
         save(&mut st, &p, dir, "menu_panel", w, h);

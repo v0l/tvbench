@@ -80,6 +80,10 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
     let boxes = drawn_text_boxes(&p);
     let s = tv_app::layout::Layout::new(w, h, 0).scale;
     let boxes = with_back_pill(app, boxes, s);
+    let boxes = match app.phone_live() {
+        Some(v) => clip_to_chips(boxes, v.chip_band, v.phone_scale()),
+        None => boxes,
+    };
     let area = match (app.live_view(), app.settings_view()) {
         (Some(v), _) => Some(v.geo.area),
         (None, Some(v)) => Some(glass_bench_core::geom::Rect::new(
@@ -92,12 +96,28 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
     };
     match area {
         Some(area) => {
+            let s = app.phone_live().map_or(s, |v| v.phone_scale());
             let area =
                 glass_bench_core::geom::Rect::new(area.x * s, area.y * s, area.w * s, area.h * s);
             boxes.into_iter().map(|b| clip_to_rows(b, area)).collect()
         }
         None => boxes,
     }
+}
+
+fn clip_to_chips(boxes: Vec<TextBox>, band: glass_bench_core::geom::Rect, k: f32) -> Vec<TextBox> {
+    boxes
+        .into_iter()
+        .filter_map(|b| {
+            let middle = b.2 + b.4 * 0.5;
+            if middle < band.y * k || middle > band.bottom() * k {
+                return Some(b);
+            }
+            let left = b.1.max(band.x * k);
+            let right = (b.1 + b.3).min(band.right() * k);
+            (right > left).then_some((b.0, left, b.2, right - left, b.4))
+        })
+        .collect()
 }
 
 fn drawn_text_boxes(p: &Painter) -> Vec<TextBox> {

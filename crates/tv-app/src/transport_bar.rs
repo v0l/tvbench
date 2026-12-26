@@ -30,9 +30,14 @@ pub fn plate_opacity(sub: &Subtitle) -> f32 {
     }
 }
 
+pub fn title_side(v: &View, caption: Option<String>) -> Option<String> {
+    caption.or_else(|| v.end_clock.map(|e| format!("Ends {e}")))
+}
+
 pub fn show_title(st: &mut Stage, p: &mut Painter, v: &View, at: Rect, caption: Option<String>) {
-    let side = caption.or_else(|| v.end_clock.map(|e| format!("Ends {e}")));
-    st.bar_text.title(p, at, &v.session.title, side.as_deref());
+    let side = title_side(v, caption);
+    st.bar_text
+        .title(ui::look(), p, at, &v.session.title, side.as_deref());
 }
 
 pub fn show_seek(
@@ -42,9 +47,33 @@ pub fn show_seek(
     placed: &Placed,
     accent: Color,
 ) -> Rect {
+    show_seek_style(st, p, v, placed, accent, TV_SEEK, &ui::skin())
+}
+
+#[derive(Clone, Copy)]
+pub struct SeekStyle {
+    pub time_size: f32,
+    pub time_w: f32,
+    pub time_gap: f32,
+}
+
+pub const TV_SEEK: SeekStyle = SeekStyle {
+    time_size: TIME_SIZE,
+    time_w: TIME_W,
+    time_gap: TIME_GAP,
+};
+
+pub fn show_seek_style(
+    st: &mut Stage,
+    p: &mut Painter,
+    v: &View,
+    placed: &Placed,
+    accent: Color,
+    style: SeekStyle,
+    skin: &glass_bench_ui::Skin,
+) -> Rect {
     let s = v.session;
     let seek = placed.seek;
-    let skin = ui::skin();
     let dur = s.duration.max(0.0);
     let shown = v.overlay.scrub.unwrap_or(s.position);
     let frac = |t: f64| {
@@ -62,7 +91,7 @@ pub fn show_seek(
         .collect();
     let knob = seek_bar(
         p,
-        &skin,
+        skin,
         seek,
         &SeekSpec {
             shown: frac(shown),
@@ -74,13 +103,13 @@ pub fn show_seek(
     let remaining = format!("-{}", clock((dur - shown).max(0.0)));
     seek_times(
         p,
-        &skin,
+        skin,
         seek,
         &clock(shown),
         &remaining,
-        TIME_SIZE,
-        TIME_W,
-        TIME_GAP,
+        style.time_size,
+        style.time_w,
+        style.time_gap,
     );
     if v.overlay.scrub.is_some() {
         show_bubble(st, p, v, seek, placed.bar, knob.x + knob.w * 0.5, shown);
@@ -121,6 +150,24 @@ fn show_bubble(
     }
 }
 
+pub struct TabStyle {
+    pub h: f32,
+    pub size: f32,
+    pub pad: f32,
+    pub gap: f32,
+    pub side: f32,
+    pub below: f32,
+}
+
+pub const TV_TABS: TabStyle = TabStyle {
+    h: TAB_H,
+    size: TAB_SIZE,
+    pad: TAB_PAD,
+    gap: TAB_GAP,
+    side: BAR_PAD,
+    below: 24.0,
+};
+
 pub fn show_tabs(
     st: &mut Stage,
     p: &mut Painter,
@@ -129,10 +176,22 @@ pub fn show_tabs(
     placed: &Placed,
     accent: Color,
 ) -> Vec<(Menu, Rect)> {
+    show_tabs_style(st, p, v, open, placed, accent, TV_TABS)
+}
+
+pub fn show_tabs_style(
+    st: &mut Stage,
+    p: &mut Painter,
+    v: &View,
+    open: Menu,
+    placed: &Placed,
+    accent: Color,
+    style: TabStyle,
+) -> Vec<(Menu, Rect)> {
     let skin = ui::skin();
-    let style = TextStyle::new(TAB_SIZE, skin.theme.type_scale.bold, ink()).lines(1);
-    let y = placed.bar.y - 24.0 - TAB_H;
-    let mut x = placed.bar.x + BAR_PAD;
+    let text = TextStyle::new(style.size, skin.theme.type_scale.bold, ink()).lines(1);
+    let y = placed.bar.y - style.below - style.h;
+    let mut x = placed.bar.x + style.side;
     let focused = match v.overlay.focus {
         Focus::Tabs(m) => Some(m),
         _ => None,
@@ -140,8 +199,8 @@ pub fn show_tabs(
     let mut out = Vec::new();
     for tab in &v.info_tabs {
         let label = tab.tab_label();
-        let w = st.r.measure_text(label, &style).width + TAB_PAD;
-        let r = Rect::new(x, y, w, TAB_H);
+        let w = st.r.measure_text(label, &text).width + style.pad;
+        let r = Rect::new(x, y, w, style.h);
         let state = if focused == Some(*tab) {
             ChipState::Focus
         } else if *tab == open {
@@ -150,9 +209,9 @@ pub fn show_tabs(
             ChipState::Rest
         };
         chip(p, &skin, r, state, accent);
-        chip_label(p, &skin, r, label, TAB_SIZE, state);
+        chip_label(p, &skin, r, label, style.size, state);
         out.push((*tab, r));
-        x += w + TAB_GAP;
+        x += w + style.gap;
     }
     out
 }
