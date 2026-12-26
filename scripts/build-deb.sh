@@ -105,7 +105,9 @@ stage_os() {
         [ "$b" = tvbench-apt-helper ] && dest=usr/libexec
         install -m 0755 -s --strip-program="${TVBENCH_STRIP:-strip}" "$bin_dir/$b" "$root/$dest/$b"
     done
-    install -d -m 0755 "$root/etc/apt/apt.conf.d"
+    install -d -m 0755 "$root/etc/apt/apt.conf.d" "$root/etc/apt/sources.list.d" "$root/usr/share/keyrings"
+    install -m 0644 "$repo/dist/apt/tvbench.sources" "$root/etc/apt/sources.list.d/"
+    install -m 0644 "$repo/dist/apt/tvbench-archive-keyring.pgp" "$root/usr/share/keyrings/"
     install -m 0644 "$repo/dist/apt/tvbench-apt-helper.service" "$repo/dist/apt/tvbench-apt-helper.path" "$root/usr/lib/systemd/system/"
     install -m 0644 "$repo/dist/apt/51tvbench-keep-debs" "$root/etc/apt/apt.conf.d/"
     for h in $helpers; do

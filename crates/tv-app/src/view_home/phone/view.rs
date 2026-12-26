@@ -19,19 +19,7 @@ use crate::view_home::{HomeView, Outcome};
 
 impl HomeView {
     pub(in crate::view_home) fn sync_phone(&mut self, env: &Env) {
-        match (phone_page::screen(env), &mut self.phone) {
-            (Some(screen), Some(p)) => p.page.screen = screen,
-            (Some(screen), None) => {
-                log::info!("home layout phone {screen:?}");
-                self.phone = Some(Box::new(Phone::new(screen)));
-            }
-            (None, Some(_)) => {
-                let lay = env.layout;
-                log::info!("home layout tv {}x{}", lay.w * lay.scale, lay.h * lay.scale);
-                self.phone = None;
-            }
-            (None, None) => {}
-        }
+        phone_page::switch(&mut self.phone, env, "home", Phone::new);
     }
 
     pub fn take_phone(&mut self) -> Option<Box<Phone>> {

@@ -69,7 +69,9 @@ dpkg_status_triggers_settled() {
     dpkg_triggers_ok "$oneshot" < "$mnt/var/lib/dpkg/status"
 }
 check "dpkg status has no awaited or pending triggers without the first boot configure oneshot" dpkg_status_triggers_settled
-check "empty tvbench apt source present" present "$mnt/etc/apt/sources.list.d/tvbench.sources"
+check "tvbench apt source present" present "$mnt/etc/apt/sources.list.d/tvbench.sources"
+check "tvbench apt source has a URL and is enabled" bash -c "grep -q '^URIs: https://' '$mnt/etc/apt/sources.list.d/tvbench.sources' && ! grep -q '^Enabled: no' '$mnt/etc/apt/sources.list.d/tvbench.sources'"
+check "tvbench apt keyring present" test -s "$mnt/usr/share/keyrings/tvbench-archive-keyring.pgp"
 check "raspberry pi apt source kept" present "$mnt/etc/apt/sources.list.d/raspi.sources"
 check "kernel has v3d" test -n "$(find "$mnt/lib/modules" -name 'v3d.ko*' | head -1)"
 check "kernel has vc4" test -n "$(find "$mnt/lib/modules" -name 'vc4.ko*' | head -1)"

@@ -100,7 +100,7 @@ Updates are apt. `unattended-upgrades` is installed for security updates and not
 
 ## App repository
 
-`scripts/build-repo.sh` writes a static apt repository with reprepro: `dists/stable/InRelease` signed with the key in `TVBENCH_REPO_KEY_DIR`, a `pool/`, and `tvbench-archive-keyring.pgp`. The key directory must be outside this repository, and the script refuses a directory inside it. The image ships `/etc/apt/sources.list.d/tvbench.sources` with no URL, `Enabled: no` and `Signed-By: /usr/share/keyrings/tvbench-archive-keyring.pgp`. Hosting it later means copying `out/apt` to a web server, putting the key at that path in the image and filling in the URL. The box does not call anything on its own.
+`scripts/build-repo.sh` writes a static apt repository with reprepro: `dists/stable/InRelease` signed with the key in `TVBENCH_REPO_KEY_DIR`, a `pool/`, and `tvbench-archive-keyring.pgp`. The key directory must be outside this repository, and the script refuses a directory inside it. The `tvbench-os` package ships `/etc/apt/sources.list.d/tvbench.sources` (https://apt.v0l.io, suite `stable`) and its key at `/usr/share/keyrings/tvbench-archive-keyring.pgp`, both from `dist/apt`. Releases are published there by the release workflow, and the box takes them with the Settings Updates rows or `apt upgrade`.
 
 ## Licence of the image
 

@@ -87,7 +87,11 @@ impl App {
         if !self.top().is_flow() {
             let unlit = match self.details.last() {
                 Some(d) => d.phone_unlit(),
-                None => matches!(&self.screen, Page::Home(v) if v.phone_unlit()),
+                None => match &self.screen {
+                    Page::Home(v) => v.phone_unlit(),
+                    Page::Library(v) => v.phone_unlit(),
+                    _ => false,
+                },
             };
             return self.focused().filter(|_| !self.menu_has_focus() && !unlit);
         }
@@ -112,7 +116,14 @@ impl App {
             return Vec::new();
         }
         match &self.screen {
-            Page::Library(v) => vec![(0, v.filter_index())],
+            Page::Library(v) => {
+                let mut slots = v.phone_solid().to_vec();
+                slots.push((0, v.filter_index()));
+                if v.phone_on() {
+                    slots.push((1, v.sort_choice()));
+                }
+                slots
+            }
             Page::Live(v) => vec![(0, v.selected_chip())],
             Page::Home(v) => v.phone_solid().to_vec(),
             _ => Vec::new(),

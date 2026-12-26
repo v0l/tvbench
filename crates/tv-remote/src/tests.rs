@@ -448,7 +448,8 @@ fn a_refused_command_does_not_wake_the_app() {
     assert_eq!(woke.load(std::sync::atomic::Ordering::SeqCst), 0);
     let t = paired(&s);
     assert_eq!(
-        s.handle(&req("POST", "/api/command", Some(&t), body)).status,
+        s.handle(&req("POST", "/api/command", Some(&t), body))
+            .status,
         200
     );
     assert_eq!(woke.load(std::sync::atomic::Ordering::SeqCst), 1);

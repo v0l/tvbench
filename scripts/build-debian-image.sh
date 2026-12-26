@@ -110,15 +110,6 @@ EOF
     rm -f "$mnt/boot/firmware/user-data" "$mnt/boot/firmware/network-config" "$mnt/boot/firmware/meta-data"
 
     install -d "$mnt/var/log/journal"
-    install -d "$mnt/etc/apt/sources.list.d"
-    cat > "$mnt/etc/apt/sources.list.d/tvbench.sources" <<'EOF'
-Types: deb
-URIs:
-Suites: stable
-Components: main
-Signed-By: /usr/share/keyrings/tvbench-archive-keyring.pgp
-Enabled: no
-EOF
 
     rm -rf "$mnt/root/debs"
     : > "$mnt/etc/machine-id"
