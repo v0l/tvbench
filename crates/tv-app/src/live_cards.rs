@@ -35,6 +35,14 @@ pub struct PanelSpec<'a> {
     pub reduced: bool,
 }
 
+pub struct PhoneCard<'a> {
+    pub channel: &'a EpgChannel,
+    pub event: Option<&'a EpgEvent>,
+    pub now: i64,
+    pub pending: bool,
+    pub empty: Option<&'a (String, String)>,
+}
+
 pub struct PanelOut {
     pub play: Rect,
     pub poster: Option<Rect>,
@@ -103,16 +111,9 @@ impl LiveCards {
         self.status.run(p, at, false, &mut build);
     }
 
-    pub fn phone_card(
-        &mut self,
-        p: &mut Painter,
-        r: Rect,
-        c: &EpgChannel,
-        event: Option<&EpgEvent>,
-        now: i64,
-        pending: bool,
-        empty: Option<&(String, String)>,
-    ) {
+    pub fn phone_card(&mut self, p: &mut Painter, r: Rect, s: &PhoneCard) {
+        let (c, event, now) = (s.channel, s.event, s.now);
+        let (pending, empty) = (s.pending, s.empty);
         let w = r.w;
         let tw = w.max(64.0);
         let (on_now, next) = c.now_next(now);

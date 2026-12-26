@@ -531,8 +531,14 @@ impl LiveView {
         let empty = unread.then_some(&self.empty_text);
         ui::look().fill(p, r, CARD_RADIUS, glass_bench_ui::Tone::Paper, 0.10);
         let inner = r.inflate(-12.0);
-        st.live_cards
-            .phone_card(p, inner, c, event, self.now, self.guide_busy, empty);
+        let card = crate::live_cards::PhoneCard {
+            channel: c,
+            event,
+            now: self.now,
+            pending: self.guide_busy,
+            empty,
+        };
+        st.live_cards.phone_card(p, inner, &card);
         if unread {
             let label = if self.refresh_job.is_some() {
                 "Reading this channel"
