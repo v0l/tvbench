@@ -500,6 +500,9 @@ fn still(p: &mut Phone, name: &str) {
 
 #[test]
 fn write_stills_of_the_phone_player() {
+    if std::env::var_os("TVBENCH_SHOTS").is_none() {
+        return;
+    }
     for at in [PHONES[0], PHONES[1], PHONES[2], PHONES[3], TV] {
         let mut p = open(at, PlayerState::Bar);
         still(&mut p, "phone_player_bar");
