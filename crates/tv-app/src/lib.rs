@@ -31,6 +31,7 @@ pub mod direct_run;
 #[cfg(feature = "os")]
 pub mod display_backend;
 pub mod display_card;
+pub mod display_cli;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod dmabuf;
 #[cfg(feature = "os")]

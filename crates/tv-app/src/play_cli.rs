@@ -166,7 +166,8 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
     let probe = preferred(probe_options(dir, request.mask_16bit));
     let report: Report = match &request.action {
         Action::Caps => play_report::caps(&probe)?,
-        Action::Tv => play_report::tv()?,
+        Action::Tv => play_tv()?,
+        Action::Display => crate::display_cli::report_now(None),
         Action::MeasureAudio => play_report::measure_audio(
             request.seconds as u64,
             Some(&crate::config::audio_buffer_history_file(dir)),
@@ -213,6 +214,13 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
         }
     };
     print(&report, request.json)
+}
+
+fn play_tv() -> Result<Report, String> {
+    if crate::webos_update::data_dir().is_some() {
+        return play_report::tv();
+    }
+    Ok(crate::display_cli::report_now(None))
 }
 
 const WINDOW_CHECK_SIZE: (u32, u32) = (640, 360);
@@ -316,6 +324,10 @@ mod tests {
     fn the_three_verbs_parse_with_their_options() {
         assert_eq!(parse(&a(&["caps", "--json"])).unwrap().action, Action::Caps);
         assert_eq!(parse(&a(&["tv"])).unwrap().action, Action::Tv);
+        assert_eq!(
+            parse(&a(&["display"])).unwrap().action,
+            Action::Display
+        );
         assert_eq!(
             parse(&a(&["measure-audio", "--seconds", "30"]))
                 .unwrap()

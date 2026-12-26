@@ -441,3 +441,58 @@ fn a_direct_display_read_without_an_hdr_block_says_sdr_display_with_its_name() {
         Some("SDR display (BenQ LCD, no HDR block)")
     );
 }
+
+#[cfg(target_os = "linux")]
+fn hex_edid(text: &str) -> Vec<u8> {
+    text.split_whitespace()
+        .filter_map(|t| u8::from_str_radix(t, 16).ok())
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_window_that_learns_its_monitor_name_on_a_second_screen_reads_the_tv_and_decides_pq() {
+    use lumina_video_core::display_probe::{OutputMode, OutputNow};
+    let dir = std::env::temp_dir().join(format!("tvbench-drm-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let write = |name: &str, hex: &str| {
+        let c = dir.join(name);
+        std::fs::create_dir_all(&c).unwrap();
+        std::fs::write(c.join("status"), "connected\n").unwrap();
+        std::fs::write(c.join("edid"), hex_edid(hex)).unwrap();
+    };
+    write("card0-eDP-1", include_str!("data/edid_odyssey_g95sd.hex"));
+    write("card1-HDMI-A-1", include_str!("data/edid_hdr_monitor.hex"));
+    let outputs = [
+        OutputNow {
+            name: Some("eDP-1".into()),
+            mode: OutputMode::Sdr,
+            transfer: "sRGB".into(),
+            max_nits: Some(80),
+            reference_nits: Some(80),
+        },
+        OutputNow {
+            name: Some("HDMI-A-1".into()),
+            mode: OutputMode::Pq,
+            transfer: "BT2100_PQ".into(),
+            max_nits: Some(400),
+            reference_nits: Some(203),
+        },
+    ];
+    let early = tv_app::display_cli::resolve(&dir, None, &outputs);
+    assert_eq!(early.connector, None, "two connectors and no name yet");
+    let mut app = playing_hdr10(desktop(None, true));
+    app.set_display_reading(Some(&early));
+    assert_eq!(app.hdr_output_peak_nits(), None);
+    let late = tv_app::display_cli::resolve(&dir, Some("HDMI-A-1"), &outputs);
+    assert_eq!(late.connector.as_deref(), Some("card1-HDMI-A-1"));
+    app.set_display_reading(Some(&late));
+    assert_eq!(app.hdr_output_peak_nits(), Some(800.0));
+    assert_eq!(
+        app.hdr_decision().0,
+        tv_core::hdr::HdrDecision::Pq {
+            link: tv_core::hdr::HdrLink::Rgb10
+        }
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

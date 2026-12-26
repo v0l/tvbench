@@ -26,6 +26,7 @@ pub struct Request {
 pub enum Action {
     Caps,
     Tv,
+    Display,
     MeasureAudio,
     Plan(String),
     Check(String),
@@ -139,6 +140,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
     r.action = match (verb, source) {
         ("caps", None) => Action::Caps,
         ("tv", None) => Action::Tv,
+        ("display", None) => Action::Display,
         ("measure-audio", None) => Action::MeasureAudio,
         ("plan", Some(s)) => Action::Plan(s),
         ("check", Some(s)) => Action::Check(s),

@@ -2181,6 +2181,35 @@ impl App {
         self.env.hdr = env;
     }
 
+    pub fn set_display_reading(&mut self, reading: Option<&crate::display_cli::Read>) {
+        let env = &mut self.env.hdr;
+        let (display, peak, name) = match reading {
+            Some(r) => (
+                r.connector
+                    .as_ref()
+                    .map(|_| tv_core::hdr::DisplayHdr::from_edid(r.edid.as_ref())),
+                r.edid.as_ref().and_then(|e| e.max_nits),
+                r.connector.clone(),
+            ),
+            None => (None, None, None),
+        };
+        if env.display != display {
+            log::info!(
+                "display reading {name:?} {:?} ({})",
+                env.display,
+                env.display_text()
+            );
+        }
+        env.display = display;
+        env.peak_nits = peak;
+        env.display_name = name;
+        if let Some(r) = reading
+            && let Some(surface) = env.surface.as_mut()
+        {
+            surface.output_now = r.output_now.clone();
+        }
+    }
+
     pub fn set_output_now(&mut self, now: Option<lumina_video_core::display_probe::OutputNow>) {
         if let Some(surface) = self.env.hdr.surface.as_mut() {
             if surface.output_now != now {
