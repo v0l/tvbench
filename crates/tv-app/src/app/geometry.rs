@@ -45,6 +45,19 @@ impl App {
         Some(kb.focus())
     }
 
+    pub fn back_control_point(&self) -> Option<Point> {
+        if !self.back_control_wanted() {
+            return None;
+        }
+        let (x, y) = self.back_control_rect()?.center();
+        Some(self.window_point(x, y))
+    }
+
+    pub fn settings_category_point(&self, index: usize) -> Option<Point> {
+        let p = self.settings_view()?.category_point(index)?;
+        Some(self.window_point(p.x, p.y))
+    }
+
     pub fn slot_center(&self, row: usize, col: usize) -> Option<Point> {
         let r = self.top().hits().rect_of(row, col)?;
         let (x, y) = r.center();

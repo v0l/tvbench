@@ -104,6 +104,19 @@ impl SettingsView {
         self.last_page = (self.screen.page.clone(), None);
     }
 
+    pub fn open_category(&mut self, index: usize, env: &mut Env) -> Outcome {
+        if index >= self.cats_list.len() {
+            return Outcome::None;
+        }
+        self.remember();
+        if index == self.cat && self.level() == Level::Rows && self.screen.picker.is_none() {
+            return Outcome::None;
+        }
+        self.cat = index;
+        self.show_page(env, Page::Categories);
+        self.enter_rows(env)
+    }
+
     pub fn enter_rows(&mut self, env: &mut Env) -> Outcome {
         if self.level() == Level::Rows {
             return Outcome::None;
@@ -173,6 +186,13 @@ impl SettingsView {
     }
 
     pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        let tapped = self.pending_category.take();
+        if let Some(index) = tapped
+            && key == Key::Select
+            && self.category_column_beside_rows()
+        {
+            return self.open_category(index, env);
+        }
         self.restore_focus();
         if key == Key::Up && self.grid.focus().row == 0 {
             return Outcome::FocusMenu;
@@ -206,6 +226,7 @@ impl SettingsView {
             return Outcome::None;
         };
         let prev = self.focused_path();
+        self.last_row_path = prev.clone();
         let had_picker = self.screen.picker.is_some();
         let was = self.screen.page.clone();
         self.feed(
@@ -223,9 +244,25 @@ impl SettingsView {
         let out = self.apply_changes(env);
         if self.screen.page != was || self.screen.picker.is_some() != had_picker {
             self.finish_page_change(env, prev, had_picker);
+        } else if self.focus_is_in_the_other_pane() {
+            self.follow_focus_into_the_category_list(env);
         }
         self.remember();
         out
+    }
+
+    fn follow_focus_into_the_category_list(&mut self, env: &mut Env) {
+        if let Some(row) = self
+            .cells
+            .iter()
+            .position(|c| Some(&c.path) == self.last_row_path.as_ref())
+        {
+            self.memo.insert(self.category(), (row, 0));
+        }
+        let kept = self.cat;
+        self.show_page(env, Page::Categories);
+        self.cat = kept;
+        self.focus_cell(env, kept, 0);
     }
 
     pub(super) fn finish_page_change(
@@ -293,6 +330,7 @@ impl Surface for SettingsView {
 
     fn focus_at(&mut self, row: usize, col: usize, _via: FocusVia) -> bool {
         let env = self.io.env;
+        self.pending_category = None;
         let before = (self.grid.focus(), self.blurred);
         self.focus_cell_hover(&env, row, col);
         self.remember();
@@ -303,6 +341,7 @@ impl Surface for SettingsView {
     }
 
     fn navigate(&mut self, n: Nav) -> bool {
+        self.pending_category = None;
         let env = self.io.env;
         let mut g = self.grid.clone();
         let before = g.focus();
@@ -317,6 +356,15 @@ impl Surface for SettingsView {
 
     fn press(&mut self, key: Key) -> Reaction {
         self.io.press(key)
+    }
+
+    fn select_tab(&mut self, index: usize) -> bool {
+        if index >= self.cats_list.len() || !self.category_column_beside_rows() {
+            return false;
+        }
+        self.pending_category = Some(index);
+        self.io.defer(Deferred::Key(Key::Select));
+        true
     }
 
     fn type_ahead(&mut self, c: char) -> bool {

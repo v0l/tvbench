@@ -19,7 +19,8 @@ impl App {
                 || self.setup.as_ref().is_some_and(|s| s.setup.can_go_back())
                 || self.sources.is_some()
                 || self.network_view.is_some()
-                || matches!(&self.screen, Page::Live(v) if v.panel.is_some()))
+                || matches!(&self.screen, Page::Live(v) if v.panel.is_some())
+                || matches!(&self.screen, Page::Settings(v) if v.inside_a_page()))
     }
 
     pub fn back_control_wanted(&self) -> bool {
