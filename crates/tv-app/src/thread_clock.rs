@@ -173,6 +173,21 @@ mod tests {
             spent = Span::between(&a, &mark());
         }
         assert!(x > 0);
-        assert!(spent.wall_ms >= spent.cpu_ms * 0.9, "{spent:?}");
+        let tick_ms = cpu_clock_tick_ms();
+        assert!(
+            spent.wall_ms + tick_ms >= spent.cpu_ms * 0.9,
+            "{spent:?} with a {tick_ms} ms tick"
+        );
+    }
+
+    fn cpu_clock_tick_ms() -> f64 {
+        let next_change = |from: Mark| loop {
+            let now = mark();
+            if now.cpu_ns != from.cpu_ns {
+                break now;
+            }
+        };
+        let edge = next_change(mark());
+        Span::between(&edge, &next_change(edge)).cpu_ms
     }
 }
