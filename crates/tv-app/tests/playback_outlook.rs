@@ -58,6 +58,47 @@ fn frame(a: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<String> {
 }
 
 #[test]
+fn the_phone_details_offer_play_transcoded_to_a_finger_and_to_keys() {
+    use glass_bench_core::input::{Event, Point, TouchPhase};
+    use tv_app::view_details::Cell;
+
+    let (w, h) = (390.0, 844.0);
+    for by_touch in [true, false] {
+        let mut a = app_with(Some("true"));
+        a.set_screen_facts(1.0, [0.0; 4]);
+        let mut st = Stage::new().unwrap();
+        open(&mut a);
+        let texts = frame(&mut a, &mut st, w, h);
+        assert!(texts.iter().any(|t| t.starts_with("This video has no")));
+        let place = |a: &App| {
+            let targets = a.phone_details().unwrap().phone_targets();
+            targets.iter().position(|(c, _)| *c == Cell::Transcode)
+        };
+        let at = place(&a).expect("a Play transcoded button");
+        if by_touch {
+            let r = a.phone_details().unwrap().phone_targets()[at].1;
+            assert!(r.bottom() <= h && r.h >= 44.0, "{r:?}");
+            let (x, y) = r.center();
+            for phase in [TouchPhase::Started, TouchPhase::Ended] {
+                a.input(Event::Touch {
+                    id: 1,
+                    phase,
+                    at: Point { x, y },
+                });
+            }
+        } else {
+            for _ in 0..at {
+                a.press(Key::Down);
+                frame(&mut a, &mut st, w, h);
+            }
+            a.press(Key::Select);
+        }
+        frame(&mut a, &mut st, w, h);
+        assert!(a.playing.is_some(), "by touch {by_touch}");
+    }
+}
+
+#[test]
 fn a_video_without_a_hardware_decoder_shows_a_warning_and_never_blocks_play() {
     let mut a = app_with(None);
     open(&mut a);

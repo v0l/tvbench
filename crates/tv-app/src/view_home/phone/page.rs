@@ -5,26 +5,8 @@ use super::model::{Model, item};
 use super::*;
 use crate::app::Env;
 use crate::data::RowState;
+use crate::phone_page::{self, PAD, TOUCH, art, label, soft, space};
 use crate::view_home::HomeView;
-
-fn label(t: &mut Tree, text: &str, size: f32, w: f32) {
-    t.label(text)
-        .role(Role::Title)
-        .text_size(size)
-        .w(w)
-        .h((size * 1.45).ceil())
-        .wrap_lines(1);
-}
-
-fn soft(t: &mut Tree, text: &str, size: f32, w: f32) {
-    t.label(text)
-        .role(Role::Hint)
-        .dim()
-        .text_size(size)
-        .w(w)
-        .h((size * 1.45).ceil())
-        .wrap_lines(1);
-}
 
 pub(super) fn button(
     t: &mut Tree,
@@ -35,15 +17,9 @@ pub(super) fn button(
     on: bool,
     focus: Option<Cell>,
 ) {
-    let b = t
-        .button(cell.id(), text)
-        .size(w, h)
-        .flex(0.0)
-        .selected(on)
-        .passive();
-    if focus == Some(cell) {
-        b.effects(focused_style());
-    } else if matches!(cell, Cell::SeeAll | Cell::LibraryAll) {
+    let focused = focus == Some(cell);
+    let b = phone_page::button(t, cell, text, w, h, on, focused);
+    if !focused && matches!(cell, Cell::SeeAll | Cell::LibraryAll) {
         b.surface_none();
     }
 }
@@ -56,14 +32,6 @@ fn heading(t: &mut Tree, title: &str, link: Option<(Cell, &str)>, w: f32, focus:
         button(t, cell, text, LINK_W, TOUCH, false, focus);
     }
     t.end();
-}
-
-fn space(t: &mut Tree, h: f32) {
-    t.spacer().h(h).flex(0.0);
-}
-
-fn art(t: &mut Tree, cell: Cell, w: f32, h: f32) {
-    t.custom(cell.id(), w, h).flex(0.0);
 }
 
 fn posters(t: &mut Tree, view: &HomeView, m: &Model, list: &[(usize, usize)], w: f32) {
@@ -198,12 +166,7 @@ pub(super) fn page(
     w: f32,
     focus: Option<Cell>,
 ) {
-    t.col()
-        .id(PAGE)
-        .w(w)
-        .gap(Space::None)
-        .align(Align::Start)
-        .align_self(Align::Start, Align::Start);
+    phone_page::root(t, w);
     space(t, 8.0);
     let wide = w >= ONE_ROW_W;
     t.row().w(w).h(TOUCH).gap(Space::None).align(Align::Center);

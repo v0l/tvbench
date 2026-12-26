@@ -85,10 +85,11 @@ impl App {
 
     fn lit_slot(&self) -> Option<(usize, usize)> {
         if !self.top().is_flow() {
-            let unlit = matches!(&self.screen, Page::Home(v) if v.phone_unlit());
-            return self
-                .focused()
-                .filter(|_| !self.menu_has_focus() && !(unlit && self.details.is_empty()));
+            let unlit = match self.details.last() {
+                Some(d) => d.phone_unlit(),
+                None => matches!(&self.screen, Page::Home(v) if v.phone_unlit()),
+            };
+            return self.focused().filter(|_| !self.menu_has_focus() && !unlit);
         }
         if let Some(cell) = self.osk_focus() {
             return Some(cell);

@@ -83,6 +83,7 @@ pub mod page_head;
 pub mod pane;
 pub mod panel;
 pub mod panel_list;
+pub mod phone_page;
 pub mod pick_cards;
 pub mod picture_watch;
 pub mod platform;
