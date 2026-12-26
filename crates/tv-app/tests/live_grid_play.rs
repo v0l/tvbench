@@ -187,7 +187,8 @@ fn a_channel_without_events_says_no_guide_yet_loading_instead_of_a_blank_row() {
 }
 
 fn skip_clock(a: &mut App, secs: i64) {
-    a.live_view_mut().unwrap().set_clock_offset(secs);
+    let now = tv_app::view_details::now_secs() + secs;
+    a.live_view_mut().unwrap().set_clock(now);
     a.settle(1.3);
 }
 

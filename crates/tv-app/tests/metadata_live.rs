@@ -28,9 +28,17 @@ impl MetadataService for Recorder {
     fn attribution(&self) -> &'static str {
         ""
     }
-    fn search(&self, _: SearchKind, title: &str, year: Option<u16>) -> MetadataResult<Vec<Candidate>> {
+    fn search(
+        &self,
+        _: SearchKind,
+        title: &str,
+        year: Option<u16>,
+    ) -> MetadataResult<Vec<Candidate>> {
         self.searches.fetch_add(1, Ordering::SeqCst);
-        self.calls.lock().unwrap().push(format!("search {title} {year:?}"));
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("search {title} {year:?}"));
         Ok(vec![Candidate {
             service: TMDB.into(),
             id: title.replace(' ', "_"),
@@ -80,7 +88,10 @@ struct Logos;
 
 impl LogoSet for Logos {
     fn url(&self, key: &str) -> Option<String> {
-        Some(format!("https://logos.example/{}.png", key.replace(' ', "_")))
+        Some(format!(
+            "https://logos.example/{}.png",
+            key.replace(' ', "_")
+        ))
     }
 }
 
@@ -147,9 +158,7 @@ fn rig(on: bool) -> Rig {
     app.wait_loaded();
     app.start_metadata_with(enricher.clone(), Arc::new(Sink::default()), options);
     app.open_live_with_model(EpgModel::new(lineup(), T0, 3 * 3600));
-    app.live_view_mut()
-        .unwrap()
-        .set_clock_offset(T0 - tv_app::view_details::now_secs());
+    app.live_view_mut().unwrap().set_clock(T0);
     Rig {
         app,
         rec,
@@ -191,20 +200,36 @@ fn live_channels_and_programmes_are_looked_up_once_per_title_and_nothing_goes_ou
     });
     let calls = rec.calls.lock().unwrap().clone();
     let searches: Vec<&String> = calls.iter().filter(|c| c.starts_with("search")).collect();
-    assert_eq!(searches.len(), 2, "two titles for three channels: {calls:?}");
+    assert_eq!(
+        searches.len(),
+        2,
+        "two titles for three channels: {calls:?}"
+    );
     assert!(searches.iter().any(|c| c.contains("Harbour Lights")));
     assert!(searches.iter().any(|c| c.contains("Quiet Orchard")));
-    assert!(calls.iter().all(|c| !c.contains("sat") && !c.contains("c0")));
+    assert!(
+        calls
+            .iter()
+            .all(|c| !c.contains("sat") && !c.contains("c0"))
+    );
     let logos = on.fetched.lock().unwrap().clone();
     assert_eq!(logos.len(), 3, "{logos:?}");
-    assert!(logos.iter().all(|u| u.starts_with("https://logos.example/")));
+    assert!(
+        logos
+            .iter()
+            .all(|u| u.starts_with("https://logos.example/"))
+    );
 
     let before = rec.calls.lock().unwrap().len();
     for _ in 0..3 {
         on.app.live_view_mut().unwrap();
         pump(&mut on.app, 2300);
     }
-    assert_eq!(rec.calls.lock().unwrap().len(), before, "re-visiting channels called the service again");
+    assert_eq!(
+        rec.calls.lock().unwrap().len(),
+        before,
+        "re-visiting channels called the service again"
+    );
     tv_app::config::override_config_dir_on_this_thread(None);
     let _ = Path::new("");
 }

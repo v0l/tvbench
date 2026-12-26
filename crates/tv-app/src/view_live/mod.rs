@@ -111,7 +111,7 @@ pub struct LiveView {
     reload_guides: bool,
     name_focus: bool,
     last_played: Option<MediaId>,
-    clock_offset: i64,
+    clock_at: Option<i64>,
 }
 
 impl LiveView {
@@ -203,16 +203,16 @@ impl LiveView {
             reload_guides: false,
             name_focus: false,
             last_played: None,
-            clock_offset: 0,
+            clock_at: None,
         }
     }
 
     fn clock_now(&self) -> i64 {
-        crate::view_details::now_secs() + self.clock_offset
+        self.clock_at.unwrap_or_else(crate::view_details::now_secs)
     }
 
-    pub fn set_clock_offset(&mut self, secs: i64) {
-        self.clock_offset = secs;
+    pub fn set_clock(&mut self, secs: i64) {
+        self.clock_at = Some(secs);
     }
 
     pub fn set_playing(&mut self, id: Option<MediaId>) {
@@ -508,7 +508,11 @@ impl LiveView {
             return Outcome::None;
         }
         if i == groups.len() {
-            self.start_refresh(env, "Reading the guide from the air", self.model.focus_row());
+            self.start_refresh(
+                env,
+                "Reading the guide from the air",
+                self.model.focus_row(),
+            );
         } else {
             self.toggle_view();
         }

@@ -44,10 +44,7 @@ fn open_with(w: f32, h: f32, density: f32, safe: [f32; 4], chans: Vec<EpgChannel
     let mut p = Phone::new(w, h, density, safe);
     let model = EpgModel::new(chans, T0 + 600, 3 * 3600);
     p.app.open_live_with_model(model);
-    p.app
-        .live_view_mut()
-        .unwrap()
-        .set_clock_offset(T0 + 600 - tv_app::view_details::now_secs());
+    p.app.live_view_mut().unwrap().set_clock(T0 + 600);
     p.frames(6);
     p
 }
