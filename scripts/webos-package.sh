@@ -12,7 +12,7 @@ max_ipk_mb=${WEBOS_MAX_IPK_MB:-30}
 
 version=${WEBOS_VERSION:-$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml | head -1)}
 [ -n "$version" ] || { echo "webos-package: no workspace version" >&2; exit 1; }
-[ -f "$bin" ] || { echo "webos-package: $bin not found, run scripts/webos-build.sh first" >&2; exit 1; }
+[ -f "$bin" ] || { echo "webos-package: $bin not found, run scripts/build webos first" >&2; exit 1; }
 command -v ar >/dev/null && command -v tar >/dev/null && command -v readelf >/dev/null \
     || { echo "webos-package: needs ar, tar and readelf" >&2; exit 1; }
 

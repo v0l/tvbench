@@ -5,8 +5,7 @@ use std::path::Path;
 use std::process::Command;
 
 fn helper() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../buildroot/board/tvbench/overlay/usr/libexec/tvbench-boot-diag")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dist/os/usr/libexec/tvbench-boot-diag")
 }
 
 fn run(src: &Path, name: &str, boot: &Path) -> std::process::Output {

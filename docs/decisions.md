@@ -4,9 +4,9 @@ Each entry says what was chosen, why, and what was rejected.
 
 ## Linux kiosk instead of Android TV
 
-Chosen: a Buildroot Linux image running the cage kiosk compositor and a Rust launcher.
+Chosen: a Debian (Raspberry Pi OS Lite) image with a systemd service running the tvbench launcher on the direct display.
 
-Why: the home screen is ours and the whole stack is open. The Pi 5 decodes HEVC in hardware through the stateless V4L2 driver, and Linux gives the full path (V4L2, DMABuf, Mesa v3d). Boot time and image size are ours to control. A/B updates with automatic fallback are possible with the Pi firmware.
+Why: the home screen is ours and the whole stack is open. The Pi 5 decodes HEVC in hardware through the stateless V4L2 driver, and Linux gives the full path (V4L2, DMABuf, Mesa v3d). Boot time and image size are ours to control, and the OS stays a plain Debian that anyone can update..
 
 Rejected: Android TV builds for the Pi (the Pi specific parts are non commercial licensed, we depend on one maintainer, there is no automatic rollback, and Android has no codec advantage on this chip). LibreELEC or Kodi, because the UI is the thing being replaced.
 
@@ -26,27 +26,27 @@ Three layouts were built on the real renderer and compared: a hero with rows (Go
 
 Chosen: the hero with rows. It reads best from 3 m, holds the most rows and gives the hero a large backdrop for blur and crossfades. The dock is calm but slow for browsing, and the rail layout cuts long titles hard in narrow cards. The rail shape suits the Movies and Shows library pages and its panel is reused there.
 
-## Buildroot instead of a general distribution
+## Standard Debian with apt instead of Buildroot
 
-Chosen: Buildroot with an external tree in `buildroot/`.
+Chosen: a Raspberry Pi OS Lite (Debian) image with the tvbench packages installed with apt, and a systemd service that runs the app on the direct display.
 
-Why: a read only squashfs root with only what the box needs, a short boot, a small image (budget 400 MB) and a build that is the same for the Pi and for qemu.
+Why: the OS is a normal Debian anyone can update (`apt upgrade`), the tvbench-os package ships the apt.v0l.io source, and there is one way to install and update on a Pi. Buildroot was tried first: it gave a read only image of 400 MB and a short boot, but every package bump needed a rebuild of the whole image.
 
-Rejected: Raspberry Pi OS or Debian images, which carry a package manager, services and a larger root that is harder to make read only and update as a whole.
+Rejected: Buildroot, and a read only root with no package manager.
 
-## RAUC with the Pi tryboot flag
+## Updates with apt, and a way back
 
-Chosen: two slots, RAUC with a custom backend, and the firmware `tryboot` one shot flag with `autoboot.txt`.
+Chosen: updates are Debian packages from the vendor's apt source. Nothing upgrades beyond security updates on its own, and a bad upgrade is undone over ssh with `apt install package=oldversion`.
 
-Why: a new slot is tried once and the default only moves after the launcher draws a frame, so a bad update falls back on its own. The Pi firmware, not U-Boot, is the bootloader because U-Boot lacks PCIe support for the BCM2712. See [updates.md](updates.md).
+Why: the owner of the box stays in control: no call home, no unknown update, and the package manager already knows how to go back to the previous version. A/B slots with RAUC and the Pi `tryboot` flag were built first and dropped when the image moved to Debian.
 
-Rejected: updating in place or by recovery zip, which have no automatic way back.
+Rejected: updating in place from a signed bundle, which puts the update path inside the app.
 
 ## lumina-video for playback
 
 Chosen: `lumina-video-core` with FFmpeg as the demuxer, the audio decoder and the software video fallback, hwmedia for hardware decode, drawing decoded frames into the renderer's own wgpu device. tvbench owns the decoder choice per device and the audio output.
 
-Why: no second window, tracks, chapters, subtitles and HLS variants come from one crate, and the hardware decoder and device are picked by tvbench, so a failure on one GPU moves to the next. GStreamer was dropped by lumina itself. See [player.md](player.md) and [decode.md](decode.md).
+Why: no second window, tracks, chapters, subtitles and HLS variants come from one crate, and the hardware decoder and device are picked by tvbench, so a failure on one GPU moves to the next. GStreamer was dropped by lumina itself. See `crates/tv-app/src/lumina_player.rs`.
 
 Rejected: a separate mpv process controlled over its IPC socket, which cannot share a texture with the launcher and handed the window back and forth.
 
@@ -54,12 +54,12 @@ Rejected: a separate mpv process controlled over its IPC socket, which cannot sh
 
 Chosen: Jellyfin as the first backend, with Quick Connect so no account is needed, behind a provider trait that Emby, local folders, DLNA, radio and out of process providers also implement.
 
-Why: Jellyfin is open, self hosted and has a stable HTTP API. The UI renders by media kind and capability and never branches on a provider name, so new sources need no UI work. See [providers.md](providers.md).
+Why: Jellyfin is open, self hosted and has a stable HTTP API. The UI renders by media kind and capability and never branches on a provider name, so new sources need no UI work. See `crates/tv-core/src/provider.rs`.
 
 Rejected: torrent, debrid and pirated sources, as a non goal. WASM providers, because the component tooling is still moving and a provider needs network and file access anyway.
 
 ## Web apps in a kiosk browser, no Widevine
 
-Chosen: web apps open in a separate kiosk browser with a private profile each, and DRM services are listed as not supported. See [apps.md](apps.md).
+Chosen: web apps open in a separate kiosk browser with a private profile each, and DRM services are listed as not supported.
 
 Rejected: shipping Widevine, which needs a licence agreement with Google.

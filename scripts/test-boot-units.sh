@@ -1,8 +1,7 @@
 #!/bin/bash
 set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-overlay=$repo/buildroot/board/tvbench/overlay
-pi5=$repo/buildroot/board/tvbench/pi5
+overlay=$repo/dist/os
 fail=0
 bad() { echo "test-boot-units: $*" >&2; fail=1; }
 work=$(mktemp -d)
@@ -10,17 +9,7 @@ trap 'rm -rf "$work"' EXIT
 
 cmdline_conf=$repo/scripts/boot-cmdline.conf
 [ -f "$cmdline_conf" ] || bad "scripts/boot-cmdline.conf is missing"
-for f in "$pi5"/cmdline-a.txt "$pi5"/cmdline-b.txt; do
-    while read -r verb word; do
-        case $verb in
-            add) grep -qw -- "$word" "$f" || bad "$(basename "$f") lacks $word from boot-cmdline.conf" ;;
-            drop) grep -qw -- "$word" "$f" && bad "$(basename "$f") still has $word, which boot-cmdline.conf drops" ;;
-        esac
-    done < "$cmdline_conf"
-done
-for b in build-debian-image.sh build-rpi-image.sh; do
-    grep -q 'board_cmdline_apply\|board_apply' "$repo/scripts/$b" || bad "$b does not take the kernel command line from boot-cmdline.conf"
-done
+grep -q 'board_cmdline_apply\|board_apply' "$repo/scripts/build-rpi-image.sh" || bad "build-rpi-image.sh does not take the kernel command line from boot-cmdline.conf"
 grep -q '^drop console=tty1$' "$cmdline_conf" || bad "console=tty1 stays on the command line, so /dev/console, systemd status and printk draw on the screen"
 
 scan_screen_unit() {
@@ -42,15 +31,13 @@ done
 grep -q 'tvbench.service' "$repo/scripts/build-deb.sh" || bad "build-deb.sh no longer ships tvbench.service"
 grep -rqE 'TTY(Reset|VHangup|VTDisallocate)=(yes|true)' "$repo/tools" && bad "a tool under tools/ resets, hangs up or deallocates tty1"
 for getty in $(grep -hoE 'getty@tty[0-9]+\.service' "$overlay"/usr/lib/systemd/system/*.service | sort -u); do
-    grep -q "$getty" "$repo/buildroot/board/tvbench/post-build.sh" || bad "post-build.sh does not mask $getty, which clears the tty before the launcher"
-    grep -q "$getty" "$repo/scripts/build-debian-image.sh" || bad "build-debian-image.sh does not mask $getty"
     grep -q "$getty" "$repo/scripts/build-rpi-image.sh" || bad "build-rpi-image.sh does not mask $getty"
 done
 for h in "$overlay"/usr/libexec/*; do
     grep -qE '>[[:space:]]*"?\$(tty|\{tty)|> */dev/(tty|console)' "$h" && ! grep -q 'tvbench-splash' "$h" && bad "$(basename "$h") prints on a tty without releasing the splash"
 done
 
-for u in "$overlay"/usr/lib/systemd/system/*.service "$pi5"/overlay/usr/lib/systemd/system/*.service; do
+for u in "$overlay"/usr/lib/systemd/system/*.service; do
     grep -nE '^(FailureAction|StartLimitAction|SuccessAction|OnFailure)=' "$u" | grep -v 'OnFailure=$' | grep -qE 'reboot|poweroff|halt' &&
         bad "$(basename "$u") reboots the box when it fails"
 done
@@ -66,7 +53,6 @@ grep -q 'SIGHUP' "$repo/crates/tv-app/src/splash.rs" || bad "the splash does not
 grep -q '^ExecStartPre=+/usr/bin/rm -f /run/tvbench/first-frame$' "$launcher" || bad "a stale first-frame marker would end the restarted splash at once"
 grep -q '^ExecStartPre=+/usr/bin/systemctl --no-block start tvbench-splash.service$' "$launcher" || bad "a launcher restart does not bring the splash back"
 grep -q '^Before=sysinit.target$' "$splash" && grep -q '^Conflicts=.*splash' "$launcher" && bad "the launcher stops the splash"
-grep -q 'tvbench-splash.service' "$repo/buildroot/board/tvbench/post-build.sh" || bad "post-build does not enable the splash"
 if command -v cargo > /dev/null 2>&1; then
     (cd "$repo" && cargo check --quiet -p tv-app --no-default-features --features os --bin tvbench-splash) || bad "the os-only splash does not build without the desktop stack"
     tree=$(cd "$repo" && cargo tree -p tv-app --no-default-features --features os -e normal --prefix none 2> /dev/null) || bad "cargo tree failed for the os-only splash"
@@ -78,10 +64,7 @@ grep -q 'tvbench-splash.service' "$repo/scripts/test-debian-scripts.sh" || bad "
 for h in tvbench-display-check tvbench-launcher-crash; do
     grep -q 'tvbench-splash' "$overlay/usr/libexec/$h" || bad "$h prints on the tty without releasing the splash"
 done
-grep -qE '^RuntimeWatchdogSec=' "$pi5/overlay/etc/systemd/system.conf.d/watchdog.conf" || bad "no RuntimeWatchdogSec"
-wd=$(sed -n 's/^RuntimeWatchdogSec=//p' "$pi5/overlay/etc/systemd/system.conf.d/watchdog.conf")
-[ "${wd:-99}" -le 15 ] || bad "RuntimeWatchdogSec=$wd exceeds the 15 s bcm2835 limit and resets the board"
-grep -rqE '^(DefaultStartLimitAction|CrashAction)=' "$pi5/overlay/etc/systemd/system.conf.d" "$overlay/etc/systemd" 2>/dev/null &&
+grep -rqE '^(DefaultStartLimitAction|CrashAction)=' "$overlay/etc/systemd" 2>/dev/null &&
     bad "system.conf sets an action that reboots on a crash loop"
 
 grep -q '^ExecStart=/usr/bin/tvbench-net$' "$overlay/usr/lib/systemd/system/tvbench-net.service" || bad "tvbench-net unit has no fixed ExecStart"
@@ -180,7 +163,7 @@ chmod +x "$fake/journalctl" "$fake/systemctl"
 record() {
     TVBENCH_DIAG_DIR=$d TVBENCH_BOOT_DIR=$work/bootdir TVBENCH_NO_REMOUNT=1 TVBENCH_JOURNALCTL=$fake/journalctl \
         TVBENCH_SYSTEMCTL=$fake/systemctl TVBENCH_UPTIME_FILE=$work/uptime TVBENCH_PSTORE_DIR=$work/pstore \
-        TVBENCH_HWMON_DIR=$work/hwmon TVBENCH_RAUC=true TVBENCH_FDTGET=false TVBENCH_DIAG_OWNER=$(id -un) \
+        TVBENCH_HWMON_DIR=$work/hwmon TVBENCH_FDTGET=false TVBENCH_DIAG_OWNER=$(id -un) \
         TVBENCH_DISPLAY_CHECK_TTY=$work/tty TVBENCH_CRASH_WINDOW=60 TVBENCH_DATA_DIR=$work TVBENCH_FIRST_FRAME=$work/frame \
         TVBENCH_FRAME_WAIT=1 TVBENCH_NO_REMOUNT=1 TVBENCH_BOOT_DIAG=$overlay/usr/libexec/tvbench-boot-diag "$@"
 }
@@ -234,20 +217,7 @@ while IFS= read -r f; do
     case $(head -c 64 "$f" 2>/dev/null | head -1) in
         '#!'*bash* | '#!'*/sh*) bash -n "$f" 2>/dev/null || bad "syntax error in ${f#"$repo"/}" ;;
     esac
-done < <(find "$repo/buildroot/board" "$repo/scripts" -type f)
-
-target=$work/target
-mkdir -p "$target/usr/lib" "$target/etc"
-TARGET_DIR=$target bash "$repo/buildroot/board/tvbench/post-build.sh" >/dev/null 2>&1 || bad "post-build.sh failed on a fake tree"
-while IFS= read -r link; do
-    dest=$(readlink "$link")
-    [ "$dest" = /dev/null ] && continue
-    [ -e "$overlay$dest" ] || [ -e "$pi5/overlay$dest" ] || bad "post-build enables $dest but no overlay has it"
-done < <(find "$target/etc/systemd/system" -type l)
-for u in tvbench-boot-record tvbench-boot-frame tvbench-journal-dir tvbench-hdmi-link; do
-    [ -L "$target/etc/systemd/system/multi-user.target.wants/$u.service" ] || bad "$u is not enabled by post-build"
-done
-[ -L "$target/etc/systemd/system/sysinit.target.wants/var-log-journal.mount" ] || bad "var-log-journal.mount is not enabled"
+done < <(find "$repo/dist/os" "$repo/scripts" -type f)
 
 hdmi=$work/hdmi
 mkdir -p "$hdmi/dri/0" "$hdmi/boot"
@@ -270,9 +240,6 @@ grep -q 'TVBENCH_DISPLAY=direct' "$unit" && bad "tvbench.service selects direct 
 for g in video input render seat; do
     grep -E '^SupplementaryGroups=' "$unit" | grep -qw "$g" || bad "tvbench.service lacks group $g"
 done
-grep -q 'BR2_PACKAGE_CAGE' "$repo/buildroot/package/tvbench/Config.in" || bad "cage is no longer selected"
-grep -q 'cage' "$repo/buildroot/package/tvbench/tvbench.mk" || bad "tvbench.mk lost the cage dependency"
-grep -q 'direct-drm' "$repo/buildroot/package/tvbench/tvbench.mk" || bad "tvbench.mk lacks the direct-drm feature"
 [ -f "$overlay/usr/lib/udev/rules.d/71-tvbench-seat.rules" ] || bad "seat udev rules missing"
 
 s=$work/start

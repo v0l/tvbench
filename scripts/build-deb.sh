@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-overlay=$repo/buildroot/board/tvbench/overlay
+overlay=$repo/dist/os
 out=${TVBENCH_DEB_OUT:-$repo/out/deb}
 work=${TVBENCH_DEB_WORK:-/mnt/data/tmp/tvbench-deb-$$}
 bin_dir=${TVBENCH_BIN_DIR:-}

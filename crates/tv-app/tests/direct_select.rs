@@ -26,13 +26,11 @@ fn main_dispatches_on_the_selector_before_the_windowed_run() {
 
 #[test]
 fn the_default_unit_starts_through_the_selector_script_and_direct_is_the_default() {
-    let unit = include_str!(
-        "../../../buildroot/board/tvbench/overlay/usr/lib/systemd/system/tvbench.service"
-    );
+    let unit = include_str!("../../../dist/os/usr/lib/systemd/system/tvbench.service");
     assert!(unit.contains("ExecStart=/usr/libexec/tvbench-start"));
     assert!(!unit.contains("TVBENCH_DISPLAY="));
     assert!(unit.contains("Description=tvbench launcher\n"));
-    let script = include_str!("../../../buildroot/board/tvbench/overlay/usr/libexec/tvbench-start");
+    let script = include_str!("../../../dist/os/usr/libexec/tvbench-start");
     assert!(script.contains("mode=${TVBENCH_DISPLAY:-direct}"));
     assert!(script.contains("TVBENCH_CAGE_CMD:-/usr/bin/cage -s -- /usr/bin/tvbench"));
     assert!(script.contains("if [ \"$mode\" = cage ]; then"));

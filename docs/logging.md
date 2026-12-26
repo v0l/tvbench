@@ -9,7 +9,7 @@ Every crate logs through the `log` crate. One logger, `flexi_logger` configured 
 | Platform | File |
 |---|---|
 | Linux desktop | `~/.config/tvbench/logs/tvbench.log` |
-| Pi image | `/data/tvbench/config/logs/tvbench.log` (Buildroot) or `/var/lib/tvbench/config/logs/tvbench.log` (Debian) |
+| Pi image | `/var/lib/tvbench/config/logs/tvbench.log` |
 | webOS | `logs/tvbench.log` in the app's config directory, the same file the window lines go to; there is no separate `webos.log` any more |
 | iOS | `logs/tvbench.log` under the app's config directory in its sandbox; the console copy goes to stderr, which Xcode and `log stream` show for the app process |
 
