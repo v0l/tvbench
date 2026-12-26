@@ -17,10 +17,11 @@ pub const ROW_H: f32 = HEAD_H + STRIP_GAP + STRIP_H;
 pub const ROW_GAP: f32 = 12.0;
 pub const PX_PER_MIN: f32 = 5.0;
 pub const CARD_H: f32 = 156.0;
-pub const SIDE_CARD_W: f32 = 300.0;
+pub const SIDE_CARD_W: f32 = 320.0;
 pub(super) const CHIP_TEXT: f32 = 17.0;
 const CHIPS_TOP: f32 = 8.0;
 const STATUS_H: f32 = 28.0;
+const RING_ROOM: f32 = 6.0;
 const LEAD: f32 = 0.15;
 const PPS: f32 = PX_PER_MIN / 60.0;
 
@@ -124,7 +125,7 @@ impl PhoneLive {
         let list_y = top + head;
         let side = screen.width > screen.height;
         let card_w = if side {
-            SIDE_CARD_W.min(inner * 0.38)
+            SIDE_CARD_W.min(inner * 0.42)
         } else {
             inner
         };
@@ -266,7 +267,7 @@ impl LiveView {
         } else {
             (HEAD_H + STRIP_GAP, STRIP_H)
         };
-        let top = focus.0 as f32 * (ROW_H + ROW_GAP) + part;
+        let top = RING_ROOM + focus.0 as f32 * (ROW_H + ROW_GAP) + part;
         if (before.is_none() && focus.0 == 0) || p.page.reveal_span(top, size) {
             p.seen_focus = Some(focus);
         }
@@ -328,7 +329,7 @@ impl LiveView {
             self.show_status(st, p);
         }
         if count > 0 {
-            self.draw_phone_card(st, p, phone.card, k);
+            self.draw_phone_card(st, p, phone.card);
         }
         self.draw_typed_number(st, p);
         p.pop_transform();
@@ -359,6 +360,7 @@ impl LiveView {
             .page
             .layout(env, &mut |t: &mut Tree, _: &Responses, _: &Query| {
                 phone_page::root(t, w);
+                phone_page::space(t, RING_ROOM);
                 if let Some((title, hint)) = empty {
                     phone_page::space(t, PAD);
                     phone_page::label(t, title, 22.0, w);
@@ -423,7 +425,7 @@ impl LiveView {
                 let head = Rect::new(r.x, r.y, r.w, HEAD_H);
                 ui::look().fill(p, head, CARD_RADIUS, glass_bench_ui::Tone::Paper, 0.10);
                 if lit && on_name && i == focus_row {
-                    glass_bench_ui::focus_ring(p, &skin, head, CARD_RADIUS, 1.0);
+                    glass_bench_ui::focus_ring(p, &skin, r, CARD_RADIUS, 1.0);
                 }
                 let strip = Rect::new(r.x, head.bottom() + STRIP_GAP, r.w, STRIP_H);
                 let seen_top = strip.y.max(window.y);
@@ -479,7 +481,7 @@ impl LiveView {
         );
     }
 
-    fn draw_phone_card(&mut self, st: &mut Stage, p: &mut Painter, r: Rect, k: f32) {
+    fn draw_phone_card(&mut self, st: &mut Stage, p: &mut Painter, r: Rect) {
         let Some(c) = self.model.focused_channel() else {
             return;
         };
@@ -487,7 +489,5 @@ impl LiveView {
         ui::look().fill(p, r, CARD_RADIUS, glass_bench_ui::Tone::Paper, 0.10);
         st.live_cards
             .phone_card(p, r.inflate(-12.0), c, event, self.now, self.guide_busy);
-        let at = Rect::new(r.x * k, r.y * k, r.w * k, r.h * k);
-        self.hits.item(at, None, self.model.focus_row() + 1, 0);
     }
 }

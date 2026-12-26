@@ -138,7 +138,7 @@ impl LiveCards {
                 .w(tw)
                 .wrap_lines(1);
             if !time.is_empty() {
-                line_text(t, &time, 18.0, tw, true, 2);
+                line_text(t, &time, 16.0, tw, true, 1);
             }
             if let Some(f) = progress {
                 t.progress(f).w(tw).h(6.0);

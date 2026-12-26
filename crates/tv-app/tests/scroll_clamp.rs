@@ -172,6 +172,7 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
         ("view_home/mod.rs", shared),
         ("view_library.rs", shared),
         ("view_live/mod.rs", shared),
+        ("view_live/phone.rs", shared),
         ("view_network/paint.rs", flow),
         ("view_scan/mod.rs", scan),
         ("view_search.rs", shared),
@@ -193,5 +194,5 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
     );
     let n =
         registry::assert_covered_by_tests("scroller owners", owners_in_source(), &table, &source);
-    assert_eq!(n, 18);
+    assert_eq!(n, 19);
 }

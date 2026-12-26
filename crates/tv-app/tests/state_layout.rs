@@ -115,7 +115,7 @@ fn clip_to_chips(boxes: Vec<TextBox>, band: glass_bench_core::geom::Rect, k: f32
             }
             let left = b.1.max(band.x * k);
             let right = (b.1 + b.3).min(band.right() * k);
-            (right > left).then(|| (b.0, left, b.2, right - left, b.4))
+            (right > left).then_some((b.0, left, b.2, right - left, b.4))
         })
         .collect()
 }
