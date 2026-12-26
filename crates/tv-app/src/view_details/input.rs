@@ -6,7 +6,13 @@ impl Surface for DetailsView {
     }
 
     fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
-        if self.closing || !self.grid.focus_at(row, col) {
+        if self.closing {
+            return false;
+        }
+        if self.phone.is_some() {
+            return self.phone_focus_at(row, col, via);
+        }
+        if !self.grid.focus_at(row, col) {
             return false;
         }
         self.anim.moved_to(self.grid.focus());
@@ -20,6 +26,9 @@ impl Surface for DetailsView {
     fn navigate(&mut self, n: glass_bench_core::focus::Nav) -> bool {
         if self.closing {
             return false;
+        }
+        if let Some(p) = &mut self.phone {
+            return p.grid.navigate(n);
         }
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
@@ -39,6 +48,9 @@ impl Surface for DetailsView {
     }
 
     fn scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) -> bool {
+        if let Some(p) = &mut self.phone {
+            return p.scroll_by(dy, touch, self.io.env.layout.scale);
+        }
         let d = if dx.abs() >= dy.abs() { dx } else { dy };
         if self.hits.row_at(at.y) != Some(self.kids_row()) && dx.abs() <= dy.abs() {
             return false;
@@ -49,7 +61,7 @@ impl Surface for DetailsView {
 
     fn type_ahead(&mut self, c: char) -> bool {
         let f = self.grid.focus();
-        if f.row != self.kids_row() {
+        if self.phone.is_some() || f.row != self.kids_row() {
             return false;
         }
         let n = self.children().len();

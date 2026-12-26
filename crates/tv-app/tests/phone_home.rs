@@ -1,89 +1,33 @@
+use crate::phone::{PHONES, Phone};
 use glass_bench_core::focus::Key;
 use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Device, Event, Point, TouchPhase};
+use glass_bench_core::input::Device;
 use glass_bench_core::scale::MIN_TOUCH_DP;
-use tv_app::app::App;
-use tv_app::stage::Stage;
 use tv_app::view_home::{Cell, Filter};
 
-const PHONES: [(f32, f32, f32, [f32; 4]); 5] = [
-    (390.0, 844.0, 1.0, [0.0, 47.0, 0.0, 34.0]),
-    (412.0, 900.0, 1.0, [0.0, 24.0, 0.0, 48.0]),
-    (1008.0, 2244.0, 2.25, [0.0, 40.0, 0.0, 24.0]),
-    (844.0, 390.0, 1.0, [48.0, 0.0, 0.0, 21.0]),
-    (320.0, 568.0, 1.0, [0.0; 4]),
-];
-
-struct Phone {
-    app: App,
-    st: Stage,
-    w: f32,
-    h: f32,
-    density: f32,
+fn targets(p: &Phone) -> Vec<(Cell, Rect)> {
+    p.app
+        .phone_home()
+        .expect("the phone home")
+        .phone_targets()
+        .to_vec()
 }
 
-impl Phone {
-    fn new(w: f32, h: f32, density: f32, safe: [f32; 4]) -> Phone {
-        let mut app = App::stress();
-        app.set_screen_facts(density, safe);
-        app.wait_loaded();
-        let mut p = Phone {
-            app,
-            st: Stage::new().unwrap(),
-            w,
-            h,
-            density,
-        };
-        p.frames(3);
-        p
-    }
+fn rect(p: &Phone, cell: Cell) -> Rect {
+    targets(p)
+        .into_iter()
+        .find(|(c, _)| *c == cell)
+        .unwrap_or_else(|| panic!("no {cell:?} on screen"))
+        .1
+}
 
-    fn frames(&mut self, n: usize) {
-        for _ in 0..n {
-            self.app.settle(0.05);
-            self.st.begin_frame(1.0 / 60.0);
-            self.app.paint(&mut self.st, self.w, self.h);
-        }
-    }
+fn tap(p: &mut Phone, cell: Cell) {
+    let r = rect(p, cell);
+    p.tap_rect(r);
+}
 
-    fn targets(&self) -> Vec<(Cell, Rect)> {
-        self.app
-            .phone_home()
-            .expect("the phone home")
-            .phone_targets()
-            .to_vec()
-    }
-
-    fn rect(&self, cell: Cell) -> Rect {
-        self.targets()
-            .into_iter()
-            .find(|(c, _)| *c == cell)
-            .unwrap_or_else(|| panic!("no {cell:?} on screen"))
-            .1
-    }
-
-    fn point(&self, cell: Cell) -> Point {
-        let (x, y) = self.rect(cell).center();
-        Point {
-            x: x * self.density,
-            y: y * self.density,
-        }
-    }
-
-    fn touch(&mut self, phase: TouchPhase, at: Point) {
-        self.app.input(Event::Touch { id: 1, phase, at });
-    }
-
-    fn tap(&mut self, cell: Cell) {
-        let at = self.point(cell);
-        self.touch(TouchPhase::Started, at);
-        self.touch(TouchPhase::Ended, at);
-        self.frames(3);
-    }
-
-    fn filter(&self) -> Filter {
-        self.app.phone_home().unwrap().phone_filter().unwrap()
-    }
+fn filter(p: &Phone) -> Filter {
+    p.app.phone_home().unwrap().phone_filter().unwrap()
 }
 
 #[test]
@@ -91,7 +35,7 @@ fn every_phone_target_is_touch_sized_inside_the_safe_area() {
     for (w, h, density, safe) in PHONES {
         let p = Phone::new(w, h, density, safe);
         let (dw, dh) = (w / density, h / density);
-        let targets = p.targets();
+        let targets = targets(&p);
         for want in [Cell::Settings, Cell::Search, Cell::Filter(Filter::Live)] {
             assert!(targets.iter().any(|(c, _)| *c == want), "{w}x{h} {want:?}");
         }
@@ -105,8 +49,8 @@ fn every_phone_target_is_touch_sized_inside_the_safe_area() {
                 "{w}x{h} {cell:?}: {r:?} crosses a side inset"
             );
         }
-        assert!(p.rect(Cell::Search).y >= safe[1], "{w}x{h}");
-        assert!(p.rect(Cell::Settings).y >= safe[1], "{w}x{h}");
+        assert!(rect(&p, Cell::Search).y >= safe[1], "{w}x{h}");
+        assert!(rect(&p, Cell::Settings).y >= safe[1], "{w}x{h}");
         assert!(dh > safe[1] + safe[3]);
     }
 }
@@ -129,28 +73,27 @@ fn a_tv_sized_window_keeps_the_tv_home() {
 fn a_tap_on_a_chip_filters_and_a_tap_on_a_poster_opens_details() {
     for (w, h, density, safe) in [PHONES[0], PHONES[2]] {
         let mut p = Phone::new(w, h, density, safe);
-        p.tap(Cell::Filter(Filter::Movies));
-        assert_eq!(p.filter(), Filter::Movies);
+        tap(&mut p, Cell::Filter(Filter::Movies));
+        assert_eq!(filter(&p), Filter::Movies);
         assert_eq!(p.app.device(), Device::Touch);
-        let poster = p
-            .targets()
+        let poster = targets(&p)
             .into_iter()
             .map(|(c, _)| c)
             .find(|c| matches!(c, Cell::Item(..)))
             .expect("a movie poster");
-        p.tap(poster);
+        tap(&mut p, poster);
         assert_eq!(p.app.details_open(), 1, "{w}x{h}");
         p.app.press(Key::Back);
         p.frames(30);
         assert_eq!(p.app.details_open(), 0, "{w}x{h}");
-        assert_eq!(p.filter(), Filter::Movies, "{w}x{h}");
+        assert_eq!(filter(&p), Filter::Movies, "{w}x{h}");
     }
 }
 
 #[test]
 fn resume_starts_playback() {
     let mut p = Phone::new(390.0, 844.0, 1.0, [0.0; 4]);
-    p.tap(Cell::Resume);
+    tap(&mut p, Cell::Resume);
     assert!(p.app.playing.is_some());
 }
 
@@ -163,7 +106,7 @@ fn every_section_is_reachable_by_touch_and_back_returns_home() {
         (Cell::LibraryAll, "library"),
     ] {
         let mut p = Phone::new(390.0, 844.0, 1.0, [0.0; 4]);
-        p.tap(cell);
+        tap(&mut p, cell);
         assert_eq!(p.app.screen_name(), screen);
         p.app.back_pressed();
         p.frames(3);
@@ -181,15 +124,10 @@ fn every_section_is_reachable_by_touch_and_back_returns_home() {
 #[test]
 fn a_drag_scrolls_the_page() {
     let mut p = Phone::new(390.0, 844.0, 1.0, [0.0; 4]);
-    let chips = p.rect(Cell::Filter(Filter::All));
-    p.touch(TouchPhase::Started, Point { x: 200.0, y: 700.0 });
-    for y in [650.0, 560.0, 450.0, 300.0] {
-        p.touch(TouchPhase::Moved, Point { x: 200.0, y });
-        p.frames(1);
-    }
-    p.touch(TouchPhase::Ended, Point { x: 200.0, y: 300.0 });
+    let chips = rect(&p, Cell::Filter(Filter::All));
+    p.drag((200.0, 700.0), (200.0, 300.0));
     p.frames(30);
-    assert!(p.rect(Cell::Filter(Filter::All)).y < chips.y - 200.0);
+    assert!(rect(&p, Cell::Filter(Filter::All)).y < chips.y - 200.0);
     assert_eq!(p.app.details_open(), 0);
 }
 

@@ -66,7 +66,7 @@ impl App {
 
     pub fn focused(&self) -> Option<(usize, usize)> {
         let f = match &self.screen {
-            _ if self.details.last().is_some() => self.details.last()?.grid.focus(),
+            _ if self.details.last().is_some() => self.details.last()?.focus(),
             Page::Home(v) => crate::nav::Screen::grid(v.as_ref()).focus(),
             Page::Search(v) => v.grid.focus(),
             Page::Settings(v) => v.active_grid().focus(),

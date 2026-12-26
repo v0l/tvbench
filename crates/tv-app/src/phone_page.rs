@@ -39,6 +39,7 @@ pub struct PhonePage<C> {
     cells: Vec<Vec<C>>,
     targets: Vec<(C, Rect)>,
     reveal: Option<ScrollSpec>,
+    frame: Frame,
     pane: Pane,
 }
 
@@ -52,6 +53,7 @@ impl<C: PhoneCell> PhonePage<C> {
             cells: Vec::new(),
             targets: Vec::new(),
             reveal: None,
+            frame: Frame::default(),
             pane: Pane::new(),
         }
     }
@@ -169,11 +171,7 @@ impl<C: PhoneCell> PhonePage<C> {
             .unwrap_or_default()
     }
 
-    pub fn layout(
-        &mut self,
-        env: &Env,
-        build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
-    ) -> Frame {
+    pub fn layout(&mut self, env: &Env, build: &mut dyn FnMut(&mut Tree, &Responses, &Query)) {
         let [left, top, _, bottom] = self.screen.safe;
         let (w, h) = (self.screen.width, self.screen.height);
         let reduced = env.settings.reduced;
@@ -188,22 +186,35 @@ impl<C: PhoneCell> PhonePage<C> {
         self.scroll
             .set_extent(if self.lit { spec.extent() } else { content }, view_h);
         self.reveal = Some(spec);
-        Frame {
+        self.frame = Frame {
             origin: (left + PAD, top - self.scroll.offset()),
             window: Rect::new(0.0, top, w, view_h),
             k: self.screen.density / env.layout.scale,
-        }
+        };
+    }
+
+    pub fn placed(&self, id: Id) -> Option<Rect> {
+        let r = self.pane.ui.responses.get(id).rect;
+        let (x, y) = self.frame.origin;
+        (r.w > 0.0).then(|| Rect::new(r.x + x, r.y + y, r.w, r.h))
+    }
+
+    pub fn clipped(&self, p: &mut Painter, draw: &mut dyn FnMut(&mut Painter)) {
+        p.push_scale_about(0.0, 0.0, self.frame.k);
+        p.push_clip(self.frame.window);
+        draw(p);
+        p.pop_clip();
+        p.pop_transform();
     }
 
     pub fn paint(
         &mut self,
         p: &mut Painter,
-        frame: Frame,
         hits: &mut Hits,
         under: &mut dyn FnMut(&mut Painter, C, (usize, usize), Rect),
         over: &mut dyn FnMut(&mut Painter, &[(C, Rect)]),
     ) {
-        let Frame { origin, window, k } = frame;
+        let Frame { origin, window, k } = self.frame;
         let clip = Rect::new(0.0, window.y * k, window.w * k, window.h * k);
         hits.begin();
         self.targets.clear();
@@ -238,8 +249,8 @@ impl<C: PhoneCell> PhonePage<C> {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct Frame {
+#[derive(Clone, Copy, Default)]
+struct Frame {
     origin: (f32, f32),
     window: Rect,
     k: f32,
@@ -347,16 +358,14 @@ pub fn card_skin() -> Skin {
     s
 }
 
-pub fn para(t: &mut Tree, text: &str, size: f32, w: f32, dim: bool) {
+pub fn para<'a>(t: &'a mut Tree, text: &str, size: f32, w: f32, dim: bool) -> B<'a> {
     let b = t
         .label(text)
         .role(if dim { Role::Hint } else { Role::Title })
         .text_size(size)
         .w(w)
         .wrap_lines(u32::MAX as usize);
-    if dim {
-        b.dim();
-    }
+    if dim { b.dim() } else { b }
 }
 
 pub fn badges(st: &mut Stage, p: &mut Painter, item: &MediaItem, card: Rect) {

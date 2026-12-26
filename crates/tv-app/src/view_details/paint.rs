@@ -5,31 +5,13 @@ impl DetailsView {
         let reduced = env.settings.reduced;
         let lay = env.layout;
         self.fit(&lay);
+        self.sync_phone(env);
+        if self.phone.is_some() {
+            return self.paint_phone(st, p, env);
+        }
         let (dx, dy) = (self.dx, self.dy);
-        let full = lay.full;
         let e = self.enter.value();
-        self.backdrop.show(st, &self.item, reduced);
-        let drift = ui::ambient_drift(st, self.t, reduced);
-        let accent = self.backdrop.paint(st, p, full, drift);
-        p.snapshot_backdrop();
-        p.push_alpha(e);
-        p.blurred_backdrop(full, 0.0, 0.85);
-        ui::look().wash(p, full, 0.5);
-        p.gradient(
-            Rect::new(full.x, full.y, full.w, 300.0),
-            0.0,
-            ink().alpha(0.6),
-            ink().alpha(0.0),
-            180.0,
-        );
-        p.gradient(
-            Rect::new(full.x, full.bottom() - 480.0, full.w, 480.0),
-            0.0,
-            ink().alpha(0.0),
-            ink().alpha(0.85),
-            180.0,
-        );
-        p.pop_alpha();
+        let (accent, drift) = self.paint_backdrop(st, p, env);
 
         let pr = self.poster_rect();
         let mut look = ui::card_look(0.0);
@@ -155,14 +137,15 @@ impl DetailsView {
         let kids = self.children().to_vec();
         let kr = self.kids_row();
         if !kids.is_empty() {
-            let title = match self.item.kind {
-                MediaKind::Anime => "Episodes",
-                MediaKind::Show => "Seasons",
-                MediaKind::Album => "Tracks",
-                _ => "Contents",
-            };
             p.push_alpha(text_a);
-            ui::text_at(p, (96.0 + dx, 790.0 + dy), title, (34.0, 700, 0.9), None, 0);
+            ui::text_at(
+                p,
+                (96.0 + dx, 790.0 + dy),
+                self.children_title(),
+                (34.0, 700, 0.9),
+                None,
+                0,
+            );
             p.push_clip(Rect::new(0.0, 820.0 + dy, lay.w, 260.0));
             let sx = self.xscroll.offset();
             for (i, c) in kids.iter().enumerate() {
@@ -184,6 +167,39 @@ impl DetailsView {
             p.pop_alpha();
         }
         let _: Option<MediaId> = None;
+    }
+
+    pub(super) fn paint_backdrop(
+        &mut self,
+        st: &mut Stage,
+        p: &mut Painter,
+        env: &Env,
+    ) -> (Color, (f32, f32)) {
+        let reduced = env.settings.reduced;
+        let full = env.layout.full;
+        self.backdrop.show(st, &self.item, reduced);
+        let drift = ui::ambient_drift(st, self.t, reduced);
+        let accent = self.backdrop.paint(st, p, full, drift);
+        p.snapshot_backdrop();
+        p.push_alpha(self.enter.value());
+        p.blurred_backdrop(full, 0.0, 0.85);
+        ui::look().wash(p, full, 0.5);
+        p.gradient(
+            Rect::new(full.x, full.y, full.w, 300.0),
+            0.0,
+            ink().alpha(0.6),
+            ink().alpha(0.0),
+            180.0,
+        );
+        p.gradient(
+            Rect::new(full.x, full.bottom() - 480.0, full.w, 480.0),
+            0.0,
+            ink().alpha(0.0),
+            ink().alpha(0.85),
+            180.0,
+        );
+        p.pop_alpha();
+        (accent, drift)
     }
 
     #[allow(clippy::too_many_arguments)]

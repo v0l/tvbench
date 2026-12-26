@@ -172,7 +172,7 @@ impl HomeView {
         let focus = phone.page.lit_cell();
         let notes = messages(self, env);
         let (filter, all_resume) = (phone.filter, phone.all_resume);
-        let frame = phone
+        phone
             .page
             .layout(env, &mut |t: &mut Tree, _: &Responses, _: &Query| {
                 build_page(t, self, &model, &notes, filter, all_resume, inner, focus)
@@ -184,7 +184,6 @@ impl HomeView {
         let rows = &self.rows;
         phone.page.paint(
             p,
-            frame,
             &mut self.hits,
             &mut |p, cell, at, r| {
                 if cell == Cell::Resume || cell == Cell::Filter(filter) {
