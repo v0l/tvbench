@@ -375,13 +375,23 @@ fn focused_style() -> SurfaceStyle {
     }))
 }
 
-fn look() -> Look {
+pub fn look() -> Look {
     let mut look = ui::look();
     look.theme.type_scale.button = 14.0;
-    look.set(
-        Surface::Pill,
-        SurfaceStyle::new(pill_fill(0.09)).active(pill_fill(0.95)),
-    );
+    let mut pill = *look.style(Surface::Pill);
+    pill.rest = pill_fill(0.09);
+    pill.active = Some(pill_fill(0.95));
+    look.set(Surface::Pill, pill);
+    look
+}
+
+pub fn sheet_look() -> Look {
+    let mut look = look();
+    let t = &mut look.theme.type_scale;
+    t.title = 20.0;
+    t.hint = 14.0;
+    t.caption = 13.0;
+    t.display = 24.0;
     look
 }
 
