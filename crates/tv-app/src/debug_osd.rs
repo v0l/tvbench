@@ -2,7 +2,7 @@ use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 
 use crate::layout::Layout;
-use crate::play_metrics::{ProcessMeter, UiMeter, log_line, stats_lines};
+use crate::play_metrics::{ProcessMeter, UiMeter, bits_per_sec, log_line, stats_lines};
 use crate::theme::Hue;
 use lumina_video_core::player_api::PipelineReading;
 
@@ -72,7 +72,7 @@ impl Strip {
                 .feed
                 .as_ref()?
                 .net_last_second_kb_s
-                .map(|kb| kb as f32 * 8.0 / 1000.0),
+                .map(|kb| (bits_per_sec(kb) / 1e6) as f32),
         }
     }
 }
@@ -336,7 +336,7 @@ mod tests {
             feed: Some(lumina_video_core::metrics::feed::FeedReading {
                 sent: 1,
                 held_video: 33,
-                net_last_second_kb_s: Some(1_000),
+                net_last_second_kb_s: Some(8_000),
                 ..Default::default()
             }),
             ..Default::default()
