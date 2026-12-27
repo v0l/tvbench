@@ -116,6 +116,7 @@ struct Live {
     sdr_format: wgpu::TextureFormat,
     pq_formats: Vec<wgpu::TextureFormat>,
     watch: tv_app::picture_watch::PictureWatch,
+    safe_logged: Option<[f32; 4]>,
 }
 
 impl Live {
@@ -387,6 +388,7 @@ impl Shell {
             sdr_format,
             pq_formats: tv_app::surface_plan::pq_formats(&surface_caps),
             watch: tv_app::picture_watch::PictureWatch::new(gpu.clone()),
+            safe_logged: None,
         });
         Ok(())
     }
@@ -690,10 +692,19 @@ impl ApplicationHandler for Shell {
                 live.last_paint = now;
                 let build_started = Instant::now();
                 let scale_factor = live.window.scale_factor();
-                self.app.set_screen_facts(
-                    scale_factor as f32,
-                    safe_dp(&WindowSafeArea(&live.window), scale_factor),
+                let safe = safe_dp(
+                    &WindowSafeArea::for_window(&live.window, event_loop),
+                    scale_factor,
                 );
+                if live.safe_logged != Some(safe) {
+                    log::info!(
+                        "safe area {safe:?} dp at scale {scale_factor:.2}, {}x{}",
+                        live.window.inner_size().width,
+                        live.window.inner_size().height,
+                    );
+                    live.safe_logged = Some(safe);
+                }
+                self.app.set_screen_facts(scale_factor as f32, safe);
                 let p = self.app.paint(
                     &mut live.stage,
                     live.config.width as f32,
