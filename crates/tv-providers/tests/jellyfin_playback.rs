@@ -214,7 +214,9 @@ fn tracks_list_embedded_and_external_with_flags() {
         .find(|s| !s.external)
         .expect("embedded subtitle");
     assert_eq!(emb.language.as_deref(), Some("eng"));
-    assert!(emb.url.is_none());
+    let (status, body, _) = get_bytes(emb.url.as_deref().expect("text subtitle has a url"));
+    assert_eq!(status, 200);
+    assert!(String::from_utf8_lossy(&body).contains("-->"));
 }
 
 #[test]

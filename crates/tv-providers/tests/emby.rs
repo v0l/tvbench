@@ -70,7 +70,10 @@ fn item_json(id: &str, state: &State) -> Option<Value> {
             "MediaStreams": [
                 { "Type": "Video", "Index": 0, "Codec": "h264", "Width": 1920, "Height": 1080 },
                 { "Type": "Audio", "Index": 1, "Codec": "aac", "Language": "eng", "Channels": 2, "IsDefault": true, "DisplayTitle": "English" },
-                { "Type": "Subtitle", "Index": 2, "Codec": "subrip", "Language": "eng", "IsForced": true, "IsHearingImpaired": true, "IsTextSubtitleStream": true }
+                { "Type": "Subtitle", "Index": 2, "Codec": "subrip", "Language": "eng", "IsForced": true, "IsHearingImpaired": true, "IsTextSubtitleStream": true },
+                { "Type": "Subtitle", "Index": 3, "Codec": "PGSSUB", "Language": "eng", "IsTextSubtitleStream": false },
+                { "Type": "Subtitle", "Index": 4, "Codec": "ass", "Language": "fre", "IsExternal": true, "IsTextSubtitleStream": true },
+                { "Type": "Subtitle", "Index": 5, "Codec": "PGSSUB", "Language": "ger", "IsExternal": true, "IsTextSubtitleStream": false }
             ]
         }]
     }))
@@ -266,6 +269,31 @@ fn signed_in(server: &common::FakeServer) -> Jellyfin {
     let e = Jellyfin::with_flavor(Flavor::Emby, "emby", "Emby", &server.base, "tvbench-test");
     e.login("user", "pw").unwrap();
     e
+}
+
+#[test]
+fn every_text_subtitle_has_an_srt_url_and_no_picture_subtitle_has_one() {
+    let server = fake(State::default(), Arc::default());
+    let p = signed_in(&server);
+    let t = Provider::tracks(&p).unwrap();
+    let id = MediaId::new("emby", "m1");
+    let list = pollster::block_on(t.tracks(&Ctx::default(), &id)).unwrap();
+    let urls: Vec<_> = list
+        .subtitles
+        .iter()
+        .map(|s| {
+            s.url
+                .as_deref()
+                .map(|u| u.split('?').next().unwrap().to_string())
+        })
+        .collect();
+    let srt = |i: u32| {
+        Some(format!(
+            "{}/emby/Videos/m1/m1/Subtitles/{i}/0/Stream.srt",
+            server.base
+        ))
+    };
+    assert_eq!(urls, [srt(2), None, srt(4), None]);
 }
 
 #[test]

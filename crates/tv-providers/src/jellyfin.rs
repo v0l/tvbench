@@ -1018,8 +1018,7 @@ impl Tracks for Jellyfin {
                     default,
                 }),
                 Some("Subtitle") => {
-                    let external = st["IsExternal"].as_bool().unwrap_or(false);
-                    let format = codec.clone().unwrap_or_default();
+                    let text_based = st["IsTextSubtitleStream"].as_bool().unwrap_or(false);
                     list.subtitles.push(SubtitleTrackInfo {
                         id: idx.to_string(),
                         language,
@@ -1028,17 +1027,12 @@ impl Tracks for Jellyfin {
                         default,
                         forced: st["IsForced"].as_bool().unwrap_or(false),
                         sdh: st["IsHearingImpaired"].as_bool().unwrap_or(false),
-                        external,
-                        text_based: st["IsTextSubtitleStream"].as_bool().unwrap_or(false),
-                        url: external.then(|| {
+                        external: st["IsExternal"].as_bool().unwrap_or(false),
+                        text_based,
+                        url: text_based.then(|| {
                             format!(
-                                "{}/Videos/{}/{}/Subtitles/{}/0/Stream.{}?api_key={}",
-                                self.base,
-                                id.id,
-                                sid,
-                                idx,
-                                if format == "subrip" { "srt" } else { &format },
-                                s.token
+                                "{}/Videos/{}/{}/Subtitles/{}/0/Stream.srt?api_key={}",
+                                self.base, id.id, sid, idx, s.token
                             )
                         }),
                     });
