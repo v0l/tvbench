@@ -3928,7 +3928,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=ffa95517d26a880749b5963ae780a38180559980#ffa95517d26a880749b5963ae780a38180559980"
+source = "git+https://github.com/v0l/lumina-video.git?rev=5a76e4ce828e2c225fae419bba63e04f9345c7c5#5a76e4ce828e2c225fae419bba63e04f9345c7c5"
 dependencies = [
  "android-activity",
  "ash",
@@ -3986,7 +3986,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-passthrough"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=ffa95517d26a880749b5963ae780a38180559980#ffa95517d26a880749b5963ae780a38180559980"
+source = "git+https://github.com/v0l/lumina-video.git?rev=5a76e4ce828e2c225fae419bba63e04f9345c7c5#5a76e4ce828e2c225fae419bba63e04f9345c7c5"
 dependencies = [
  "alsa",
  "futures",
