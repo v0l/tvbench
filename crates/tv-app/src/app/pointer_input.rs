@@ -81,6 +81,7 @@ impl App {
         let left = matches!(event, Event::PointerLeft);
         let ctx = Context {
             text_field: self.text_entry_active(),
+            multiline: false,
         };
         if let Event::Touch {
             phase: TouchPhase::Started,

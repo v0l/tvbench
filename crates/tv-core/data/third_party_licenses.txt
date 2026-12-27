@@ -252,6 +252,7 @@ log 0.4.35 MIT OR Apache-2.0
 lru 0.16.4 MIT
 lumina-video-core 0.2.2 MIT OR Apache-2.0
 lumina-video-passthrough 0.2.2 MIT OR Apache-2.0
+m3u8-rs 6.0.1 MIT
 mach2 0.6.0 BSD-2-Clause OR MIT OR Apache-2.0
 matchit 0.8.4 MIT AND BSD-3-Clause
 mdns-sd 0.23.1 Apache-2.0 OR MIT
