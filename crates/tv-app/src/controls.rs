@@ -448,14 +448,16 @@ impl Controls {
                         disabled: None,
                     });
                 }
-                for e in &s.external_subs {
+                for e in s.offered_subs() {
                     let mut t = Track::new(e.id, "sub");
                     t.lang = e.lang.clone();
                     t.title = e.title.clone();
                     let (label, detail) = track_label(&t);
                     v.push(MenuItem {
                         label,
-                        detail: if detail.is_empty() {
+                        detail: if e.embedded {
+                            detail
+                        } else if detail.is_empty() {
                             "External".into()
                         } else {
                             format!("{detail}, External")
@@ -642,7 +644,7 @@ impl Controls {
                     self.external_subtitle = None;
                     self.external_job = None;
                     pb.player.set_subtitle(Some(id));
-                } else if let Some(e) = s.external_subs.get(i - 1 - s.subs.len()) {
+                } else if let Some(e) = s.offered_subs().nth(i - 1 - s.subs.len()) {
                     let (id, url) = (e.id, e.url.clone());
                     self.subtitle_track = Some(id);
                     self.external_subtitle = None;
@@ -1090,6 +1092,7 @@ mod tests {
             lang: Some("fra".into()),
             title: None,
             url: "http://127.0.0.1:1/x.srt".into(),
+            embedded: false,
         });
         let items = c.menu_items(Menu::Subtitles, s);
         assert_eq!(items.len(), before + 1);
@@ -1099,6 +1102,57 @@ mod tests {
         assert_eq!(c.subtitle_track, Some(crate::playback::EXTERNAL_SUB_BASE));
         assert!(c.external_job.is_some());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn each_subtitle_is_listed_once_whether_or_not_the_stream_carries_it() {
+        let info = |id: &str, language: &str, external: bool, text_based: bool| {
+            tv_core::playback::SubtitleTrackInfo {
+                id: id.into(),
+                language: Some(language.into()),
+                title: None,
+                codec: None,
+                default: false,
+                forced: false,
+                sdh: false,
+                external,
+                text_based,
+                url: text_based.then(|| format!("http://127.0.0.1:1/{id}.srt")),
+            }
+        };
+        let list = tv_core::playback::TrackList {
+            audio: Vec::new(),
+            subtitles: vec![
+                info("2", "eng", false, true),
+                info("3", "ger", false, false),
+                info("4", "fra", true, true),
+            ],
+        };
+        let mut carried = Track::new(2, "sub");
+        carried.lang = Some("eng".into());
+        for (played_as, subs) in [
+            ("direct play", vec![carried]),
+            ("remux or transcode", Vec::new()),
+        ] {
+            let (mut pb, d, mut c) = playing("movie-1");
+            pb.push_event(PlayerEvent::Tracks(subs));
+            pb.tick(&d);
+            let s = pb.session.as_mut().unwrap();
+            s.external_subs = crate::playback::external_subs(Some(&list));
+            let labels: Vec<_> = c
+                .menu_items(Menu::Subtitles, s)
+                .into_iter()
+                .filter(|m| m.disabled.is_none())
+                .map(|m| m.label)
+                .collect();
+            assert_eq!(labels, ["Off", "eng", "fra"], "{played_as}");
+            c.pick(Menu::Subtitles, 2, &mut pb, &d);
+            assert_eq!(
+                c.subtitle_track,
+                Some(crate::playback::EXTERNAL_SUB_BASE + 1),
+                "{played_as}"
+            );
+        }
     }
 
     #[test]

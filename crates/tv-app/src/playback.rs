@@ -18,6 +18,7 @@ pub struct ExternalSub {
     pub lang: Option<String>,
     pub title: Option<String>,
     pub url: String,
+    pub embedded: bool,
 }
 
 fn description_swap(tracks: &[Track]) -> Option<i64> {
@@ -38,13 +39,13 @@ fn description_swap(tracks: &[Track]) -> Option<i64> {
     Some(tracks[at].id)
 }
 
-fn external_subs(tracks: Option<&tv_core::playback::TrackList>) -> Vec<ExternalSub> {
+pub(crate) fn external_subs(tracks: Option<&tv_core::playback::TrackList>) -> Vec<ExternalSub> {
     let Some(list) = tracks else {
         return Vec::new();
     };
     list.subtitles
         .iter()
-        .filter(|t| t.external && t.text_based)
+        .filter(|t| t.text_based)
         .filter_map(|t| t.url.clone().map(|url| (t, url)))
         .enumerate()
         .map(|(i, (t, url))| ExternalSub {
@@ -52,6 +53,7 @@ fn external_subs(tracks: Option<&tv_core::playback::TrackList>) -> Vec<ExternalS
             lang: t.language.clone(),
             title: t.title.clone(),
             url,
+            embedded: !t.external,
         })
         .collect()
 }
@@ -103,6 +105,15 @@ pub struct Session {
     pub season: Option<u32>,
     pub episode: Option<u32>,
     pub episode_title: Option<String>,
+}
+
+impl Session {
+    pub fn offered_subs(&self) -> impl Iterator<Item = &ExternalSub> {
+        let carried = !self.subs.is_empty();
+        self.external_subs
+            .iter()
+            .filter(move |e| !(e.embedded && carried))
+    }
 }
 
 type StartJob = Job<crate::data::PlayStart>;
