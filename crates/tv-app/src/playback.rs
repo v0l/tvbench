@@ -17,7 +17,7 @@ pub struct ExternalSub {
     pub id: i64,
     pub lang: Option<String>,
     pub title: Option<String>,
-    pub url: String,
+    pub url: Option<String>,
     pub embedded: bool,
 }
 
@@ -45,14 +45,13 @@ pub(crate) fn external_subs(tracks: Option<&tv_core::playback::TrackList>) -> Ve
     };
     list.subtitles
         .iter()
-        .filter(|t| t.text_based)
-        .filter_map(|t| t.url.clone().map(|url| (t, url)))
+        .filter(|t| !t.text_based || t.url.is_some())
         .enumerate()
-        .map(|(i, (t, url))| ExternalSub {
+        .map(|(i, t)| ExternalSub {
             id: EXTERNAL_SUB_BASE + i as i64,
             lang: t.language.clone(),
             title: t.title.clone(),
-            url,
+            url: t.url.clone().filter(|_| t.text_based),
             embedded: !t.external,
         })
         .collect()
@@ -112,7 +111,7 @@ impl Session {
         let carried = !self.subs.is_empty();
         self.external_subs
             .iter()
-            .filter(move |e| !(e.embedded && carried))
+            .filter(move |e| !(e.embedded && e.url.is_some() && carried))
     }
 }
 

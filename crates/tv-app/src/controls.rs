@@ -118,6 +118,7 @@ impl HdrEnv {
 }
 
 pub const INFO_REFRESH_SECS: f32 = 1.0;
+const PICTURE_SUBTITLE_REASON: &str = "Picture subtitles cannot be fetched as text";
 
 pub fn fetch_cues(url: &str) -> Option<tv_core_subtitles::Cues> {
     let mut res = ureq::get(url).call().ok()?;
@@ -463,7 +464,10 @@ impl Controls {
                             format!("{detail}, External")
                         },
                         selected: self.subtitle_track == Some(e.id),
-                        disabled: None,
+                        disabled: e
+                            .url
+                            .is_none()
+                            .then(|| PICTURE_SUBTITLE_REASON.to_string()),
                     });
                 }
                 v
@@ -645,7 +649,9 @@ impl Controls {
                     self.external_job = None;
                     pb.player.set_subtitle(Some(id));
                 } else if let Some(e) = s.offered_subs().nth(i - 1 - s.subs.len()) {
-                    let (id, url) = (e.id, e.url.clone());
+                    let (id, Some(url)) = (e.id, e.url.clone()) else {
+                        return;
+                    };
                     self.subtitle_track = Some(id);
                     self.external_subtitle = None;
                     pb.player.set_subtitle(None);
@@ -1091,7 +1097,7 @@ mod tests {
             id: crate::playback::EXTERNAL_SUB_BASE,
             lang: Some("fra".into()),
             title: None,
-            url: "http://127.0.0.1:1/x.srt".into(),
+            url: Some("http://127.0.0.1:1/x.srt".into()),
             embedded: false,
         });
         let items = c.menu_items(Menu::Subtitles, s);
@@ -1139,19 +1145,22 @@ mod tests {
             pb.tick(&d);
             let s = pb.session.as_mut().unwrap();
             s.external_subs = crate::playback::external_subs(Some(&list));
-            let labels: Vec<_> = c
-                .menu_items(Menu::Subtitles, s)
-                .into_iter()
-                .filter(|m| m.disabled.is_none())
-                .map(|m| m.label)
+            let items = c.menu_items(Menu::Subtitles, s);
+            let rows: Vec<_> = items
+                .iter()
+                .map(|m| (m.label.as_str(), m.disabled.as_deref()))
                 .collect();
-            assert_eq!(labels, ["Off", "eng", "fra"], "{played_as}");
-            c.pick(Menu::Subtitles, 2, &mut pb, &d);
-            assert_eq!(
-                c.subtitle_track,
-                Some(crate::playback::EXTERNAL_SUB_BASE + 1),
-                "{played_as}"
-            );
+            let ger = ("ger", Some(PICTURE_SUBTITLE_REASON));
+            let at = |label: &str| items.iter().position(|m| m.label == label).unwrap();
+            assert_eq!(rows.len(), 4, "{played_as}: {rows:?}");
+            for row in [("Off", None), ("eng", None), ("fra", None), ger] {
+                assert!(rows.contains(&row), "{played_as}: {rows:?}");
+            }
+            c.pick(Menu::Subtitles, at("fra"), &mut pb, &d);
+            let fra = Some(crate::playback::EXTERNAL_SUB_BASE + 2);
+            assert_eq!(c.subtitle_track, fra, "{played_as}");
+            c.pick(Menu::Subtitles, at("ger"), &mut pb, &d);
+            assert_eq!(c.subtitle_track, fra, "{played_as}");
         }
     }
 
