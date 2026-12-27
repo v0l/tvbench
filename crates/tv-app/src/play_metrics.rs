@@ -146,8 +146,12 @@ fn spread(v: Option<WaitStats>) -> String {
         .unwrap_or_else(|| "-".into())
 }
 
-fn mbit_kb(v: Option<u32>) -> String {
-    v.map(|kb| format!("{:.1}", kb as f64 * 8.0 / 1000.0))
+pub fn bits_per_sec(kbit_s: u32) -> f64 {
+    kbit_s as f64 * 1000.0
+}
+
+fn mbit(v: Option<u32>) -> String {
+    v.map(|v| format!("{:.1}", bits_per_sec(v) / 1e6))
         .unwrap_or_else(|| "-".into())
 }
 
@@ -237,8 +241,8 @@ pub fn stats_lines(ui: &UiMeter, r: Option<&PipelineReading>) -> Vec<String> {
             dash(read_ahead_secs(r).map(|v| format!("{v:.1}"))),
             dash(r.buffer_percent),
             f.read_ahead_dry,
-            mbit_kb(f.net_last_second_kb_s),
-            mbit_kb(r.average_bitrate.map(|b| (b / 1000) as u32))
+            mbit(f.net_last_second_kb_s),
+            mbit(r.average_bitrate.map(|b| (b / 1000) as u32))
         ));
     }
     out
@@ -354,8 +358,8 @@ fn log_line_base(ui: &UiMeter, r: &PipelineReading) -> String {
         dash(f.read_ahead_kb),
         dash(r.buffer_percent),
         f.read_ahead_dry,
-        mbit_kb(f.net_last_second_kb_s),
-        mbit_kb(r.average_bitrate.map(|b| (b / 1000) as u32))
+        mbit(f.net_last_second_kb_s),
+        mbit(r.average_bitrate.map(|b| (b / 1000) as u32))
     )
 }
 

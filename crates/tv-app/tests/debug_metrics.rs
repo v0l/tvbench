@@ -7,6 +7,8 @@ use tv_app::debug_osd::{DebugOsd, STRIPS, Strip, panel_rect_with};
 use tv_app::layout::Layout;
 #[cfg(target_os = "linux")]
 use tv_app::play_metrics::ProcessMeter;
+use tv_app::play_metrics::{UiMeter, log_line, stats_lines};
+use tv_app::playback_info::{HdrView, Inputs, PlaybackInfo};
 use tv_app::view_settings::Pref;
 
 fn reading() -> PipelineReading {
@@ -21,11 +23,54 @@ fn reading() -> PipelineReading {
             position_secs: 12.0,
             displayed_pts_us: Some(12_040_000),
             read_ahead_kb: Some(3000),
-            net_last_second_kb_s: Some(2500),
+            net_last_second_kb_s: Some(20_000),
             ..Default::default()
         }),
         ..Default::default()
     }
+}
+
+#[test]
+fn a_megabyte_in_a_second_reads_eight_mbit_on_every_surface() {
+    let mut m = lumina_video_core::metrics::feed::FeedMeter::default();
+    m.read_total(2.0, 0);
+    m.read_total(2.9, 1_000_000);
+    let mut r = PipelineReading::default();
+    m.fill_pump(&mut r, 3.0);
+    r.feed.as_mut().unwrap().read_ahead_kb = Some(3000);
+    let f = r.feed.as_ref().unwrap();
+    assert_eq!(f.net_last_second_kb_s, Some(8000));
+    assert_eq!(r.average_bitrate, Some(8_000_000));
+    let u = UiMeter::default();
+    let lines = stats_lines(&u, Some(&r)).join("\n");
+    assert!(lines.contains("net 8.0 / 8.0 Mbit/s"), "{lines}");
+    let log = log_line(&u, &r);
+    assert!(log.contains("net_1s 8.0 net_10s 8.0"), "{log}");
+    let mut osd = DebugOsd::default();
+    osd.sample_strips(0.0, &r);
+    assert_eq!(osd.strip_values(Strip::Network), vec![8.0]);
+    let info = PlaybackInfo::build(&Inputs {
+        stream: None,
+        report: None,
+        colour: None,
+        reading: &r,
+        audio: None,
+        audio_pick: None,
+        subtitle: None,
+        hdr: HdrView::default(),
+        source_url: None,
+        signal: None,
+        zap_ms: None,
+        zap_stages: vec![],
+        live: false,
+        audio_only: false,
+        outlook: None,
+        decoder_note: None,
+        attempts: None,
+        container: None,
+        bitstream_refusal: None,
+    });
+    assert_eq!(info.value_in("Network", "Last 10 s"), Some("8.0 Mbps"));
 }
 
 #[test]
