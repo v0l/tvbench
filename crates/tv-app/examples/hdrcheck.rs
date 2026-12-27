@@ -164,6 +164,10 @@ fn main() {
             &gpu.adapter,
             &gpu.device,
         )),
+        output_ramp: tv_app::display_cli::colour_ramp(
+            std::path::Path::new(tv_app::display_cli::DRI_DIR),
+            &monitor,
+        ),
     });
     app.start_playback_for_scene(id);
     let started = Instant::now();

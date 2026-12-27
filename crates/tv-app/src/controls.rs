@@ -55,6 +55,7 @@ pub struct HdrEnv {
     pub link_text: Option<String>,
     pub surface: Option<lumina_video_core::playback_plan::SurfaceOffer>,
     pub gpu: Option<lumina_video_core::playback_plan::GpuCaps>,
+    pub output_ramp: Option<String>,
 }
 
 impl HdrEnv {
@@ -326,6 +327,7 @@ impl Controls {
             kind: hdr_env.kind,
             display: Some(hdr_env.display_text()),
             surface_reason: hdr_env.surface_reason(),
+            output_ramp: hdr_env.output_ramp.clone(),
         };
         let audio = s.audio.iter().find(|t| t.selected);
         let inputs = crate::playback_info::Inputs {
@@ -349,7 +351,8 @@ impl Controls {
             audio_only: s.audio_only,
             outlook: self.outlook_reason.clone(),
             decoder_note: pb.software_note().map(str::to_string).or_else(|| {
-                (!lumina_video_core::capabilities::ten_bit_native()
+                (!lumina_video_core::capabilities::opened_gpu()
+                    .is_none_or(|g| g.texture_format_16bit_norm)
                     && (declared.is_some_and(|c| c.range.is_hdr())
                         || s.stream_info
                             .as_ref()

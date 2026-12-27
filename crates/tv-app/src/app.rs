@@ -2222,6 +2222,7 @@ impl App {
         env.peak_nits = peak;
         env.link = Some(link);
         env.display_name = name;
+        env.output_ramp = read.ramp;
         log::info!(
             "display for monitor {monitor:?} read {:?} {:?}: {}",
             read.connector,

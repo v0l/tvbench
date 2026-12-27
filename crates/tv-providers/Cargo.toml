@@ -40,7 +40,7 @@ libc = { version = "0.2", optional = true }
 socket2 = { version = "0.6", features = ["all"], optional = true }
 nostr = { version = "0.45", default-features = false, features = ["std"], optional = true }
 tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"], optional = true }
-lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "ff9e45c3f72d02e2c7de0c8b24fe398019e6b74c", optional = true }
+lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "ffa95517d26a880749b5963ae780a38180559980", optional = true }
 
 pollster = "0.4"
 log = "0.4"

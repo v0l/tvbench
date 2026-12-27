@@ -321,6 +321,10 @@ impl<I: ScanoutIo> Scanout<I> {
 pub type KmsScanout = Scanout<DrmIo>;
 
 impl KmsScanout {
+    pub fn connector_name(&self) -> &str {
+        &self.io.connector_name
+    }
+
     pub fn open(seat_fd: i32) -> Result<KmsScanout, String> {
         Ok(Scanout::new(DrmIo::open(seat_fd)?))
     }
@@ -329,6 +333,7 @@ impl KmsScanout {
 pub struct DrmIo {
     card: Card,
     connector: connector::Handle,
+    connector_name: String,
     crtc: crtc::Handle,
     plane: plane::Handle,
     mode: Mode,
@@ -380,6 +385,7 @@ impl DrmIo {
             .filter_map(|h| card.get_connector(*h, true).ok().map(|i| (*h, i)))
             .find(|(_, i)| i.state() == connector::State::Connected)
             .ok_or("no connected connector")?;
+        let connector_name = format!("{}-{}", info.interface().as_str(), info.interface_id());
         let mode = choose_mode(info.modes(), wanted).ok_or("connector has no mode")?;
         let crtc = Self::pick_crtc(&card, &res, &info)?;
         let crtc_index = res
@@ -412,6 +418,7 @@ impl DrmIo {
         Ok(DrmIo {
             card,
             connector,
+            connector_name,
             crtc,
             plane,
             mode,

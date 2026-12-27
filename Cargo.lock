@@ -3214,7 +3214,7 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 [[package]]
 name = "hwmedia"
 version = "0.2.0"
-source = "git+https://github.com/v0l/hwmedia?rev=3160464b990efa45232d93f01a78971746e952f1#3160464b990efa45232d93f01a78971746e952f1"
+source = "git+https://github.com/v0l/hwmedia?rev=39c88301a486bbf07d28a46e9e1ac48f1a607605#39c88301a486bbf07d28a46e9e1ac48f1a607605"
 dependencies = [
  "ash",
  "cudarc",
@@ -3928,7 +3928,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=ff9e45c3f72d02e2c7de0c8b24fe398019e6b74c#ff9e45c3f72d02e2c7de0c8b24fe398019e6b74c"
+source = "git+https://github.com/v0l/lumina-video.git?rev=ffa95517d26a880749b5963ae780a38180559980#ffa95517d26a880749b5963ae780a38180559980"
 dependencies = [
  "android-activity",
  "ash",
@@ -3939,6 +3939,7 @@ dependencies = [
  "crossbeam-channel",
  "dispatch2",
  "dolby_vision",
+ "drm",
  "ffmpeg-next",
  "http-body-util",
  "hwmedia",
@@ -3985,7 +3986,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-passthrough"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=ff9e45c3f72d02e2c7de0c8b24fe398019e6b74c#ff9e45c3f72d02e2c7de0c8b24fe398019e6b74c"
+source = "git+https://github.com/v0l/lumina-video.git?rev=ffa95517d26a880749b5963ae780a38180559980#ffa95517d26a880749b5963ae780a38180559980"
 dependencies = [
  "alsa",
  "futures",

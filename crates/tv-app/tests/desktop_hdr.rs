@@ -46,6 +46,7 @@ fn desktop(display: Option<DisplayHdr>, surface_pq: bool) -> HdrEnv {
         display_name: None,
         link_text: None,
         surface: Some(offer),
+        output_ramp: None,
         gpu: Some(GpuCaps {
             name: "test gpu".into(),
             texture_format_16bit_norm: true,
@@ -82,6 +83,22 @@ fn hdr_row(app: &App, label: &str) -> Option<String> {
         .info
         .as_ref()
         .and_then(|i| i.value_in("HDR", label).map(str::to_string))
+}
+
+#[test]
+fn a_ramped_hdr_output_shows_the_night_light_line_in_the_info_panel() {
+    let ramp = "DP-1 changes the HDR signal after the app (night light or gamma ramp): 203 nit grey is shown as R 203 G 39 B 5 nits";
+    let mut env = desktop(Some(PQ), true);
+    env.output_ramp = Some(ramp.to_string());
+    let app = playing_hdr10(env);
+    assert_eq!(hdr_row(&app, "Output").as_deref(), Some("HDR10 PQ to the display"));
+    assert_eq!(hdr_row(&app, "Output ramp").as_deref(), Some(ramp));
+}
+
+#[test]
+fn a_clean_hdr_output_has_no_ramp_row() {
+    let app = playing_hdr10(desktop(Some(PQ), true));
+    assert_eq!(hdr_row(&app, "Output ramp"), None);
 }
 
 #[test]
@@ -550,5 +567,21 @@ fn play_display_answers_for_every_connected_screen() {
     );
     assert_eq!(of("HDMI-A-1")["compositor_transfer"], "sRGB");
     assert_eq!(of("eDP-1")["hdr10_film_fullscreen"], "Sdr(DisplayHasNoPq)");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn play_display_names_the_screen_whose_output_a_night_light_tints() {
+    let dir = laptop_and_tv("ramp");
+    let ramp = "HDMI-A-1 changes the HDR signal after the app (night light or gamma ramp): 203 nit grey is shown as R 203 G 39 B 5 nits";
+    let report = tv_app::display_cli::report_with(&dir, Ok(sdr_outputs()), |c| {
+        (c == "HDMI-A-1").then(|| ramp.to_string())
+    })
+    .json;
+    let screens = report["screens"].as_array().unwrap();
+    let of = |name: &str| screens.iter().find(|s| s["screen"] == name).unwrap();
+    assert_eq!(of("HDMI-A-1")["output_ramp"], ramp);
+    assert_eq!(of("eDP-1")["output_ramp"], serde_json::Value::Null);
     let _ = std::fs::remove_dir_all(&dir);
 }

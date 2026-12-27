@@ -117,6 +117,10 @@ document-features 0.2.12 MIT OR Apache-2.0
 dolby_vision 3.4.0 MIT
 downcast-rs 1.2.1 MIT/Apache-2.0
 dpi 0.1.2 Apache-2.0 AND MIT
+drm 0.15.0 MIT
+drm-ffi 0.9.1 MIT
+drm-fourcc 2.2.0 MIT
+drm-sys 0.8.1 MIT
 endi 1.1.1 MIT
 enum-primitive-derive 0.3.0 MIT
 equivalent 1.0.3 Apache-2.0 OR MIT
@@ -240,6 +244,7 @@ libsqlite3-sys 0.39.1 MIT
 linebender_resource_handle 0.1.1 Apache-2.0 OR MIT
 linux-raw-sys 0.12.1 Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 linux-raw-sys 0.4.15 Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+linux-raw-sys 0.9.4 Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 litemap 0.8.3 Unicode-3.0
 litrs 1.1.0 MIT OR Apache-2.0
 lock_api 0.4.14 MIT OR Apache-2.0

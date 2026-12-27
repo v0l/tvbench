@@ -11,12 +11,25 @@ use tv_core::hdr::{DisplayHdr, HdrLink};
 use crate::controls::HdrEnv;
 
 pub const DRM_DIR: &str = "/sys/class/drm";
+pub const DRI_DIR: &str = "/dev/dri";
+
+pub fn colour_ramp(dri_dir: &Path, connector: &str) -> Option<String> {
+    let outputs = match lumina_video_core::colour_pipeline::output_pipelines(dri_dir) {
+        Ok(o) => o,
+        Err(why) => {
+            log::debug!("output colour pipeline unread: {why}");
+            return None;
+        }
+    };
+    lumina_video_core::colour_pipeline::pq_warning(&outputs, connector)
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Read {
     pub connector: Option<String>,
     pub edid: Option<EdidHdr>,
     pub output_now: Option<OutputNow>,
+    pub ramp: Option<String>,
 }
 
 impl Read {
@@ -53,6 +66,7 @@ pub fn resolve(drm_dir: &Path, monitor: Option<&str>, outputs: &[OutputNow]) -> 
         connector: picked.as_ref().map(|p| p.0.clone()),
         edid: picked.and_then(|p| p.1),
         output_now: output_of_window(outputs, monitor).cloned(),
+        ramp: None,
     }
 }
 
@@ -61,10 +75,26 @@ pub fn read_now(drm_dir: &Path, monitor: Option<&str>) -> Read {
         log::debug!("compositor output not read: {why}");
         Vec::new()
     });
-    resolve(drm_dir, monitor, &outputs)
+    let mut read = resolve(drm_dir, monitor, &outputs);
+    read.ramp = read
+        .connector
+        .as_deref()
+        .and_then(|c| colour_ramp(Path::new(DRI_DIR), &connector_output_name(c)));
+    if let Some(why) = &read.ramp {
+        log::warn!("{why}");
+    }
+    read
 }
 
 pub fn report(drm_dir: &Path, outputs: Result<Vec<OutputNow>, String>) -> Report {
+    report_with(drm_dir, outputs, |c| colour_ramp(Path::new(DRI_DIR), c))
+}
+
+pub fn report_with(
+    drm_dir: &Path,
+    outputs: Result<Vec<OutputNow>, String>,
+    ramp_of: impl Fn(&str) -> Option<String>,
+) -> Report {
     let unread = outputs.as_ref().err().cloned();
     let outputs = outputs.unwrap_or_default();
     let hdr10 = ColourInfo::new(VideoRange::Hdr10);
@@ -78,6 +108,7 @@ pub fn report(drm_dir: &Path, outputs: Result<Vec<OutputNow>, String>) -> Report
                 link: Some(read.link()),
                 peak_nits: read.peak_nits(),
                 display_name: read.screen_name(),
+                output_ramp: ramp_of(&name),
                 ..HdrEnv::default()
             };
             serde_json::json!({
@@ -88,6 +119,7 @@ pub fn report(drm_dir: &Path, outputs: Result<Vec<OutputNow>, String>) -> Report
                     .filter(|o| o.name.as_deref() == Some(name.as_str()))
                     .map(|o| o.transfer.clone()),
                 "hdr10_film_fullscreen": format!("{:?}", env.decide(true, Some(&hdr10))),
+                "output_ramp": env.output_ramp,
             })
         })
         .collect();

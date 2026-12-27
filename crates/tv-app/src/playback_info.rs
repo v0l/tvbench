@@ -47,6 +47,7 @@ pub struct HdrView {
     pub kind: tv_core::hdr::DisplayKind,
     pub display: Option<String>,
     pub surface_reason: Option<String>,
+    pub output_ramp: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -517,6 +518,12 @@ fn hdr(i: &Inputs) -> Section {
         output_row.action = Some(RowAction::ShowSdr);
     }
     rows.push(output_row);
+    if !presented
+        && matches!(i.hdr.decision, Some(HdrDecision::Pq { .. }))
+        && let Some(ramp) = &i.hdr.output_ramp
+    {
+        rows.push(row("Output ramp", ramp.clone()));
+    }
     if let Some(HdrDecision::Sdr(r)) = i.hdr.decision
         && !presented
         && i.colour.is_some_and(|c| c.range.is_hdr())
@@ -1118,6 +1125,39 @@ mod tests {
             Some("MaxCLL 1000, MaxFALL 400 nits")
         );
         assert!(!info.all_text().contains("TV"));
+    }
+
+    fn ramped_hdr_output(decision: HdrDecision, ramp: &str) -> PlaybackInfo {
+        let s = hevc_hdr10();
+        let r = reading();
+        let mut inputs = base(Some(&s), &r, None);
+        inputs.colour = Some(ColourInfo::new(VideoRange::Hdr10));
+        inputs.hdr = HdrView {
+            setting_auto: true,
+            decision: Some(decision),
+            link: None,
+            kind: tv_core::hdr::DisplayKind::Monitor,
+            display: Some("reports HDR10, up to 400 nits".into()),
+            output_ramp: Some(ramp.to_string()),
+            ..HdrView::default()
+        };
+        PlaybackInfo::build(&inputs)
+    }
+
+    #[test]
+    fn hdr_output_through_a_night_light_ramp_says_the_output_was_tinted() {
+        let ramp = "DP-5 changes the HDR signal after the app (night light or gamma ramp): 203 nit grey is shown as R 203 G 39 B 5 nits";
+        let info = ramped_hdr_output(HdrDecision::Pq { link: HdrLink::Rgb10 }, ramp);
+        assert_eq!(info.value_in("HDR", "Output ramp"), Some(ramp));
+    }
+
+    #[test]
+    fn a_ramp_row_is_not_shown_when_the_output_is_sdr() {
+        let info = ramped_hdr_output(
+            HdrDecision::Sdr(SdrReason::SettingOff),
+            "DP-5 changes the HDR signal",
+        );
+        assert_eq!(info.value_in("HDR", "Output ramp"), None);
     }
 
     #[test]

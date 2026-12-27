@@ -611,6 +611,7 @@ mod real {
         pub hdr: Option<lumina_video_core::display_probe::EdidHdr>,
         pub name: Option<String>,
         pub edid_read: bool,
+        pub ramp: Option<String>,
     }
 
     type Link = (KmsDevice<DrmKms>, KmsScanout, DisplayRead);
@@ -619,14 +620,22 @@ mod real {
         let kms = DrmKms::from_seat_fd(fd)?;
         let mut device = KmsDevice::new(kms)?;
         let edid = device.kms().edid();
-        let capability = DisplayRead {
+        let mut capability = DisplayRead {
             hdr: edid
                 .as_deref()
                 .and_then(lumina_video_core::display_probe::parse_edid_hdr),
             name: edid.as_deref().and_then(tv_core::hdr::edid_monitor_name),
             edid_read: edid.as_ref().is_some_and(|e| !e.is_empty()),
+            ramp: None,
         };
         let scanout = KmsScanout::open(fd)?;
+        capability.ramp = crate::display_cli::colour_ramp(
+            std::path::Path::new(crate::display_cli::DRI_DIR),
+            scanout.connector_name(),
+        );
+        if let Some(why) = &capability.ramp {
+            log::warn!("{why}");
+        }
         Ok((device, scanout, capability))
     }
 
@@ -672,6 +681,7 @@ mod real {
             }),
             surface: None,
             gpu: None,
+            output_ramp: read.ramp.clone(),
         });
         if !read.edid_read {
             log::warn!("display gave no EDID, using the connector's own mode list and SDR");
