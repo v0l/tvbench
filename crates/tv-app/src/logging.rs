@@ -9,7 +9,7 @@ use flexi_logger::{
 };
 
 pub const FILE_NAME: &str = "tvbench.log";
-pub const OUR_CRATES: [&str; 7] = [
+pub const OUR_CRATES: [&str; 8] = [
     "tvbench",
     "tv_app",
     "tv_core",
@@ -17,6 +17,7 @@ pub const OUR_CRATES: [&str; 7] = [
     "tv_store",
     "tv_update",
     "lumina_video_core",
+    "sharebench",
 ];
 pub const LEVELS: [&str; 3] = ["info", "debug", "trace"];
 pub const ENV_SPECS: [&str; 3] = ["TVBENCH_LOG", "RUST_LOG", "TVBENCH_TRACE"];

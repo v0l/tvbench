@@ -28,6 +28,10 @@ fn rust_log_wins_then_tvbench_trace_then_the_setting() {
         logging::ours_at("info").contains("lumina_video_core=info"),
         "the player lives in lumina: its open, route and audio lines must reach the log"
     );
+    assert!(
+        logging::ours_at("info").contains("sharebench=info"),
+        "share discovery lines (advertising, browsing) must reach the log"
+    );
 }
 
 #[test]
