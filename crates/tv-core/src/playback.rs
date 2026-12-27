@@ -70,6 +70,17 @@ pub struct StreamInfo {
     pub bit_depth: Option<u8>,
 }
 
+impl StreamInfo {
+    pub fn describe_target(&mut self, target: &crate::outlook::TranscodeTarget) {
+        self.video_codec = Some(target.codec.clone());
+        self.width = Some(target.width);
+        self.height = Some(target.height);
+        self.video_profile = None;
+        self.video_level = None;
+        self.bit_depth = Some(8);
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlayReport {
     pub method: Option<PlayMethod>,

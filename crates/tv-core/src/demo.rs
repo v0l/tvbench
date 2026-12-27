@@ -752,9 +752,7 @@ impl crate::playback::Quality for Demo {
         s.resume_secs = start_secs;
         let mut info = demo_stream_info(if transcode.is_some() { "1080" } else { option });
         if let Some(t) = transcode {
-            info.video_codec = Some(t.codec);
-            info.width = Some(t.width);
-            info.height = Some(t.height);
+            info.describe_target(&t);
             info.reason = Some("no hardware decoder for the original".into());
         }
         Ok((s, info))

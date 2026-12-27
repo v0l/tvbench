@@ -2455,6 +2455,9 @@ impl App {
             self.refresh_home();
         }
         self.trace_player();
+        if let Some(note) = self.playback.take_notice() {
+            self.toast(&note);
+        }
         if let Some(next) = self.playback.take_autoplay() {
             self.controls.reset();
             self.start_playback(next);
