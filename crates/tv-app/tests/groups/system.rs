@@ -44,6 +44,8 @@ mod os_updates;
 mod play_cli;
 #[path = "../one_app.rs"]
 mod one_app;
+#[path = "../info_plist.rs"]
+mod info_plist;
 #[path = "../player_boundary.rs"]
 mod player_boundary;
 #[path = "../power_helper.rs"]
