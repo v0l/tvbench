@@ -146,7 +146,7 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
         ..probe
     };
     let report_for = |source: &str| -> Result<(Source, ProbeOptions, Option<u32>), String> {
-        let source = resolve_source(source)?;
+        let source = resolve_source(source, request.quality.as_deref())?;
         let audio = audio_route(
             dir,
             std::sync::Arc::new(ProcOutputs::system()),
@@ -174,7 +174,7 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
             Some(&crate::config::audio_buffer_history_file(dir)),
         )?,
         Action::Read(s) => {
-            let source = resolve_source(s)?;
+            let source = resolve_source(s, request.quality.as_deref())?;
             play_report::read_rate(
                 &source.url,
                 request.start_secs.max(u64::from(source.start_secs)),
@@ -183,10 +183,14 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
         }
         Action::Plan(s) => {
             let (source, probe, speaker_limit) = report_for(s)?;
-            plan_report(&source, &probe, speaker_limit)?
+            let mut report = plan_report(&source, &probe, speaker_limit)?;
+            if let Some(server) = source.server {
+                report.json["server"] = server;
+            }
+            report
         }
         Action::Check(s) => {
-            let (Source { url, .. }, probe, _) = report_for(s)?;
+            let (Source { url, server, .. }, probe, _) = report_for(s)?;
             let selection = probe.selection.clone();
             let start_secs = probe.start_secs as u32;
             let layer = layer()?;
@@ -206,6 +210,9 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
                 request.then_prefer,
                 layer,
             )?;
+            if let Some(server) = server {
+                report.json["server"] = server;
+            }
             if !on_a_layer && report.json.get("video").is_some() {
                 lumina_video_core::decode_open::force_software(request.software);
                 if request.hardware {
@@ -433,14 +440,14 @@ mod tests {
     #[test]
     fn paths_and_urls_pass_through_and_junk_is_refused() {
         assert_eq!(
-            resolve_source("/a/b.mkv").unwrap(),
+            resolve_source("/a/b.mkv", None).unwrap(),
             Source::file("/a/b.mkv")
         );
         assert_eq!(
-            resolve_source("http://h/x").unwrap(),
+            resolve_source("http://h/x", None).unwrap(),
             Source::file("http://h/x")
         );
-        assert!(resolve_source("nothing").is_err());
+        assert!(resolve_source("nothing", None).is_err());
     }
 
     fn mode(width: u32, height: u32, refresh_mhz: u32) -> tv_core::refresh::Mode {

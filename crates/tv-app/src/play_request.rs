@@ -21,6 +21,7 @@ pub struct Request {
     pub switch_audio: Option<AudioSwitch>,
     pub prefer: Option<OutputPreference>,
     pub then_prefer: Option<OutputPreference>,
+    pub quality: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -67,6 +68,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
         switch_audio: None,
         prefer: None,
         then_prefer: None,
+        quality: None,
     };
     let mut switch_after = None;
     while let Some(a) = it.next() {
@@ -78,6 +80,14 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
             "--mask-16bit" => r.mask_16bit = true,
             "--prefer" => r.prefer = preference(it.next())?,
             "--then-prefer" => r.then_prefer = preference(it.next())?,
+            "--quality" => {
+                r.quality = Some(
+                    it.next()
+                        .filter(|v| !v.starts_with("--"))
+                        .ok_or("--quality needs a quality id such as 20 or direct")?
+                        .clone(),
+                )
+            }
             "--pause-for" => {
                 r.pause_for = Some(
                     it.next()
@@ -165,6 +175,7 @@ pub struct Source {
     pub url: String,
     pub start_secs: u32,
     pub listed: Option<Vec<AudioInfo>>,
+    pub server: Option<serde_json::Value>,
 }
 
 impl Source {
@@ -173,17 +184,28 @@ impl Source {
             url: url.to_string(),
             start_secs: 0,
             listed: None,
+            server: None,
         }
     }
 }
 
-pub fn resolve_source(source: &str) -> Result<Source, String> {
+pub fn resolve_source(source: &str, quality: Option<&str>) -> Result<Source, String> {
     if is_media_path(source) {
-        return Ok(Source::file(source));
+        return match quality {
+            Some(_) => Err("--quality needs a provider:id item".into()),
+            None => Ok(Source::file(source)),
+        };
     }
     let mut app = crate::app::App::from_config();
     app.wait_loaded_within(std::time::Duration::from_secs(20));
-    let stream = item_stream(&app, source)?;
+    let (stream, server) = match quality {
+        Some(option) => {
+            let (stream, info) = quality_stream(&app, source, option)?;
+            let asked = server_answer(option, &stream.url, &info);
+            (stream, Some(asked))
+        }
+        None => (item_stream(&app, source)?, None),
+    };
     let listed = tv_core::media::MediaId::parse(source).and_then(|id| {
         let ctx = tv_core::provider::Ctx::default();
         app.env.data.details_blocking(&ctx, &id).ok()
@@ -192,6 +214,58 @@ pub fn resolve_source(source: &str) -> Result<Source, String> {
         url: stream.url,
         start_secs: stream.resume_secs,
         listed: listed.map(|d| d.item.media.audio),
+        server,
+    })
+}
+
+pub fn quality_stream(
+    app: &crate::app::App,
+    source: &str,
+    option: &str,
+) -> Result<(tv_core::media::Stream, tv_core::playback::StreamInfo), String> {
+    let id = tv_core::media::MediaId::parse(source)
+        .ok_or_else(|| format!("{source} is not a provider:id item"))?;
+    let ctx = tv_core::provider::Ctx::default();
+    let provider = app
+        .env
+        .data
+        .registry
+        .get(&id.provider)
+        .ok_or_else(|| format!("{source}: no such source"))?;
+    let quality = provider
+        .quality()
+        .ok_or_else(|| format!("{source}: this source has no quality choice"))?;
+    pollster::block_on(quality.stream_with(&ctx, &id, option, 0))
+        .map_err(|e| tv_core::redact::hide_urls(&format!("{source}: {e}")))
+}
+
+fn server_answer(
+    option: &str,
+    url: &str,
+    info: &tv_core::playback::StreamInfo,
+) -> serde_json::Value {
+    let path = url.split('?').next().unwrap_or_default();
+    let query = url.split_once('?').map_or("", |(_, q)| q);
+    let sent: Vec<&str> = query
+        .split('&')
+        .filter(|pair| {
+            [
+                "static=",
+                "VideoCodec=",
+                "AudioCodec=",
+                "AudioStreamIndex=",
+                "VideoBitrate=",
+            ]
+            .iter()
+            .any(|key| pair.starts_with(key))
+        })
+        .collect();
+    serde_json::json!({
+        "quality": option,
+        "method": format!("{:?}", info.method),
+        "opens": path.rsplit('/').next().unwrap_or_default(),
+        "asks": sent,
+        "reason": info.reason,
     })
 }
 

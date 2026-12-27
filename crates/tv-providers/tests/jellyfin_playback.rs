@@ -9,6 +9,106 @@ fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
+type Asked = std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>;
+
+fn uhd_server(offers_transcode: bool) -> (common::FakeServer, Jellyfin, Asked) {
+    let asked = Asked::default();
+    let seen = asked.clone();
+    let server = common::serve(move |req| {
+        let path = req.path.split('?').next().unwrap_or_default();
+        let source = serde_json::json!({
+            "Id": "uhd",
+            "Container": "mkv",
+            "Bitrate": 79_000_000u64,
+            "SupportsDirectPlay": true,
+            "MediaStreams": [
+                { "Type": "Video", "Index": 0, "Codec": "hevc", "Width": 3840, "Height": 2160 },
+                { "Type": "Audio", "Index": 1, "Codec": "truehd", "Channels": 8, "IsDefault": true },
+                { "Type": "Audio", "Index": 3, "Codec": "ac3", "Channels": 6 }
+            ]
+        });
+        if path == "/Users/AuthenticateByName" {
+            return common::Response::json(r#"{"AccessToken":"tok","User":{"Id":"u1"}}"#);
+        }
+        if path == "/Items/uhd/PlaybackInfo" {
+            seen.lock()
+                .unwrap()
+                .push((req.path.clone(), req.body.clone()));
+            let mut source = source;
+            let forced = req.path.contains("EnableDirectPlay=false");
+            if forced && offers_transcode {
+                source["SupportsDirectPlay"] = false.into();
+                source["TranscodingUrl"] = "/videos/uhd/master.m3u8?ApiKey=tok".into();
+            }
+            let mut answer = serde_json::json!({ "MediaSources": [source] });
+            if forced && !offers_transcode {
+                answer["ErrorCode"] = "NoCompatibleStream".into();
+            }
+            return common::Response::json(&answer.to_string());
+        }
+        if path == "/Users/u1/Items/uhd" {
+            let item = serde_json::json!({
+                "Id": "uhd", "Type": "Movie", "Name": "Film", "MediaSources": [source]
+            });
+            return common::Response::json(&item.to_string());
+        }
+        common::Response::status(404)
+    });
+    let j = Jellyfin::new("jf", "Jellyfin test", &server.base, "tvbench-test");
+    j.login("user", "pw").unwrap();
+    (server, j, asked)
+}
+
+#[test]
+fn every_quality_step_below_the_source_picture_opens_a_transcode() {
+    let (_server, j, asked) = uhd_server(true);
+    let q = Provider::quality(&j).unwrap();
+    let id = MediaId::new("jf", "uhd");
+    let ctx = Ctx::default();
+    let options = pollster::block_on(q.quality(&ctx, &id)).unwrap().options;
+    let steps: Vec<_> = options.iter().filter(|o| !o.direct).collect();
+    assert!(!steps.is_empty());
+    for step in steps {
+        let (stream, info) = pollster::block_on(q.stream_with(&ctx, &id, &step.id, 0)).unwrap();
+        assert_eq!(info.method, PlayMethod::Transcode, "{}", step.label);
+        assert!(stream.url.contains("master.m3u8"), "{}", step.label);
+        assert_eq!(info.bitrate, step.max_bitrate, "{}", step.label);
+        assert_eq!(info.height, step.height, "{}", step.label);
+        assert_eq!(info.video_codec.as_deref(), Some("h264"), "{}", step.label);
+        let (_, body) = asked.lock().unwrap().last().cloned().unwrap();
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let conditions = body["DeviceProfile"]["CodecProfiles"][0]["Conditions"].to_string();
+        let height = format!("\"Value\":\"{}\"", step.height.unwrap());
+        assert!(conditions.contains(&height), "{}: {conditions}", step.label);
+    }
+}
+
+#[test]
+fn a_quality_step_the_server_will_not_transcode_says_why() {
+    let (_server, j, _) = uhd_server(false);
+    let q = Provider::quality(&j).unwrap();
+    let id = MediaId::new("jf", "uhd");
+    let err = pollster::block_on(q.stream_with(&Ctx::default(), &id, "120", 0))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("NoCompatibleStream"), "{err}");
+}
+
+#[test]
+fn changing_only_the_audio_track_asks_the_server_to_copy_it() {
+    let (_server, j, _) = uhd_server(true);
+    let q = Provider::quality(&j).unwrap();
+    let id = MediaId::new("jf", "uhd");
+    let (stream, info) =
+        pollster::block_on(q.stream_with(&Ctx::default(), &id, "direct", 0)).unwrap();
+    assert!(
+        stream.url.contains("AudioStreamIndex=3&AudioCodec=ac3"),
+        "{}",
+        stream.url.replace("tok", "***")
+    );
+    assert_eq!(info.audio_codec.as_deref(), Some("ac3"));
+}
+
 fn server(device: &str) -> Option<(Jellyfin, String)> {
     let url = env("TVBENCH_JELLYFIN_URL")?;
     let user = env("TVBENCH_JELLYFIN_USER")?;

@@ -150,6 +150,7 @@ pub struct Playback {
     switch: Option<Switch>,
     started: bool,
     failure: Option<String>,
+    notice: Option<String>,
     last_failure: Option<String>,
     software_note: Option<String>,
     audio_settled: bool,
@@ -204,6 +205,7 @@ impl Playback {
             switch: None,
             started: false,
             failure: None,
+            notice: None,
             last_failure: None,
             software_note: None,
             audio_settled: false,
@@ -426,9 +428,37 @@ impl Playback {
         self.autoplay_ready.take()
     }
 
+    pub fn take_notice(&mut self) -> Option<String> {
+        self.notice.take()
+    }
+
+    fn refuse_switch(&mut self, why: &str) {
+        let Some(sw) = self.switch.take() else {
+            return;
+        };
+        let label = self
+            .session
+            .as_ref()
+            .and_then(|s| s.quality.as_ref())
+            .and_then(|q| q.options.iter().find(|o| o.id == sw.option))
+            .map_or_else(|| sw.option.clone(), |o| o.label.clone());
+        let why = tv_core::redact::hide_urls(why);
+        log::warn!("quality {} not opened: {why}", sw.option);
+        self.notice = Some(format!("Cannot switch to {label}: {why}"));
+        crate::wake::notify();
+    }
+
     fn fail(&mut self, e: String) {
         crate::wake::notify();
-        let e = tv_core::redact::hide_urls(&e);
+        let mut e = tv_core::redact::hide_urls(&e);
+        let transcoding = self
+            .session
+            .as_ref()
+            .and_then(|s| s.stream_info.as_ref())
+            .is_some_and(|i| i.method == tv_core::playback::PlayMethod::Transcode);
+        if transcoding {
+            e = format!("The server could not transcode this: {e}");
+        }
         log::error!("playback failed: {e}");
         if let Some(s) = self.session.as_mut() {
             s.phase = Phase::Failed(e.clone());
@@ -792,8 +822,8 @@ impl Playback {
                     Err(e) => self.fail(e),
                 }
             }
-            Some(Err(_)) => self.switch = None,
-            None if !sw.job.is_pending() => self.switch = None,
+            Some(Err(e)) => self.refuse_switch(&e),
+            None if !sw.job.is_pending() => self.refuse_switch("the source did not answer"),
             None => {}
         }
     }
@@ -1202,6 +1232,58 @@ mod tests {
         assert!(!pb.choose_quality(&d, "bogus"));
         assert!(!pb.is_switching());
         assert_eq!(started(&pb).len(), 1);
+    }
+
+    fn offer(pb: &mut Playback, id: &str, label: &str) {
+        let q = pb.session.as_mut().unwrap().quality.as_mut().unwrap();
+        let mut o = q.options[0].clone();
+        o.id = id.into();
+        o.label = label.into();
+        q.options.push(o);
+    }
+
+    #[test]
+    fn a_quality_the_source_refuses_says_why_and_keeps_playing() {
+        let (mut pb, d) = playing("movie-1");
+        offer(&mut pb, "bogus", "1080p 20 Mbps");
+        assert!(pb.choose_quality(&d, "bogus"));
+        wait_switch(&mut pb, &d);
+        let note = pb.take_notice().unwrap_or_default();
+        assert!(
+            note.contains("1080p 20 Mbps") && note.contains("unknown option bogus"),
+            "{note}"
+        );
+        assert_eq!(started(&pb).len(), 1);
+        assert!(pb.take_failure().is_none());
+        assert!(pb.take_notice().is_none());
+    }
+
+    #[test]
+    fn a_transcode_the_server_fails_says_so_and_never_goes_back_to_the_original() {
+        let (mut pb, d) = playing("movie-1");
+        let option = "transcode:h264:1280x720";
+        offer(&mut pb, option, "720p 8 Mbps");
+        assert!(pb.choose_quality(&d, option));
+        wait_switch(&mut pb, &d);
+        let mut shown = None;
+        for _ in 0..20 {
+            pb.push_event(PlayerEvent::Failed("Server returned 5XX".into()));
+            pb.tick(&d);
+            shown = pb.take_failure();
+            if shown.is_some() {
+                break;
+            }
+        }
+        let shown = shown.unwrap_or_default();
+        assert!(
+            shown.contains("server could not transcode") && shown.contains("5XX"),
+            "{shown}"
+        );
+        assert!(
+            started(&pb)[1..]
+                .iter()
+                .all(|(url, _)| url.contains(option))
+        );
     }
 
     #[test]

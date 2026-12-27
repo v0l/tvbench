@@ -1131,13 +1131,11 @@ impl Quality for Jellyfin {
                 "transcoded playback is not allowed for this source".into(),
             ));
         }
+        let step = QUALITY_STEPS.iter().find(|(k, ..)| *k == option);
         let max = if option == "direct" || target.is_some() {
             1_000_000_000
         } else {
-            QUALITY_STEPS
-                .iter()
-                .find(|(k, ..)| *k == option)
-                .map(|(_, _, r, _)| *r)
+            step.map(|(_, _, r, _)| *r)
                 .ok_or_else(|| ProviderError::Other(format!("unknown quality {option}")))?
         };
         let mut base = Playable::streams(self, ctx, id)
@@ -1152,6 +1150,17 @@ impl Quality for Jellyfin {
             .and_then(|src| src["Id"].as_str())
             .unwrap_or(&id.id)
             .to_string();
+        let target = target.or_else(|| {
+            let (_, _, rate, height) = *step?;
+            let width = height * 16 / 9;
+            (!first_source.is_some_and(|src| source_fits(src, width, height, rate))).then(|| {
+                TranscodeTarget {
+                    codec: "h264".into(),
+                    width,
+                    height,
+                }
+            })
+        });
         let info = self.playback_info(
             ctx,
             id,
@@ -1181,18 +1190,32 @@ impl Quality for Jellyfin {
             let mut info = Jellyfin::info_from_source(&src, true, reason);
             info.container = Some("ts".into());
             info.bitrate = Some(max);
+            if let Some(t) = &target {
+                info.describe_target(t);
+            }
             self.remember_method(id, PlayMethod::Transcode);
             return Ok((base, info));
         }
         if target.is_some() {
-            return Err(ProviderError::Other(
-                "the server did not offer a transcode".into(),
-            ));
+            let why = info["ErrorCode"].as_str().unwrap_or("it gave no reason");
+            return Err(ProviderError::Other(format!(
+                "the server did not offer a transcode: {why}"
+            )));
         }
         let direct = src["SupportsDirectPlay"].as_bool().unwrap_or(false);
-        let audio_param = audio_index
+        let audio_codec = audio_index.and_then(|i| {
+            src["MediaStreams"]
+                .as_array()
+                .and_then(|a| a.iter().find(|x| x["Index"].as_u64() == Some(i as u64)))
+                .and_then(|x| x["Codec"].as_str())
+                .map(str::to_string)
+        });
+        let mut audio_param = audio_index
             .map(|i| format!("&AudioStreamIndex={i}"))
             .unwrap_or_default();
+        if let Some(codec) = &audio_codec {
+            audio_param.push_str(&format!("&AudioCodec={codec}"));
+        }
         base.url = format!(
             "{}/Videos/{}/stream?static={}&MediaSourceId={}&api_key={}{}",
             self.base,
@@ -1203,12 +1226,8 @@ impl Quality for Jellyfin {
             audio_param
         );
         let mut info = Jellyfin::info_from_source(&src, false, None);
-        if let Some(i) = audio_index {
-            info.audio_codec = src["MediaStreams"]
-                .as_array()
-                .and_then(|a| a.iter().find(|x| x["Index"].as_u64() == Some(i as u64)))
-                .and_then(|x| x["Codec"].as_str())
-                .map(str::to_string);
+        if audio_index.is_some() {
+            info.audio_codec = audio_codec;
             info.method = PlayMethod::DirectStream;
             info.reason =
                 Some("The server was asked for another track than the default one".into());
@@ -1808,6 +1827,16 @@ fn bitstream_only(codec: &str) -> bool {
         || c.contains("dts-hd")
         || c.contains("dts:x")
         || c.contains("dtshd")
+}
+
+fn source_fits(source: &Value, width: u32, height: u32, bitrate: u64) -> bool {
+    let video = source["MediaStreams"]
+        .as_array()
+        .and_then(|a| a.iter().find(|x| x["Type"].as_str() == Some("Video")));
+    let within = |value: Option<u64>, limit: u64| value.is_some_and(|v| v <= limit);
+    video.is_some_and(|v| {
+        within(v["Width"].as_u64(), width.into()) && within(v["Height"].as_u64(), height.into())
+    }) && within(source["Bitrate"].as_u64(), bitrate)
 }
 
 pub fn playable_audio_index(media_streams: &Value) -> Option<u32> {
