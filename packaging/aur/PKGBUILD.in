@@ -5,7 +5,7 @@ pkgdesc='Ad-free media centre with a modern home screen and many media sources (
 arch=('x86_64' 'aarch64')
 url='https://github.com/v0l/tvbench'
 license=('MIT')
-depends=('glibc' 'gcc-libs' 'alsa-lib' 'vulkan-icd-loader' 'systemd-libs' 'glib2' 'xkeyboard-config' 'dav1d' 'gnutls' 'libxml2-legacy')
+depends=('glibc' 'gcc-libs' 'alsa-lib' 'libpipewire' 'vulkan-icd-loader' 'systemd-libs' 'glib2' 'xkeyboard-config' 'dav1d' 'gnutls' 'libxml2-legacy')
 optdepends=('vulkan-radeon: Vulkan driver for AMD GPUs'
             'vulkan-intel: Vulkan driver for Intel GPUs'
             'nvidia-utils: Vulkan driver for NVIDIA GPUs'

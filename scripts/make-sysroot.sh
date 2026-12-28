@@ -9,7 +9,7 @@ mirror=${TVBENCH_DEBIAN_MIRROR:-http://deb.debian.org/debian}
 case "$arch" in
     arm64)
         multi=aarch64-linux-gnu
-        packages=(libasound2-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev
+        packages=(libasound2-dev libpipewire-0.3-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev
             libavdevice-dev libavfilter-dev libudev-dev libdrm-dev libvulkan-dev libglib2.0-dev libc6-dev
             libgcc-s1 libstdc++-14-dev libseat-dev libxkbcommon-dev libwayland-dev
             libdav1d-dev libxml2-dev libgnutls28-dev)
