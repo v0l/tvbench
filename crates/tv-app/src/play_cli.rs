@@ -206,6 +206,8 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
                     pause_for: request.pause_for,
                     prepared: false,
                     switch_audio: request.switch_audio,
+                    rewind_after: None,
+                    rewind_to: None,
                 },
                 request.then_prefer,
                 layer,

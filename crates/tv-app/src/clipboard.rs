@@ -1,6 +1,9 @@
 pub trait Clipboard: Send {
     fn get(&mut self) -> Option<String>;
     fn set(&mut self, text: &str);
+    fn primary(&mut self) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Default)]
@@ -18,7 +21,11 @@ impl Clipboard for MemoryClipboard {
     }
 }
 
-pub type SystemAccess = (fn() -> Option<String>, fn(&str) -> bool);
+pub type SystemAccess = (
+    fn() -> Option<String>,
+    fn(&str) -> bool,
+    fn() -> Option<String>,
+);
 
 static SYSTEM: std::sync::OnceLock<SystemAccess> = std::sync::OnceLock::new();
 
@@ -53,17 +60,21 @@ impl SystemClipboard {
 impl Clipboard for SystemClipboard {
     fn get(&mut self) -> Option<String> {
         self.access
-            .and_then(|(get, _)| get())
+            .and_then(|(get, _, _)| get())
             .or_else(|| self.fallback.get())
     }
 
     fn set(&mut self, text: &str) {
         self.fallback.set(text);
-        if let Some((_, set)) = self.access
+        if let Some((_, set, _)) = self.access
             && !set(text)
         {
             log::warn!("the system clipboard did not take the text, kept in the app only");
         }
+    }
+
+    fn primary(&mut self) -> Option<String> {
+        self.access.and_then(|(_, _, primary)| primary())
     }
 }
 
@@ -93,7 +104,7 @@ mod tests {
 
     #[test]
     fn copy_and_paste_work_with_and_without_a_system_clipboard() {
-        let mut with = SystemClipboard::over(Some((outside_get, outside_set)));
+        let mut with = SystemClipboard::over(Some((outside_get, outside_set, refusing_get)));
         assert!(with.reaches_the_system());
         with.set("from the app");
         assert_eq!(outside_get().as_deref(), Some("from the app"));
@@ -106,7 +117,7 @@ mod tests {
         without.set("kept in the app");
         assert_eq!(without.get().as_deref(), Some("kept in the app"));
 
-        let mut refused = SystemClipboard::over(Some((refusing_get, refusing_set)));
+        let mut refused = SystemClipboard::over(Some((refusing_get, refusing_set, refusing_get)));
         refused.set("still pastes here");
         assert_eq!(
             refused.get().as_deref(),

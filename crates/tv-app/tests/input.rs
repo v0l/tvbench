@@ -301,6 +301,46 @@ fn typing_with_the_hardware_keyboard_fills_the_search_box_in_any_script() {
     assert_eq!(a.field_text().as_deref(), Some("th千と"));
 }
 
+fn no_copy() -> Option<String> {
+    None
+}
+
+fn keep_nothing(_: &str) -> bool {
+    true
+}
+
+fn selected() -> Option<String> {
+    Some("XY".to_string())
+}
+
+fn middle_click(a: &mut App, p: Point) {
+    mv(a, p);
+    for down in [true, false] {
+        a.input(Event::PointerButton {
+            button: Button::Middle,
+            down,
+        });
+    }
+}
+
+#[test]
+fn a_middle_click_on_a_field_pastes_the_primary_selection_where_it_was_clicked() {
+    tv_app::clipboard::provide_system((no_copy, keep_nothing, selected));
+    let (w, h) = (1920.0, 1080.0);
+    let mut a = app();
+    a.use_system_clipboard();
+    let mut st = painted(&mut a, w, h);
+    open_search(&mut a, &mut st, w, h);
+    a.input(Event::Text("ab".into()));
+    a.settle(0.5);
+    frame(&mut a, &mut st, w, h);
+    middle_click(&mut a, Point { x: 5.0, y: h - 5.0 });
+    assert_eq!(a.field_text().as_deref(), Some("ab"));
+    let between = a.field_char_point(1).expect("a field on the search screen");
+    middle_click(&mut a, between);
+    assert_eq!(a.field_text().as_deref(), Some("aXYb"));
+}
+
 #[test]
 fn slash_opens_search_and_is_not_typed_into_it() {
     let (w, h) = (1920.0, 1080.0);

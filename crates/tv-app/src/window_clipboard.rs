@@ -18,4 +18,13 @@ fn set(text: &str) -> bool {
     with(|board| board.set_text(text.to_string()).ok()).is_some()
 }
 
-pub const ACCESS: crate::clipboard::SystemAccess = (get, set);
+fn primary() -> Option<String> {
+    use glass_bench::clipboard::{Clipboard, Selection};
+    with(|board| {
+        Clipboard::read(board, Selection::Primary)
+            .inspect_err(|e| log::warn!("no primary selection to paste: {e:#}"))
+            .ok()
+    })
+}
+
+pub const ACCESS: crate::clipboard::SystemAccess = (get, set, primary);

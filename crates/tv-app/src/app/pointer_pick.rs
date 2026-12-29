@@ -1,6 +1,7 @@
 use glass_bench_core::focus::{Key, KeyEvent};
 use glass_bench_core::input::Point;
 use glass_bench_core::router::{self, Target};
+use glass_bench_core::text_field::Edit;
 
 use super::App;
 use crate::app::Page;
@@ -93,10 +94,24 @@ impl App {
         }
     }
 
-    pub(super) fn long_select(&mut self, at: Point) {
+    fn on_field(&self, at: Point) -> bool {
         let (x, y) = self.to_design(at);
-        let in_field = self.field_geom().is_some_and(|g| g.rect.contains(x, y));
-        if in_field {
+        self.field_geom().is_some_and(|g| g.rect.contains(x, y))
+    }
+
+    pub(super) fn paste_primary(&mut self, at: Point) {
+        if !self.on_field(at) {
+            return;
+        }
+        self.pointer_press(at, 1);
+        self.drag_field = false;
+        if let Some(t) = self.clipboard.primary() {
+            self.apply_edit(Edit::Paste(t));
+        }
+    }
+
+    pub(super) fn long_select(&mut self, at: Point) {
+        if self.on_field(at) {
             self.pointer_press(at, 2);
             self.drag_field = false;
             return;

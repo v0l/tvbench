@@ -192,12 +192,7 @@ impl LiveRows {
                     .w(54.0)
                     .h(54.0);
                 t.spacer().flex(0.0).w(14.0);
-                let badge_w = if c.encrypted || c.hd || c.favourite {
-                    52.0
-                } else {
-                    0.0
-                };
-                let name_w = (w - 146.0 - 12.0 - badge_w).max(20.0);
+                let name_w = (w - 146.0 - 64.0 - 12.0).max(20.0);
                 t.col().w(name_w).align(Align::Start).gap(Space::None);
                 t.label(&c.name)
                     .role(Role::Title)

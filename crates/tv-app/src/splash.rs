@@ -150,6 +150,7 @@ pub fn painter(w: f32, h: f32) -> Painter {
         paper: ui::paper(1.0),
         ink: ui::ink(),
         accent: Hue::IconBand.color(),
+        palette: glass_bench_ui::read_default_theme(|t| t.palette),
     };
     paint_stack(
         &mut p,

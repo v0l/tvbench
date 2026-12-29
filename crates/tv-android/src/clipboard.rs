@@ -94,4 +94,9 @@ fn set(text: &str) -> bool {
     .is_some()
 }
 
-pub const ACCESS: tv_app::clipboard::SystemAccess = (get, set);
+fn primary() -> Option<String> {
+    log::warn!("Android has no primary selection to paste");
+    None
+}
+
+pub const ACCESS: tv_app::clipboard::SystemAccess = (get, set, primary);

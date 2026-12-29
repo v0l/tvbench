@@ -210,6 +210,10 @@ impl App {
                 self.drop_pointer_focus();
             }
             Command::LongSelect { at } => self.long_select(at),
+            Command::PastePrimary { at } => {
+                self.hover_guard.pointer_acted();
+                self.paste_primary(at)
+            }
             Command::Scroll { at, dx, dy, touch } => {
                 self.hover_guard.pointer_acted();
                 self.scroll(at, dx, dy, touch)
