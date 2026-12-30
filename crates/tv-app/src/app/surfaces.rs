@@ -1,8 +1,8 @@
-use glass_bench_core::focus::{Key, Nav};
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{Hits, Reaction, Surface};
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_core::text_field::{Edit, TextField};
+use glasswork_core::focus::{Key, Nav};
+use glasswork_core::input::Point;
+use glasswork_core::router::{Hits, Reaction, Surface};
+use glasswork_core::scroll::FocusVia;
+use glasswork_core::text_field::{Edit, TextField};
 use tv_core::setup::machine::Event as SetupEvent;
 use tv_core::sources::editor::Event as EditorEvent;
 
@@ -324,14 +324,14 @@ impl App {
 
     pub(super) fn with_top<R>(
         &mut self,
-        f: impl FnOnce(&mut glass_bench_core::router::Layers) -> R,
+        f: impl FnOnce(&mut glasswork_core::router::Layers) -> R,
     ) -> (R, Pending) {
         self.with_layers(false, f)
     }
 
     pub(super) fn with_back_top<R>(
         &mut self,
-        f: impl FnOnce(&mut glass_bench_core::router::Layers) -> R,
+        f: impl FnOnce(&mut glasswork_core::router::Layers) -> R,
     ) -> (R, Pending) {
         self.with_layers(true, f)
     }
@@ -339,7 +339,7 @@ impl App {
     fn with_layers<R>(
         &mut self,
         back: bool,
-        f: impl FnOnce(&mut glass_bench_core::router::Layers) -> R,
+        f: impl FnOnce(&mut glasswork_core::router::Layers) -> R,
     ) -> (R, Pending) {
         let mut pending = Pending::default();
         let flow = self.setup.is_some()

@@ -1,4 +1,4 @@
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use lumina_video_core::player_api::PlayerEvent;
 use tv_app::app::{App, RemoteLink};
 use tv_app::playback::Phase;
@@ -161,7 +161,7 @@ mod socket {
     use std::net::TcpStream;
     use std::sync::Arc;
 
-    use glass_bench_core::focus::Key;
+    use glasswork_core::focus::Key;
     use tv_app::app::{App, RemoteLink};
     use tv_app::remote_boot::{bind_address, start};
     use tv_app::stage::Stage;
@@ -210,8 +210,7 @@ mod socket {
 
     #[test]
     fn the_settings_row_opens_a_page_whose_qr_code_pairs_a_phone_by_itself() {
-        let mut st =
-            Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+        let mut st = Stage::with_gpu(Arc::new(glasswork_render::Gpu::headless().unwrap())).unwrap();
         let remote = Remote::start("127.0.0.1:0", None).unwrap();
         let mut a = App::new();
         a.wait_loaded();
@@ -233,7 +232,7 @@ mod socket {
             link,
             "the code on screen encodes the link with the pairing code"
         );
-        assert!(glass_bench_ui::QrModules::new(&link).is_some());
+        assert!(glasswork_ui::QrModules::new(&link).is_some());
         let painted = a.paint(&mut st, 1920.0, 1080.0);
         let boxes = st.r.measured_text_boxes(&painted);
         assert!(
@@ -281,8 +280,7 @@ mod socket {
 
     #[test]
     fn pair_with_the_code_on_the_settings_row_and_drive_the_app_over_a_socket() {
-        let mut st =
-            Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+        let mut st = Stage::with_gpu(Arc::new(glasswork_render::Gpu::headless().unwrap())).unwrap();
         let remote = Remote::start("127.0.0.1:0", None).unwrap();
         let port = remote.port;
         let mut a = App::new();
@@ -334,8 +332,8 @@ mod socket {
                 200
             );
         }
-        reference.press(glass_bench_core::focus::Key::Down);
-        reference.press(glass_bench_core::focus::Key::Right);
+        reference.press(glasswork_core::focus::Key::Down);
+        reference.press(glasswork_core::focus::Key::Right);
         a.step(1.0 / 60.0);
         a.settle(1.0);
         reference.settle(1.0);

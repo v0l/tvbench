@@ -1,6 +1,6 @@
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Event, KeyName, Mods, Point};
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Event, KeyName, Mods, Point};
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
@@ -303,7 +303,7 @@ fn the_end_of_the_long_settings_page_shows_its_last_rows_and_no_actionable_cell_
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join("settings_long_end_1280x720.png");
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }
 
@@ -493,7 +493,7 @@ fn wheel_then_pointer_then_click_then_keys_on_the_live_list() {
 fn click(a: &mut App) {
     for down in [true, false] {
         a.input(Event::PointerButton {
-            button: glass_bench_core::input::Button::Left,
+            button: glasswork_core::input::Button::Left,
             down,
         });
     }

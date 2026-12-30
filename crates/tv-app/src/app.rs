@@ -1,7 +1,7 @@
-use glass_bench_core::focus::{InputConfig, Key, KeyEvent, KeyState};
-use glass_bench_core::geom::Rect;
-use glass_bench_core::idle::IdleClock;
-use glass_bench_render::{Painter, Quality};
+use glasswork_core::focus::{InputConfig, Key, KeyEvent, KeyState};
+use glasswork_core::geom::Rect;
+use glasswork_core::idle::IdleClock;
+use glasswork_render::{Painter, Quality};
 use tv_core::media::{MediaId, MediaItem};
 
 use crate::data::{Data, default_registry};
@@ -47,7 +47,7 @@ pub struct Env {
     #[cfg(feature = "os")]
     pub ssh: Option<tv_core::ssh_switch::SshSwitch>,
     pub from_phone: bool,
-    pub ladder: glass_bench_render::governor::Ladder,
+    pub ladder: glasswork_render::governor::Ladder,
     pub audio: crate::audio_control::AudioControl,
     pub network: tv_core::network::NetworkStatus,
     pub network_state: tv_core::network::NetworkState,
@@ -160,8 +160,8 @@ pub fn scan_job_for(
     })
 }
 
-fn toast_config() -> glass_bench_ui::ToastConfig {
-    glass_bench_ui::ToastConfig {
+fn toast_config() -> glasswork_ui::ToastConfig {
+    glasswork_ui::ToastConfig {
         max_visible: 1,
         duration: TOAST_SECS,
         max_lines: 6,
@@ -169,8 +169,8 @@ fn toast_config() -> glass_bench_ui::ToastConfig {
     }
 }
 
-fn new_toasts(reduced: bool) -> glass_bench_ui::ToastStack {
-    glass_bench_ui::ToastStack::new(
+fn new_toasts(reduced: bool) -> glasswork_ui::ToastStack {
+    glasswork_ui::ToastStack::new(
         &ui::skin().theme.with_reduced_motion(reduced),
         toast_config(),
     )
@@ -190,7 +190,7 @@ pub struct App {
     network_view: Option<Box<crate::view_network::NetworkView>>,
     pub book: tv_core::sources::Book,
     home_load: Option<HomeLoader>,
-    saved_focus: Option<(glass_bench_core::focus::Focus, Option<(usize, usize)>)>,
+    saved_focus: Option<(glasswork_core::focus::Focus, Option<(usize, usize)>)>,
     sources_failing: bool,
     details: Vec<DetailsView>,
     panel: Option<Box<dyn crate::panel::Panel>>,
@@ -202,7 +202,7 @@ pub struct App {
     playing_guide: crate::playing_guide::PlayingGuide,
     epoch_clock: Box<dyn Fn() -> i64 + Send>,
     underlay_hide: Option<(usize, usize)>,
-    toast: glass_bench_ui::ToastStack,
+    toast: glasswork_ui::ToastStack,
     toast_shown: Option<String>,
     preplay_toast: Option<(MediaId, crate::jobs::Job<crate::data::Preplay>)>,
     keys: KeyState,
@@ -215,7 +215,7 @@ pub struct App {
     pub pause_card: bool,
     pub player_hits: crate::overlay_view::PlayerHits,
     video_live: bool,
-    pub video_backdrop: Option<(glass_bench_render::TextureId, (u32, u32))>,
+    pub video_backdrop: Option<(glasswork_render::TextureId, (u32, u32))>,
     lumina: bool,
     persist_dir: Option<std::path::PathBuf>,
     quality_pinned_for_run: bool,
@@ -225,7 +225,7 @@ pub struct App {
     paint_size: (u32, u32),
     pub render_scale_override: Option<f32>,
     pub quit: bool,
-    input: glass_bench_core::input::Input,
+    input: glasswork_core::input::Input,
     clipboard: Box<dyn crate::clipboard::Clipboard>,
     opener: crate::open_url::Opener,
     hint_age: f32,
@@ -394,7 +394,7 @@ impl App {
         log::error!("{text}");
         self.toast = new_toasts(self.env.settings.reduced);
         self.toast
-            .push(glass_bench_ui::ToastSpec::new(text.clone()).duration(86_400.0));
+            .push(glasswork_ui::ToastSpec::new(text.clone()).duration(86_400.0));
         self.toast_shown = Some(text);
     }
 
@@ -474,7 +474,7 @@ impl App {
             #[cfg(feature = "os")]
             ssh: None,
             from_phone: false,
-            ladder: glass_bench_render::governor::Ladder::new(
+            ladder: glasswork_render::governor::Ladder::new(
                 Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
             ),
             audio: crate::audio_control::AudioControl::empty(),
@@ -551,7 +551,7 @@ impl App {
             paint_size: (0, 0),
             render_scale_override: None,
             quit: false,
-            input: glass_bench_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
+            input: glasswork_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
             clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
             opener: crate::open_url::none,
             hint_age: 99.0,
@@ -751,10 +751,10 @@ impl App {
         self.panel.as_ref().map(|p| p.rows()).unwrap_or_default()
     }
 
-    pub fn panel_scan_code_rect(&self) -> Option<glass_bench_core::geom::Rect> {
+    pub fn panel_scan_code_rect(&self) -> Option<glasswork_core::geom::Rect> {
         let r = self.panel.as_ref().and_then(|p| p.scan_code_rect())?;
         let k = self.env.layout.scale;
-        Some(glass_bench_core::geom::Rect::new(
+        Some(glasswork_core::geom::Rect::new(
             r.x * k,
             r.y * k,
             r.w * k,
@@ -1215,10 +1215,10 @@ impl App {
 
     pub(crate) fn go_back(&mut self) {
         log::debug!("back on {}", self.screen_name());
-        let mut nav = glass_bench_core::nav::NavStack::new(());
-        let mut text = glass_bench_core::text_focus::TextFocus::new();
+        let mut nav = glasswork_core::nav::NavStack::new(());
+        let mut text = glasswork_core::text_focus::TextFocus::new();
         let (_, pending) =
-            self.with_back_top(|l| glass_bench_core::router::back(l, &mut nav, &mut text));
+            self.with_back_top(|l| glasswork_core::router::back(l, &mut nav, &mut text));
         self.finish(pending);
     }
 
@@ -1230,11 +1230,11 @@ impl App {
 
     pub fn type_text(&mut self, text: &str) {
         self.wake();
-        self.apply_edit(glass_bench_core::text_field::Edit::Insert(text.to_string()));
+        self.apply_edit(glasswork_core::text_field::Edit::Insert(text.to_string()));
     }
 
     pub fn backspace(&mut self) {
-        self.apply_edit(glass_bench_core::text_field::Edit::Backspace { word: false });
+        self.apply_edit(glasswork_core::text_field::Edit::Backspace { word: false });
     }
 
     fn network_in_text_entry(&self) -> bool {
@@ -2525,7 +2525,7 @@ impl App {
                             .get(&crate::nav::Destination::Home)
                             .map(|m| {
                                 (
-                                    glass_bench_core::focus::Focus {
+                                    glasswork_core::focus::Focus {
                                         row: m.row,
                                         col: m.col,
                                     },
@@ -2693,7 +2693,7 @@ impl App {
                 .is_some_and(|s| !matches!(s.phase, Phase::Starting | Phase::Failed(_)))
     }
 
-    pub fn use_lumina(&mut self, gpu: std::sync::Arc<glass_bench_render::Gpu>, st: &mut Stage) {
+    pub fn use_lumina(&mut self, gpu: std::sync::Arc<glasswork_render::Gpu>, st: &mut Stage) {
         let layer = lumina_video_core::player_builder::PresentedLayer::platform(self.paint_size);
         let bitstream = crate::bitstream_output();
         self.use_lumina_layered(gpu, st, layer, bitstream);
@@ -2701,14 +2701,14 @@ impl App {
 
     pub fn use_lumina_layered(
         &mut self,
-        gpu: std::sync::Arc<glass_bench_render::Gpu>,
+        gpu: std::sync::Arc<glasswork_render::Gpu>,
         st: &mut Stage,
         layer: Option<lumina_video_core::player_builder::PresentedLayer>,
         bitstream: Option<lumina_video_core::audio_passthrough::BitstreamOutput>,
     ) {
         self.planner = crate::playback_options::planner_for(layer.clone(), bitstream.clone());
         let reader = crate::audio_outlook::reader_for(layer.clone(), bitstream.clone());
-        let player = crate::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT)
+        let player = crate::lumina_player::LuminaPlayer::new(gpu, glasswork_render::SCENE_FORMAT)
             .with_presented_layer(layer)
             .with_bitstream(bitstream);
         st.r.set_video(Some(std::sync::Arc::new(player.layer())));
@@ -2727,18 +2727,18 @@ impl App {
         self.playback.player.shows_on_platform_layer()
     }
 
-    pub fn video_hole(&self) -> Option<glass_bench_core::geom::Rect> {
+    pub fn video_hole(&self) -> Option<glasswork_core::geom::Rect> {
         self.presented_mode().then(|| self.picture_rect()).flatten()
     }
 
-    pub fn picture_rect(&self) -> Option<glass_bench_core::geom::Rect> {
+    pub fn picture_rect(&self) -> Option<glasswork_core::geom::Rect> {
         if !self.video_on_screen() {
             return None;
         }
         let (w, h) = self.paint_size;
         let video = self.playback.player.video_size();
         let r = lumina_video_core::player_api::video_rect(video, (w, h), self.controls.aspect);
-        Some(glass_bench_core::geom::Rect::new(
+        Some(glasswork_core::geom::Rect::new(
             r.x as f32,
             r.y as f32,
             r.width as f32,
@@ -2838,19 +2838,19 @@ impl App {
             let w = (lay.col_w() * 0.55).clamp(640.0, 1000.0);
             let mut lines = vec![crate::overlay_cards::CardLine::new(
                 &s.title,
-                glass_bench_widgets::Role::Title,
+                glasswork_widgets::Role::Title,
                 2,
             )];
             if let Some(line) = episode.as_deref() {
                 lines.push(crate::overlay_cards::CardLine::new(
                     line,
-                    glass_bench_widgets::Role::Body,
+                    glasswork_widgets::Role::Body,
                     1,
                 ));
             }
             lines.push(crate::overlay_cards::CardLine::new(
                 text,
-                glass_bench_widgets::Role::Body,
+                glasswork_widgets::Role::Body,
                 6,
             ));
             st.cards.fitted_card(p, (lay.col_x(), 96.0), w, &lines);
@@ -2928,7 +2928,7 @@ impl App {
             self.env
                 .hdr
                 .peak_nits
-                .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32)
+                .unwrap_or(glasswork_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32)
         })
     }
 
@@ -2970,7 +2970,7 @@ impl App {
 
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
         self.paint_size = (w as u32, h as u32);
-        let holes: Vec<(u32, glass_bench_core::geom::Rect)> =
+        let holes: Vec<(u32, glasswork_core::geom::Rect)> =
             self.video_hole().map(|r| (0, r)).into_iter().collect();
         st.r.set_holes(&holes);
         self.env.display.width = w as u32;
@@ -2994,8 +2994,8 @@ impl App {
         ui::set_pointer_mode(
             !self.hover_guard.keyboard_owns_focus()
                 && match self.input.device() {
-                    glass_bench_core::input::Device::Pointer => self.input.pointer_present(),
-                    glass_bench_core::input::Device::Touch => true,
+                    glasswork_core::input::Device::Pointer => self.input.pointer_present(),
+                    glasswork_core::input::Device::Touch => true,
                     _ => false,
                 },
         );
@@ -3014,7 +3014,7 @@ impl App {
                 if bar.w > 0.0 && bar.h > 0.0 {
                     crate::ui::look()
                         .with_accent(crate::theme::Hue::Letterbox.color())
-                        .fill(&mut p, bar, 0.0, glass_bench_ui::Tone::Accent, 1.0);
+                        .fill(&mut p, bar, 0.0, glasswork_ui::Tone::Accent, 1.0);
                 }
             }
         }
@@ -3054,9 +3054,9 @@ impl App {
             }
         }
         if let (true, Some((tex, size))) = (self.video_on_screen(), self.video_backdrop) {
-            glass_bench_ui::cover_image(
+            glasswork_ui::cover_image(
                 &mut p,
-                glass_bench_ui::CoverLayer {
+                glasswork_ui::CoverLayer {
                     tex,
                     size,
                     fade: 1.0,
@@ -3087,9 +3087,9 @@ impl App {
         let toasts = self.toast.views();
         if !toasts.is_empty() {
             let skin = ui::skin();
-            let measures = glass_bench_ui::measure_toasts_with(&mut st.r, &skin, &toasts);
+            let measures = glasswork_ui::measure_toasts_with(&mut st.r, &skin, &toasts);
             let safe = Rect::new(56.0, 0.0, (lay.w - 112.0).max(1.0), lay.h - 22.0);
-            let layout = glass_bench_ui::layout_toasts_broken(
+            let layout = glasswork_ui::layout_toasts_broken(
                 &mut st.r,
                 &skin,
                 &toast_config(),
@@ -3097,7 +3097,7 @@ impl App {
                 &measures,
                 safe,
             );
-            glass_bench_ui::toast_stack(&mut p, &skin, &toasts, &layout);
+            glasswork_ui::toast_stack(&mut p, &skin, &toasts, &layout);
         }
         if self.saver.is_none() {
             self.draw_input_overlays(st, &mut p, &lay);
@@ -3451,7 +3451,7 @@ impl App {
 
     fn set_input_screen(&mut self, w: f32, h: f32) {
         let facts = self.env.screen;
-        self.input.set_scale(glass_bench_core::Scale::fit_touch(
+        self.input.set_scale(glasswork_core::Scale::fit_touch(
             w,
             h,
             crate::layout::DESIGN_H,

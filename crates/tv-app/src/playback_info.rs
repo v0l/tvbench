@@ -446,9 +446,9 @@ fn handling(c: &ColourInfo, decision: Option<HdrDecision>) -> String {
         {
             "HDR data lost before display".into()
         }
-        (Some(glass_bench_core::Transfer::Sdr), _) => "plays as SDR".into(),
-        (Some(glass_bench_core::Transfer::Pq), true) => "plays as HDR10".into(),
-        (Some(glass_bench_core::Transfer::Hlg), true) => "plays as HLG, sent as HDR10".into(),
+        (Some(glasswork_core::Transfer::Sdr), _) => "plays as SDR".into(),
+        (Some(glasswork_core::Transfer::Pq), true) => "plays as HDR10".into(),
+        (Some(glasswork_core::Transfer::Hlg), true) => "plays as HLG, sent as HDR10".into(),
         (Some(_), false) => "tone mapped to SDR".into(),
         (None, _) => "not known".into(),
     }
@@ -1147,7 +1147,12 @@ mod tests {
     #[test]
     fn hdr_output_through_a_night_light_ramp_says_the_output_was_tinted() {
         let ramp = "DP-5 changes the HDR signal after the app (night light or gamma ramp): 203 nit grey is shown as R 203 G 39 B 5 nits";
-        let info = ramped_hdr_output(HdrDecision::Pq { link: HdrLink::Rgb10 }, ramp);
+        let info = ramped_hdr_output(
+            HdrDecision::Pq {
+                link: HdrLink::Rgb10,
+            },
+            ramp,
+        );
         assert_eq!(info.value_in("HDR", "Output ramp"), Some(ramp));
     }
 

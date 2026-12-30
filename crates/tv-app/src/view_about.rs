@@ -1,14 +1,14 @@
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
-use glass_bench_ui::{QrModules, paint_qr};
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
+use glasswork_ui::{QrModules, paint_qr};
 use tv_core::about::{self, DONATE_ADDRESS, REPO_URL};
 
 use crate::app::Env;
 use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use crate::stage::Stage;
 use crate::ui;
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 const QR_SIDE: f32 = 520.0;
 const GAP: f32 = 56.0;
@@ -216,7 +216,7 @@ impl AboutView {
                     if para.trim().is_empty() {
                         vec![String::new()]
                     } else {
-                        glass_bench_ui::break_lines(
+                        glasswork_ui::break_lines(
                             &mut st.r,
                             para,
                             LINE_SIZE,

@@ -1,6 +1,6 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Event, KeyName, Mods, Point, TouchPhase};
-use glass_bench_render::Painter;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Event, KeyName, Mods, Point, TouchPhase};
+use glasswork_render::Painter;
 use tv_app::app::App;
 use tv_app::live_rows::{LiveRows, Window};
 use tv_app::nav::Destination;
@@ -134,10 +134,10 @@ fn tab(d: Destination, stress: bool) -> App {
 
 fn settings_rows_app() -> App {
     let mut a = tab(Destination::Settings, false);
-    a.press(glass_bench_core::focus::Key::Back);
-    a.press(glass_bench_core::focus::Key::Down);
-    a.press(glass_bench_core::focus::Key::Down);
-    a.press(glass_bench_core::focus::Key::Select);
+    a.press(glasswork_core::focus::Key::Back);
+    a.press(glasswork_core::focus::Key::Down);
+    a.press(glasswork_core::focus::Key::Down);
+    a.press(glasswork_core::focus::Key::Select);
     a.settle(0.5);
     a
 }
@@ -500,7 +500,7 @@ fn a_scene_with_images_still_arriving_or_pixels_still_changing_is_not_rested() {
     ui::set_pointer_mode(false);
     ui::set_high_contrast(false);
     let mut st = Stage::with_fetcher(
-        std::sync::Arc::new(glass_bench_render::Gpu::headless().unwrap()),
+        std::sync::Arc::new(glasswork_render::Gpu::headless().unwrap()),
         std::sync::Arc::new(NeverArrives),
         tv_app::images::DiskCache::new(
             std::env::temp_dir().join(format!("tvb-hover-never-{}", std::process::id())),

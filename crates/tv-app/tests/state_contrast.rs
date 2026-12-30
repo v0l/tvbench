@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use glass_bench_check::{Screen, audit_change, audit_states};
-use glass_bench_core::Scale;
-use glass_bench_core::input::{Event, Point};
-use glass_bench_paint::{Painter, Quality};
-use glass_bench_render::Gpu;
+use glasswork_check::{Screen, audit_change, audit_states};
+use glasswork_core::Scale;
+use glasswork_core::input::{Event, Point};
+use glasswork_paint::{Painter, Quality};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::scenes::{enter, scenes};

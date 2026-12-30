@@ -4,7 +4,7 @@ use std::os::fd::{FromRawFd, OwnedFd};
 use std::sync::Arc;
 
 use ash::vk;
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use wgpu::hal::api::Vulkan;
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
@@ -75,7 +75,7 @@ pub fn open_gpu(instance: wgpu::Instance) -> Result<(Gpu, bool), String> {
         adapter.create_device_from_hal(
             hal_open,
             &wgpu::DeviceDescriptor {
-                label: Some("glass_bench"),
+                label: Some("glasswork"),
                 required_limits: limits,
                 required_features: required,
                 ..Default::default()

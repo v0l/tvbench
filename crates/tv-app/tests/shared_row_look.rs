@@ -1,5 +1,5 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
 use tv_app::live_rows::{LiveRows, Window};
 use tv_app::panel::ROW_H;
 use tv_app::stage::Stage;
@@ -11,7 +11,7 @@ fn stage() -> Stage {
     ui::set_pointer_mode(false);
     ui::set_high_contrast(false);
     Stage::with_gpu(std::sync::Arc::new(
-        glass_bench_render::Gpu::headless().unwrap(),
+        glasswork_render::Gpu::headless().unwrap(),
     ))
     .unwrap()
 }
@@ -64,14 +64,14 @@ fn shared_row(p: &mut Painter, rect: Rect, focused: bool) {
 
 fn reference_row(p: &mut Painter, rect: Rect, focus: f32) {
     let look = ui::look();
-    let w = glass_bench_ui::Weights {
+    let w = glasswork_ui::Weights {
         focus,
         pointer: ui::pointer_mode(),
         ..Default::default()
     };
-    let stack = look.style(glass_bench_ui::Surface::Row).resolve(&w);
+    let stack = look.style(glasswork_ui::Surface::Row).resolve(&w);
     let mut cmds = Vec::new();
-    glass_bench_ui::effects::expand_stack(
+    glasswork_ui::effects::expand_stack(
         &stack,
         rect,
         ui::row_radius_for(rect),
@@ -80,7 +80,7 @@ fn reference_row(p: &mut Painter, rect: Rect, focus: f32) {
         look.quality,
         &mut cmds,
     );
-    glass_bench_ui::effects::replay(&cmds, p);
+    glasswork_ui::effects::replay(&cmds, p);
 }
 
 const SPOTS: [(f32, f32); 3] = [(0.5, 0.06), (0.93, 0.5), (0.02, 0.5)];
@@ -137,7 +137,7 @@ fn the_row_look_comes_from_the_installed_theme_tokens() {
         .as_slice()
         .iter()
         .filter_map(|fx| match fx {
-            glass_bench_ui::Fx::Fill { a, .. } => Some(*a),
+            glasswork_ui::Fx::Fill { a, .. } => Some(*a),
             _ => None,
         })
         .collect();
@@ -148,7 +148,7 @@ fn the_row_look_comes_from_the_installed_theme_tokens() {
         .as_slice()
         .iter()
         .find_map(|fx| match fx {
-            glass_bench_ui::Fx::Border { w, a, .. } => Some((*w, *a)),
+            glasswork_ui::Fx::Border { w, a, .. } => Some((*w, *a)),
             _ => None,
         })
         .expect("pointer ring");
@@ -165,8 +165,8 @@ fn the_row_look_comes_from_the_installed_theme_tokens() {
 fn settings_and_the_shared_row_read_the_same_look() {
     for hc in [false, true] {
         let settings = tv_app::view_settings::look(hc, tv_core::scroll::ANCHOR);
-        let shared = tv_app::theme::look(hc, glass_bench_render::Quality::High);
-        for s in glass_bench_ui::SURFACES {
+        let shared = tv_app::theme::look(hc, glasswork_render::Quality::High);
+        for s in glasswork_ui::SURFACES {
             assert_eq!(settings.style(s), shared.style(s), "{} hc {hc}", s.name());
         }
         assert_eq!(settings.theme.list.row_radius, shared.theme.list.row_radius);

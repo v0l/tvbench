@@ -13,7 +13,7 @@ pub enum VideoRange {
     DolbyVisionSdr,
 }
 
-use glass_bench_core::Transfer;
+use glasswork_core::Transfer;
 
 impl VideoRange {
     pub const ALL: [VideoRange; 8] = [

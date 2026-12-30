@@ -1,5 +1,5 @@
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
+use glasswork_core::scroll::FocusVia;
+use glasswork_widgets::{Align, Id, Query, Responses, Space, Tree};
 
 use super::*;
 use crate::layout::PhoneScreen;
@@ -131,7 +131,7 @@ impl Body<'_> {
             t.spacer().w(THUMB_W + GAP).flex(0.0);
             t.col().w(text_w).gap(Space::None).flex(0.0);
             t.label(&c.title)
-                .role(glass_bench_widgets::Role::Title)
+                .role(glasswork_widgets::Role::Title)
                 .text_size(14.0)
                 .w(text_w)
                 .wrap_lines(2);
@@ -196,7 +196,7 @@ impl DetailsView {
         self.phone.as_ref().is_some_and(|p| !p.lit)
     }
 
-    pub fn focus(&self) -> glass_bench_core::focus::Focus {
+    pub fn focus(&self) -> glasswork_core::focus::Focus {
         match &self.phone {
             Some(p) => p.grid.focus(),
             None => self.grid.focus(),
@@ -283,7 +283,7 @@ impl DetailsView {
                     .iter()
                     .find(|(c, _)| matches!(c, Cell::Child(_)) && focus == Some(*c))
                 {
-                    glass_bench_ui::focus_ring(p, &skin, r, CARD_RADIUS, 1.0);
+                    glasswork_ui::focus_ring(p, &skin, r, CARD_RADIUS, 1.0);
                 }
             },
         );

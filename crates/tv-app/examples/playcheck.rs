@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use glass_bench_render::SCENE_FORMAT;
+use glasswork_render::SCENE_FORMAT;
 use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::Player;
@@ -36,7 +36,7 @@ fn main() {
                 masked: wgpu::Features::empty(),
             },
         )
-        .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+        .map(|(adapter, device, queue)| glasswork_render::Gpu {
             instance,
             adapter,
             device,

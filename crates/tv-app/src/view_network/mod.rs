@@ -5,19 +5,19 @@ mod rows;
 use std::sync::Arc;
 use std::time::Duration;
 
-use glass_bench_render::Painter;
-use glass_bench_core::focus::{Focus, Key, Nav};
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_core::motion::{Tween, curve, time};
+use glasswork_core::focus::{Focus, Key, Nav};
+use glasswork_core::geom::{Color, Rect};
+use glasswork_core::keyboard::Keyboard;
+use glasswork_core::keyboard::Outcome as KeyOutcome;
+use glasswork_core::motion::{Tween, curve, time};
+use glasswork_core::text_field::{Edit, TextField};
+use glasswork_render::Painter;
 use tv_core::netctl::{self, Event, Reply, Request, StaticIp};
 use tv_core::netstatus::{
     Check, NetBackend, NetSnapshot, WifiAp, internet_line, run_checks, summary,
 };
 use tv_core::network::{NetworkState, network_failure_text};
 use tv_core::provider::ProviderError;
-use glass_bench_core::keyboard::Keyboard;
-use glass_bench_core::keyboard::Outcome as KeyOutcome;
-use glass_bench_core::text_field::{Edit, TextField};
 
 use crate::app::Env;
 use crate::jobs::Job;
@@ -25,7 +25,7 @@ use crate::osk;
 use crate::stage::Stage;
 use crate::ui::{self, txt};
 use crate::view_settings::SourceState;
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 const ROW_PITCH: f32 = 104.0;
 use crate::theme::Hue;

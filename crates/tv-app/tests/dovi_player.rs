@@ -15,8 +15,8 @@ fn probe_rpu(url: &str, timeout: Duration) -> Option<DoviParams> {
     let nal = lumina_video_core::stream_probe::probe(url, timeout).dolby_vision_rpu?;
     DoviParams::from_nal(&nal).ok()
 }
-use glass_bench_render::dovi::{DoviParams, dovi_sdr_pixel};
-use glass_bench_render::{Gpu, SCENE_FORMAT};
+use glasswork_render::dovi::{DoviParams, dovi_sdr_pixel};
+use glasswork_render::{Gpu, SCENE_FORMAT};
 use tv_core::colour::{ColourInfo, VideoRange};
 use tv_core::dovi::DoviInfo;
 
@@ -33,7 +33,7 @@ fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
             masked: wgpu::Features::empty(),
         },
     )
-    .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+    .map(|(adapter, device, queue)| glasswork_render::Gpu {
         instance,
         adapter,
         device,

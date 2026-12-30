@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Gpu;
+use glasswork_core::geom::Rect;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::scenes::{SIZES, enter, rect_violations, rows_from, scenes, violations};
 use tv_app::stage::Stage;
@@ -173,7 +173,7 @@ fn pressing_ok_on_the_updates_row_checks_once_and_shows_the_answer() {
     app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.3);
     app.go_to_settings_row(tv_app::view_settings::Pref::Updates);
-    app.press(glass_bench_core::focus::Key::Select);
+    app.press(glasswork_core::focus::Key::Select);
     tv_wait::until("the offered update", || {
         app.settle(0.05);
         app.env.updates.status == Status::Available("99.0.0".into())
@@ -188,7 +188,7 @@ fn pressing_ok_with_no_url_makes_no_request_and_says_so() {
     app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.3);
     app.go_to_settings_row(tv_app::view_settings::Pref::Updates);
-    app.press(glass_bench_core::focus::Key::Select);
+    app.press(glasswork_core::focus::Key::Select);
     app.settle(0.2);
     assert_eq!(app.env.updates.status, Status::Off);
 }

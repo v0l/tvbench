@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use glass_bench_core::geom::Color;
-use glass_bench_render::{Gpu, Renderer};
+use glasswork_core::geom::Color;
+use glasswork_render::{Gpu, Renderer};
 use tv_core::media::{ImageKind, MediaItem};
 
 use crate::images::{DiskCache, Fetcher};
@@ -10,7 +10,7 @@ use crate::textures::{Ready, Textures};
 
 fn renderer(gpu: Arc<Gpu>) -> Result<Renderer> {
     let mut r = Renderer::new(gpu)?;
-    if let Some(q) = glass_bench_render::Quality::from_env_var("TVBENCH_QUALITY") {
+    if let Some(q) = glasswork_render::Quality::from_env_var("TVBENCH_QUALITY") {
         r.quality = q;
     }
     Ok(r)
@@ -21,7 +21,7 @@ pub const ICON_SIZE: (u32, u32) = (96, 96);
 const TMDB_LOGO: &[u8] = include_bytes!("../assets/tmdb/blue_short.png");
 
 pub struct Stage {
-    tmdb_logo: Option<(glass_bench_render::TextureId, (u32, u32))>,
+    tmdb_logo: Option<(glasswork_render::TextureId, (u32, u32))>,
     pub r: Renderer,
     pub tex: Textures,
     pub reduced: bool,

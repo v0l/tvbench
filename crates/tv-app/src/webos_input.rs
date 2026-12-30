@@ -1,4 +1,4 @@
-use glass_bench_core::input::KeyName;
+use glasswork_core::input::KeyName;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LgKey {

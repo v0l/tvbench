@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use glass_bench_core::geom::Color;
-use glass_bench_core::motion::{Ease, Tween};
-use glass_bench_render::{Renderer, TextureId};
+use glasswork_core::geom::Color;
+use glasswork_core::motion::{Ease, Tween};
+use glasswork_render::{Renderer, TextureId};
 use tv_core::media::{ImageKind, MediaItem};
 
 use crate::art::{self, Style};

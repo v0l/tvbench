@@ -1,9 +1,9 @@
 use crate::layout::PhoneScreen;
 use crate::phone_page::PAD;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::Device;
-use glass_bench_render::Painter;
-use glass_bench_ui::Hint;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::Device;
+use glasswork_render::Painter;
+use glasswork_ui::Hint;
 
 use super::{App, Page};
 use crate::layout::Layout;
@@ -57,14 +57,14 @@ impl App {
     }
 
     pub fn draw_input_overlays(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
-        let mut nav = glass_bench_core::nav::NavStack::new(());
+        let mut nav = glasswork_core::nav::NavStack::new(());
         if self.back_control_wanted() {
             nav.push(());
         }
         let phone = self.phone_page_screen();
         let k = phone.map_or(1.0, |s| s.density / lay.scale);
         let (width_dp, height_dp) = (lay.w / k, lay.h / k);
-        let scale = glass_bench_core::Scale {
+        let scale = glasswork_core::Scale {
             factor: 1.0,
             width_dp,
             height_dp,
@@ -77,10 +77,10 @@ impl App {
             Some(s) => (s.safe[0] + PAD, s.safe[1]),
             None => (lay.left().min(lay.w * 0.05), 4.0),
         };
-        let pill = glass_bench_ui::back_pill_for(&nav, &mut st.r, &skin, &scale, x, y);
+        let pill = glasswork_ui::back_pill_for(&nav, &mut st.r, &skin, &scale, x, y);
         if let Some(l) = &pill {
             p.push_scale_about(0.0, 0.0, k);
-            glass_bench_ui::back_pill(p, &skin, l, 0.0);
+            glasswork_ui::back_pill(p, &skin, l, 0.0);
             p.pop_transform();
         }
         self.back_hit = pill.map(|l| Rect::new(l.hit.x * k, l.hit.y * k, l.hit.w * k, l.hit.h * k));
@@ -94,9 +94,9 @@ impl App {
         if bar_showing
             && let Some((scroller, area)) = self.active_ref().scroll_bar(&self.env.layout)
         {
-            let fade = glass_bench_ui::bar_fade(tokens, self.scroll_age);
-            let axis = glass_bench_core::scroll::Axis::Vertical;
-            glass_bench_ui::scroll_bar(p, &skin, area, axis, scroller, fade);
+            let fade = glasswork_ui::bar_fade(tokens, self.scroll_age);
+            let axis = glasswork_core::scroll::Axis::Vertical;
+            glasswork_ui::scroll_bar(p, &skin, area, axis, scroller, fade);
         }
 
         let hints_wanted = self.env.settings.key_hints
@@ -116,8 +116,8 @@ impl App {
             let width = lay.col_w().min(lay.w - 160.0) + 160.0;
             let area = Rect::new((lay.w - width) * 0.5, 0.0, width, lay.h);
             let top = if lay.h > 1400.0 { 150.0 } else { lay.h - 92.0 };
-            let layout = glass_bench_ui::hint_bar_layout(&mut st.r, &skin, &hints, area, top);
-            glass_bench_ui::hint_bar(p, &skin, &hints, &layout, fade);
+            let layout = glasswork_ui::hint_bar_layout(&mut st.r, &skin, &hints, area, top);
+            glasswork_ui::hint_bar(p, &skin, &hints, &layout, fade);
         }
     }
 

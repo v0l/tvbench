@@ -1,14 +1,14 @@
 use crate::theme::Hue;
-use glass_bench_core::control::Control;
-use glass_bench_core::focus::{FocusGrid, RowSpec};
-use glass_bench_core::input::{Event, Point};
-use glass_bench_core::scale::MIN_TOUCH_DP;
-use glass_bench_core::settings::RowKind;
-use glass_bench_core::{Rect, Scale};
-use glass_bench_render::Painter;
-use glass_bench_ui::Surface;
-use glass_bench_widgets::settings::{Page, category_id, option_id, row_id};
-use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
+use glasswork_core::control::Control;
+use glasswork_core::focus::{FocusGrid, RowSpec};
+use glasswork_core::input::{Event, Point};
+use glasswork_core::scale::MIN_TOUCH_DP;
+use glasswork_core::settings::RowKind;
+use glasswork_core::{Rect, Scale};
+use glasswork_render::Painter;
+use glasswork_ui::Surface;
+use glasswork_widgets::settings::{Page, category_id, option_id, row_id};
+use glasswork_widgets::{Align, Id, Query, Responses, Space, Tree};
 
 use crate::measure::SharedMeasure;
 use crate::page::Ambient;
@@ -74,8 +74,8 @@ impl SettingsView {
             self.look_key = key;
             self.ui.look = look_for(env, self.list_span);
         }
-        let wide = glass_bench_core::settings::layout_for_size(w / UNIT, h / UNIT)
-            == glass_bench_core::settings::Layout::Columns;
+        let wide = glasswork_core::settings::layout_for_size(w / UNIT, h / UNIT)
+            == glasswork_core::settings::Layout::Columns;
         self.screen.set_columns(wide);
         self.screen.set_peek(self.cat);
         let events = std::mem::take(&mut self.queue);
@@ -427,13 +427,13 @@ impl SettingsView {
         self.refresh_cells();
     }
 
-    pub fn category_point(&self, index: usize) -> Option<glass_bench_core::input::Point> {
+    pub fn category_point(&self, index: usize) -> Option<glasswork_core::input::Point> {
         let r = self.ui.responses.get(category_id(index)).rect;
         if r.w <= 0.0 || r.h <= 0.0 {
             return None;
         }
         let (cx, cy) = r.center();
-        Some(glass_bench_core::input::Point {
+        Some(glasswork_core::input::Point {
             x: self.list_rect.x + cx * UNIT,
             y: self.list_rect.y + cy * UNIT,
         })

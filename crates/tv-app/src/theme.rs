@@ -1,8 +1,8 @@
 use std::sync::RwLock;
 
-use glass_bench_core::geom::Color;
-use glass_bench_render::Quality;
-use glass_bench_ui::{
+use glasswork_core::geom::Color;
+use glasswork_render::Quality;
+use glasswork_ui::{
     FrameStyleOverride, Framed, Look, PRESETS, Paint, Swatch, Tone, palette_color, set_default_look,
 };
 
@@ -407,10 +407,10 @@ mod tests {
         assert_eq!(look.theme.paper, want.paper);
         assert_eq!(look.theme.ink, want.ink);
         assert_eq!(
-            look.style(glass_bench_ui::Surface::Row),
+            look.style(glasswork_ui::Surface::Row),
             Look::cinema()
                 .with_glass_rows()
-                .style(glass_bench_ui::Surface::Row)
+                .style(glasswork_ui::Surface::Row)
         );
     }
 
@@ -424,10 +424,10 @@ mod tests {
             flat.theme.color("wash_blue"),
             cinema.theme.color("wash_blue")
         );
-        for s in glass_bench_ui::SURFACES {
+        for s in glasswork_ui::SURFACES {
             if matches!(
                 s,
-                glass_bench_ui::Surface::Track | glass_bench_ui::Surface::Thumb
+                glasswork_ui::Surface::Track | glasswork_ui::Surface::Thumb
             ) {
                 continue;
             }

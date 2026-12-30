@@ -1,10 +1,10 @@
 mod paint;
 
-use glass_bench_core::focus::{Key, Nav};
-use glass_bench_core::geom::Rect;
-use glass_bench_core::motion::{Spring, Tween, curve, spring_cfg, time};
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_render::Painter;
+use glasswork_core::focus::{Key, Nav};
+use glasswork_core::geom::Rect;
+use glasswork_core::motion::{Spring, Tween, curve, spring_cfg, time};
+use glasswork_core::scroll::FocusVia;
+use glasswork_render::Painter;
 use tv_core::setup::Runner;
 use tv_core::setup::machine::{Event, Screen, Setup};
 
@@ -14,7 +14,7 @@ use crate::osk;
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim, txt};
 use crate::view_sources::SourceUi;
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 const VISIBLE_ROWS: usize = 7;
 use crate::flow_list::{FlowRow, ROW_PITCH};
@@ -283,7 +283,7 @@ impl SetupView {
         }
     }
 
-    pub fn field(&self) -> Option<&glass_bench_core::text_field::TextField> {
+    pub fn field(&self) -> Option<&glasswork_core::text_field::TextField> {
         self.setup.keyboard().map(|k| &k.field)
     }
 
@@ -403,7 +403,7 @@ impl SetupView {
             self.sel.snap(0.0);
             self.hits
                 .row_scroller()
-                .restore(glass_bench_core::scroll::ScrollSnapshot { offset: 0.0 });
+                .restore(glasswork_core::scroll::ScrollSnapshot { offset: 0.0 });
             self.last_selected = 0;
             self.keys = FocusAnim::new();
             self.last_key_focus = None;
@@ -412,7 +412,7 @@ impl SetupView {
             let f = kb.focus();
             if self.last_key_focus != Some(f) {
                 self.keys
-                    .moved_to(glass_bench_core::focus::Focus { row: f.0, col: f.1 });
+                    .moved_to(glasswork_core::focus::Focus { row: f.0, col: f.1 });
                 self.keys.sync(kb.grid(), self.last_key_focus.is_none());
                 self.last_key_focus = Some(f);
             }

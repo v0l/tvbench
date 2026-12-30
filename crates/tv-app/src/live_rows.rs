@@ -1,6 +1,6 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
-use glass_bench_widgets::{Align, Id, Mark, Query, Responses, Role, Space, Tree};
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
+use glasswork_widgets::{Align, Id, Mark, Query, Responses, Role, Space, Tree};
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
 
 use crate::live::{duration_text, local_hm};

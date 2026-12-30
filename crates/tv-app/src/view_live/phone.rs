@@ -1,8 +1,8 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Command, Point, TouchPhase};
-use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
-use glass_bench_render::Painter;
-use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Command, Point, TouchPhase};
+use glasswork_core::scroll::{ScrollSnapshot, Scroller};
+use glasswork_render::Painter;
+use glasswork_widgets::{Align, Id, Query, Responses, Space, Tree};
 use tv_core::epg::{BlockKind, HISTORY_SECS, HORIZON_SECS};
 
 use super::*;
@@ -451,9 +451,9 @@ impl LiveView {
                     return;
                 };
                 let head = Rect::new(r.x, r.y, r.w, HEAD_H);
-                ui::look().fill(p, head, CARD_RADIUS, glass_bench_ui::Tone::Paper, 0.10);
+                ui::look().fill(p, head, CARD_RADIUS, glasswork_ui::Tone::Paper, 0.10);
                 if lit && on_name && i == focus_row {
-                    glass_bench_ui::focus_ring(p, &skin, r, CARD_RADIUS, 1.0);
+                    glasswork_ui::focus_ring(p, &skin, r, CARD_RADIUS, 1.0);
                 }
                 let strip = Rect::new(r.x, head.bottom() + STRIP_GAP, r.w, STRIP_H);
                 let seen_top = strip.y.max(window.y);
@@ -475,11 +475,11 @@ impl LiveView {
                         BlockKind::Event(e) => c.events[e].progress_at(now),
                         BlockKind::NoGuide => None,
                     };
-                    glass_bench_ui::epg_block(
+                    glasswork_ui::epg_block(
                         p,
                         &skin,
                         br,
-                        &glass_bench_ui::EpgBlockSpec {
+                        &glasswork_ui::EpgBlockSpec {
                             title: &title,
                             time: &time,
                             progress,
@@ -495,7 +495,7 @@ impl LiveView {
                 }
                 let now_x = strip.x + (now - start) as f32 * PPS - offset;
                 if (strip.x..strip.right()).contains(&now_x) {
-                    glass_bench_ui::epg_now_line(
+                    glasswork_ui::epg_now_line(
                         p,
                         now_x,
                         strip.y,
@@ -529,7 +529,7 @@ impl LiveView {
         let event = self.model.focused_event();
         let unread = !c.events.iter().any(|e| e.end > self.now);
         let empty = unread.then_some(&self.empty_text);
-        ui::look().fill(p, r, CARD_RADIUS, glass_bench_ui::Tone::Paper, 0.10);
+        ui::look().fill(p, r, CARD_RADIUS, glasswork_ui::Tone::Paper, 0.10);
         let inner = r.inflate(-12.0);
         let card = crate::live_cards::PhoneCard {
             channel: c,

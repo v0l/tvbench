@@ -1,4 +1,4 @@
-use glass_bench_core::geom::Rect;
+use glasswork_core::geom::Rect;
 
 pub const DESIGN_H: f32 = 1080.0;
 pub const MIN_W: f32 = 1500.0;

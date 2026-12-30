@@ -1,9 +1,9 @@
-use glass_bench_ui::ICONS;
+use glasswork_ui::ICONS;
 use tv_app::overlay::Chip;
 
 #[test]
 fn every_chip_has_an_icon_and_every_icon_is_reachable_from_a_chip() {
-    use glass_bench_ui::Icon;
+    use glasswork_ui::Icon;
     let chips = Chip::ALL;
     assert_eq!(chips.len(), 12);
     let mut reached: Vec<Icon> = Vec::new();
@@ -45,6 +45,6 @@ fn every_chip_has_an_icon_and_every_icon_is_reachable_from_a_chip() {
             transport.contains(i),
             "{i:?} is on a chip and is not a transport icon"
         );
-        assert!(ICONS.contains(i), "{i:?} is not a glass_bench icon");
+        assert!(ICONS.contains(i), "{i:?} is not a glasswork icon");
     }
 }

@@ -1,8 +1,8 @@
-use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
-use glass_bench_core::geom::Rect;
-use glass_bench_core::motion::{Tween, curve, time};
-use glass_bench_core::scroll::Scroller;
-use glass_bench_render::Painter;
+use glasswork_core::focus::{Action, FocusGrid, Key, RowSpec};
+use glasswork_core::geom::Rect;
+use glasswork_core::motion::{Tween, curve, time};
+use glasswork_core::scroll::Scroller;
+use glasswork_render::Painter;
 use tv_core::media::MediaItem;
 
 use crate::app::Env;
@@ -14,16 +14,16 @@ use crate::text_widget::{self, FieldLook};
 use crate::ui::{self, FocusAnim};
 use crate::view_home::Outcome;
 use crate::view_library::{CARD, COLS, PITCH_X, poster_scroll};
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{Hits, Reaction, Surface};
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_core::text_field::{Edit, TextField};
+use glasswork_core::input::Point;
+use glasswork_core::router::{Hits, Reaction, Surface};
+use glasswork_core::scroll::FocusVia;
+use glasswork_core::text_field::{Edit, TextField};
 
 mod keys;
 mod phone;
 pub use keys::KEY_ROWS;
-pub use phone::Cell;
 use keys::{key_char, key_grid, key_row, paint_keys};
+pub use phone::Cell;
 
 const PITCH_Y: f32 = 424.0;
 const CLIP_TOP: f32 = 150.0;
@@ -163,7 +163,6 @@ impl SearchView {
         }
     }
 
-
     fn rebuild_grid(&mut self, old_cols: usize) {
         let before = self.grid.focus();
         let cols = self.cols;
@@ -224,7 +223,7 @@ impl SearchView {
         self.yscroll.scroll_to(target);
     }
 
-    fn after_move(&mut self, before: glass_bench_core::focus::Focus, reduced: bool) {
+    fn after_move(&mut self, before: glasswork_core::focus::Focus, reduced: bool) {
         self.anim.follow(&self.grid, before);
         self.retarget(reduced);
     }
@@ -398,7 +397,7 @@ impl SearchView {
                 "Pick letters with the arrows and press select.",
             );
         } else if self.results.is_empty() && self.pending.is_some() {
-            glass_bench_ui::skeleton_row(
+            glasswork_ui::skeleton_row(
                 p,
                 &ui::skin(),
                 96.0 + dx,
@@ -415,7 +414,7 @@ impl SearchView {
                 .as_ref()
                 .map(|s| format!("Did you mean {s}?"))
                 .unwrap_or_else(|| "Try fewer letters or a genre.".to_string());
-            glass_bench_ui::message_fit(
+            glasswork_ui::message_fit(
                 &mut st.r,
                 p,
                 &ui::skin(),
@@ -426,18 +425,18 @@ impl SearchView {
                 &did_you_mean,
             );
         } else {
-            glass_bench_ui::themed_text(
+            glasswork_ui::themed_text(
                 p,
                 &ui::skin(),
                 (96.0 + dx, 668.0 + dy + (stacked_y - results_y)),
                 &tv_core::count::counted(self.results.len(), "result"),
-                glass_bench_ui::ThemedText {
+                glasswork_ui::ThemedText {
                     size: 34.0,
                     weight: 700,
                     alpha: 0.85,
                     width: 10000.0,
                     lines: 0,
-                    align: glass_bench_render::TextAlign::Left,
+                    align: glasswork_render::TextAlign::Left,
                 },
             );
         }
@@ -507,7 +506,7 @@ impl Surface for SearchView {
         true
     }
 
-    fn navigate(&mut self, n: glass_bench_core::focus::Nav) -> bool {
+    fn navigate(&mut self, n: glasswork_core::focus::Nav) -> bool {
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {

@@ -1,7 +1,7 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
-use glass_bench_widgets::look::glass_stack;
-use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, SurfaceStyle, Tree};
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
+use glasswork_widgets::look::glass_stack;
+use glasswork_widgets::{Align, Id, Query, Responses, Role, Space, SurfaceStyle, Tree};
 use tv_core::epg::{EpgChannel, EpgEvent};
 use tv_core::media::SignalReading;
 use tv_core::metadata::programme::ProgrammeInfo;

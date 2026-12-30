@@ -1,7 +1,7 @@
-use glass_bench_core::focus::Key;
-use glass_bench_core::gestures::TAP_MAX_SECS;
-use glass_bench_core::input::{Device, Point};
-use glass_bench_core::scale::DOUBLE_TAP_DP;
+use glasswork_core::focus::Key;
+use glasswork_core::gestures::TAP_MAX_SECS;
+use glasswork_core::input::{Device, Point};
+use glasswork_core::scale::DOUBLE_TAP_DP;
 
 use super::App;
 use crate::overlay::{SKIP_BACK_SECS, SKIP_FORWARD_SECS};
@@ -13,7 +13,7 @@ impl App {
             self.player_hits.seek.map(|r| {
                 let a = self.window_point(r.x, r.y);
                 let b = self.window_point(r.right(), r.bottom());
-                glass_bench_core::input::SeekBar {
+                glasswork_core::input::SeekBar {
                     x: a.x,
                     y: a.y,
                     w: b.x - a.x,

@@ -1,8 +1,8 @@
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_core::scroll::Axis;
-use glass_bench_render::{Painter, TextStyle};
-use glass_bench_widgets::look::glass_stack;
-use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, SurfaceStyle, Tree};
+use glasswork_core::geom::{Color, Rect};
+use glasswork_core::scroll::Axis;
+use glasswork_render::{Painter, TextStyle};
+use glasswork_widgets::look::glass_stack;
+use glasswork_widgets::{Align, Id, Query, Responses, Role, Space, SurfaceStyle, Tree};
 
 use crate::layout::Layout;
 use crate::list_scroll::ListScroll;
@@ -262,7 +262,7 @@ pub struct StatsSpec<'a> {
     pub reduced: bool,
     pub single: bool,
     pub narrow: bool,
-    pub look: glass_bench_ui::Look,
+    pub look: glasswork_ui::Look,
     pub metrics: Metrics,
 }
 
@@ -573,7 +573,7 @@ impl InfoPanel {
             let area = Rect::new(rect.x + at.x, rect.y + at.y, at.w, at.h);
             let sc = s.scroll[n].scroller();
             if f.offsets[n] > 0.5 {
-                glass_bench_ui::edge_fades(
+                glasswork_ui::edge_fades(
                     p,
                     &skin,
                     area,
@@ -584,7 +584,7 @@ impl InfoPanel {
                 );
             }
             if contents[n] - f.body_h > 0.5 {
-                glass_bench_ui::scroll_bar(p, &skin, area, Axis::Vertical, &sc, 1.0);
+                glasswork_ui::scroll_bar(p, &skin, area, Axis::Vertical, &sc, 1.0);
             }
             drop(sc);
             let count = f.cols[n]

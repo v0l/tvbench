@@ -4,28 +4,28 @@ The rules for any change to a tvbench screen: what a change must do, and where e
 
 ## Before you start
 
-1. Search for it first: every component, helper, row painter, scroller, key map, dialog, keyboard, parser and constant exists once. Search this repo, glass_bench, lumina-video and hwmedia. If it exists, use it and change it if it is not enough. A second copy is a defect. Run `scripts/check-duplicates.sh --changed` before every commit ([duplicates.md](duplicates.md)).
+1. Search for it first: every component, helper, row painter, scroller, key map, dialog, keyboard, parser and constant exists once. Search this repo, glasswork, lumina-video and hwmedia. If it exists, use it and change it if it is not enough. A second copy is a defect. Run `scripts/check-duplicates.sh --changed` before every commit ([duplicates.md](duplicates.md)).
 2. Load the frontend design skill (`load_skill frontend-design`) and follow its plan, build and critique passes.
-3. Read glass_bench `docs/parts.md` and `docs/app-guide.md` in the pinned rev. If a part covers the concern (scroll, Back, key maps, gestures, text focus, keyboard, settings rows, dialogs, toasts, empty states, lists), use it.
+3. Read glasswork `docs/parts.md` and `docs/app-guide.md` in the pinned rev. If a part covers the concern (scroll, Back, key maps, gestures, text focus, keyboard, settings rows, dialogs, toasts, empty states, lists), use it.
 4. Find the tvbench component you will reuse in the module map below. A new screen composes existing parts; it does not write its own scroll, key handling, text input or hit testing.
-5. If the part you need is generic and glass_bench lacks it, ask for it there first. Do not write a private copy in tvbench.
+5. If the part you need is generic and glasswork lacks it, ask for it there first. Do not write a private copy in tvbench.
 
 ## Module map
 
 | Concern | Owner |
 |---|---|
-| Focus grid, key repeat | `glass_bench_core::focus` (`FocusGrid`, `KeyState`) |
-| Input classification: tap, drag, wheel, fling, long press, text edits | `glass_bench_core::input::Input` |
-| Text field model | `glass_bench_core::text_field::TextField` |
-| Text field painting, caret, scroll inside the field | `crates/tv-app/src/text_widget.rs` over `glass_bench_ui` `text_input_layout`, `TextInputState`, `text_input_geometry` |
-| List geometry | `glass_bench_ui::ListMetrics` (`row_top`, `visible`, `row_rect`) |
-| Scroll offset, wheel, glide | `glass_bench_ui::ScrollState` (Settings); the timed `Tween` screens move when glass_bench has a timed glide |
+| Focus grid, key repeat | `glasswork_core::focus` (`FocusGrid`, `KeyState`) |
+| Input classification: tap, drag, wheel, fling, long press, text edits | `glasswork_core::input::Input` |
+| Text field model | `glasswork_core::text_field::TextField` |
+| Text field painting, caret, scroll inside the field | `crates/tv-app/src/text_widget.rs` over `glasswork_ui` `text_input_layout`, `TextInputState`, `text_input_geometry` |
+| List geometry | `glasswork_ui::ListMetrics` (`row_top`, `visible`, `row_rect`) |
+| Scroll offset, wheel, glide | `glasswork_ui::ScrollState` (Settings); the timed `Tween` screens move when glasswork has a timed glide |
 | Anchor scroll rule | `tv_core::scroll::scroll_target` with `ScrollSpec::new(content, view, anchor).end_at_anchor()` (end room so the last row reaches the line; `extent()` goes to the `Scroller`) |
-| Toasts | `glass_bench_ui::ToastStack` in `App` (`App::show_toast`), painted by `App::paint` |
-| Cards | `glass_bench_ui::card` with `ui::card_look` |
-| Buttons, pills, messages, skeletons | `crates/tv-app/src/ui.rs` over `glass_bench_ui` (`message`, `skeleton_row`, `skeleton_column`) |
+| Toasts | `glasswork_ui::ToastStack` in `App` (`App::show_toast`), painted by `App::paint` |
+| Cards | `glasswork_ui::card` with `ui::card_look` |
+| Buttons, pills, messages, skeletons | `crates/tv-app/src/ui.rs` over `glasswork_ui` (`message`, `skeleton_row`, `skeleton_column`) |
 | Region focus, the menu, the back pill | `crates/tv-app/src/app/shell.rs`, `app/pointer_input.rs` |
-| Hit registry | glass_bench `router::Hits` |
+| Hit registry | glasswork `router::Hits` |
 | Settings categories and rows | `crates/tv-app/src/settings_registry.rs` (data), `settings_rows.rs` (row painter, paths, search) |
 | Settings storage | `tv_store::settings` keys in `config.db`, loaded by `App::load_saved_settings` |
 | Panels | `crates/tv-app/src/panel.rs` (`Panel`, `paint_list`, `paint_plain_list`, `paint_backdrop`) |
@@ -62,7 +62,7 @@ Each screen is a module directory under `crates/tv-app/src/view_*/`: `mod.rs` ho
 | `shared-look` | a Settings file builds a surface style, effect stack or theme of its own | nowhere, the look comes from `ui::cinema_theme` through `view_settings::look` |
 | `shared-row-surface` | `live_paint.rs` or `panel.rs` fills a row rect with a private radius and alpha | nowhere, use `ui::paint_row` |
 
-Scroll owner, Back and key map rules join this table when the glass_bench scroller, nav stack and key maps are adopted.
+Scroll owner, Back and key map rules join this table when the glasswork scroller, nav stack and key maps are adopted.
 
 ## Add a screen in 10 steps
 
@@ -75,7 +75,7 @@ Worked example: a Recordings screen listing recorded programmes.
 5. Lay rows out with `ListMetrics::new(n, row_h, gap, 1)` and follow focus with `scroll_target` passed to `ScrollState::scroll_to`.
 6. Paint in `view_recordings/paint.rs` with the shared row painter (`panel::paint_list`), `ui::message` for empty and error, `ui::skeleton_column` for loading.
 7. Register every row with `self.hits.item(rect, Some(clip), row, col)` while painting; never test points yourself.
-8. Implement `nav::Screen` (grid, press, show_focus) and the glass_bench `router::Surface` plus `page::PageSurface` (hits, focus_at, navigate, press, scroll, scroll_bar) in `view_recordings/input.rs`. Return `Outcome::Back` from `press` for Back.
+8. Implement `nav::Screen` (grid, press, show_focus) and the glasswork `router::Surface` plus `page::PageSurface` (hits, focus_at, navigate, press, scroll, scroll_bar) in `view_recordings/input.rs`. Return `Outcome::Back` from `press` for Back.
 9. Add the screen to `scenes.rs` and to the state layout and Back checks; add a test for its key path, pointer path and empty state.
 10. Render stills at the five sizes with the software renderer, read them, and run `scripts/ci-local`.
 
@@ -93,7 +93,7 @@ Worked example: a Recordings screen listing recorded programmes.
 | Search text ran past its field | `text_widget::paint` clips and scrolls through `TextInputState::fit`; `search_long_query` scene |
 | A caption printed over the next card | `ui::caption_sub_y` and the card text box checks in `state_layout.rs` |
 | The first frame showed no text | `scenes.rs` violations check the first painted frame |
-| Back did nothing on a screen | `back_navigation.rs` walks every pushed view and panel by key, remote Back and the pointer back pill; edge swipe Back is desktop only and moves to the glass_bench nav stack |
+| Back did nothing on a screen | `back_navigation.rs` walks every pushed view and panel by key, remote Back and the pointer back pill; edge swipe Back is desktop only and moves to the glasswork nav stack |
 | A click landed on a different cell than the one drawn | one `Hits` registry filled by the painter; `no-hit-test-in-views` |
 | Each screen kept its own scroll anchor | `scroll_target` and `scroll_anchor.rs`; `no-frame-lerp-scroll` |
 | Text drawn outside the window | `violations` in `scenes.rs`, run at five sizes |

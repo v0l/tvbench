@@ -1,13 +1,13 @@
 use std::path::PathBuf;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Painter;
+use glasswork_core::focus::Key;
+use glasswork_render::Painter;
 
 use crate::app::Env;
 use crate::logging;
 use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use crate::stage::Stage;
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 pub const SHOWN_LINES: usize = 200;
 pub const LEVEL_CHOICES: [(&str, &str); 3] =

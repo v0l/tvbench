@@ -7,10 +7,10 @@ if [ "${1:-}" = "--help" ]; then
     cat <<'HELP'
 usage: scripts/bump-pins.sh [dependency...]
 
-With names (glass_bench, lumina-video, hwmedia, sharebench) only those are bumped.
+With names (glasswork, lumina-video, hwmedia, sharebench) only those are bumped.
 
 Bumps every owned dependency to its remote head in chain order: hwmedia
-first, then lumina-video, then glass_bench. Refuses a dirty tree and a
+first, then lumina-video, then glasswork. Refuses a dirty tree and a
 committed [patch] override, prints the pin diff and re-resolves with
 cargo metadata. Run scripts/ci-local once after the bump.
 HELP
@@ -35,7 +35,7 @@ remote_url() {
         return
     fi
     case "$1" in
-        glass_bench) echo https://github.com/v0l/glass_bench ;;
+        glasswork) echo https://github.com/v0l/glasswork ;;
         lumina-video) echo https://github.com/v0l/lumina-video.git ;;
         hwmedia) echo https://github.com/v0l/hwmedia ;;
         sharebench) echo https://github.com/v0l/sharebench ;;
@@ -73,13 +73,13 @@ bump_manifest() {
 
 bump_glass() {
     local rev=$1 files file
-    files=$(manifests_with '^glass_bench(_[a-z]+)? = .*rev = "[0-9a-f]{7,40}"')
+    files=$(manifests_with '^glasswork(_[a-z]+)? = .*rev = "[0-9a-f]{7,40}"')
     if [ -z "$files" ]; then
-        echo "bump-pins: no glass_bench pin line found" >&2
+        echo "bump-pins: no glasswork pin line found" >&2
         return 1
     fi
     for file in $files; do
-        bump_manifest "$file" "/^glass_bench(_[a-z]+)? = /s/rev = \"[0-9a-f]{7,40}\"/rev = \"$rev\"/" || return 1
+        bump_manifest "$file" "/^glasswork(_[a-z]+)? = /s/rev = \"[0-9a-f]{7,40}\"/rev = \"$rev\"/" || return 1
     done
 }
 
@@ -108,7 +108,7 @@ bump_sharebench() {
 }
 
 checked=()
-for dep in ${@:-hwmedia lumina-video glass_bench sharebench}; do
+for dep in ${@:-hwmedia lumina-video glasswork sharebench}; do
     head=$(remote_head "$dep") || head=""
     if [ -z "$head" ]; then
         echo "bump-pins: could not read the remote head of $dep (no network?)" >&2
@@ -122,7 +122,7 @@ for dep in ${@:-hwmedia lumina-video glass_bench sharebench}; do
         continue
     fi
     case "$dep" in
-        glass_bench) bump_glass "$head" || { echo "bump-pins: glass_bench bump failed" >&2; exit 1; } ;;
+        glasswork) bump_glass "$head" || { echo "bump-pins: glasswork bump failed" >&2; exit 1; } ;;
         lumina-video) bump_lumina "$head" || { echo "bump-pins: lumina-video bump failed" >&2; exit 1; } ;;
         sharebench) bump_sharebench "$head" || { echo "bump-pins: sharebench bump failed" >&2; exit 1; } ;;
         hwmedia)

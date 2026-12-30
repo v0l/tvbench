@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::controls::HdrEnv;
 use tv_app::data::Data;
@@ -123,7 +123,7 @@ fn main() {
                 masked: wgpu::Features::empty(),
             },
         )
-        .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+        .map(|(adapter, device, queue)| glasswork_render::Gpu {
             instance,
             adapter,
             device,

@@ -1,8 +1,8 @@
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::router::{Reaction, Surface};
-use glass_bench_core::scroll::{ScrollSource, Scroller};
-use glass_bench_core::text_field::Edit;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::router::{Reaction, Surface};
+use glasswork_core::scroll::{ScrollSource, Scroller};
+use glasswork_core::text_field::Edit;
 
 use crate::app::Env;
 use crate::layout::Layout;

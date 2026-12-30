@@ -3,7 +3,7 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use glass_bench_render::{Gpu, SCENE_FORMAT};
+use glasswork_render::{Gpu, SCENE_FORMAT};
 use lumina_video_core::decode_attempts::{
     Attempts, DecodeCandidate, DecodeDevice, DecodeOptions, FailureKind, FailureMemory, StreamNeed,
     classify,

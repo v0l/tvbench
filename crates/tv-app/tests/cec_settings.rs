@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::cec_link::CecLink;
 use tv_app::stage::Stage;
@@ -113,7 +113,7 @@ fn the_cec_rows_fit_at_both_tv_sizes() {
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
             let path = std::path::Path::new(&out).join(format!("settings_cec_{w}x{h}.png"));
-            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
     }
 }

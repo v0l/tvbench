@@ -88,9 +88,9 @@ impl Panel for MetadataView {
             &crate::panel_list::ListLook::of("Metadata", &sub, &rows, self.sel),
         );
         if let (Some(at), Some(logo)) = (self.list.mark(), st.tmdb_logo()) {
-            glass_bench_ui::cover_image(
+            glasswork_ui::cover_image(
                 p,
-                glass_bench_ui::CoverLayer {
+                glasswork_ui::CoverLayer {
                     tex: logo.tex,
                     size: logo.size,
                     fade: logo.fade,

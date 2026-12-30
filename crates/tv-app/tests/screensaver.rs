@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::screensaver::SLIDE_SECS;
 use tv_app::stage::Stage;

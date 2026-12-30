@@ -75,7 +75,7 @@ fn the_scan_window_clamps_when_the_list_shrinks_and_grows() {
 #[test]
 fn the_licence_panel_clamps_a_kept_offset_when_the_lines_shrink_and_grow() {
     let mut st = tv_app::stage::Stage::with_gpu(std::sync::Arc::new(
-        glass_bench_render::Gpu::headless().unwrap(),
+        glasswork_render::Gpu::headless().unwrap(),
     ))
     .unwrap();
     let mut a = tv_app::app::App::stress();
@@ -92,12 +92,12 @@ fn the_licence_panel_clamps_a_kept_offset_when_the_lines_shrink_and_grow() {
     };
     paint(&mut a, 390.0, 844.0);
     for _ in 0..4000 {
-        a.press(glass_bench_core::focus::Key::Down);
+        a.press(glasswork_core::focus::Key::Down);
     }
     for (w, h) in [(390.0, 844.0), (3840.0, 2160.0), (1280.0, 720.0)] {
         paint(&mut a, w, h);
         for _ in 0..4000 {
-            a.press(glass_bench_core::focus::Key::Down);
+            a.press(glasswork_core::focus::Key::Down);
         }
         let boxes = paint(&mut a, w, h);
         let last = a

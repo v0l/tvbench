@@ -3,7 +3,7 @@ mod fake;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 #[cfg(unix)]
 use tv_core::registry::Config;
@@ -63,7 +63,7 @@ fn type_over(a: &mut App, text: &str) {
     a.sources_editor_mut()
         .unwrap()
         .handle(tv_core::sources::editor::Event::Edit(
-            glass_bench_core::text_field::Edit::SelectAll,
+            glasswork_core::text_field::Edit::SelectAll,
         ));
     a.type_text(text);
     a.sources_submit();
@@ -83,7 +83,7 @@ fn fill(a: &mut App, field: &'static str, text: &str) {
     a.sources_editor_mut()
         .unwrap()
         .handle(tv_core::sources::editor::Event::Edit(
-            glass_bench_core::text_field::Edit::SelectAll,
+            glasswork_core::text_field::Edit::SelectAll,
         ));
     a.type_text(text);
     a.sources_submit();
@@ -96,11 +96,11 @@ fn fill(a: &mut App, field: &'static str, text: &str) {
 
 #[test]
 fn a_touch_tap_on_add_source_opens_the_type_picker() {
-    use glass_bench_core::input::{Event, TouchPhase};
+    use glasswork_core::input::{Event, TouchPhase};
     let dir = temp("touch-add");
     let (mut a, _creds) = app_in(&dir);
     let mut st =
-        tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap()))
+        tv_app::stage::Stage::with_gpu(Arc::new(glasswork_render::Gpu::headless().unwrap()))
             .unwrap();
     a.press(Key::Down);
     for _ in 0..30 {

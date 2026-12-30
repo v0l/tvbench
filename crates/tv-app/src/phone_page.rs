@@ -1,11 +1,11 @@
-use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
-use glass_bench_core::geom::Rect;
-use glass_bench_core::router::Hits;
-use glass_bench_core::scroll::{FocusVia, ScrollSnapshot, Scroller};
-use glass_bench_render::Painter;
-use glass_bench_ui::{Fx, Look, Skin, Stack, Surface, SurfaceStyle, Tone};
-use glass_bench_widgets::tree::B;
-use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Tree};
+use glasswork_core::focus::{Action, FocusGrid, Key, RowSpec};
+use glasswork_core::geom::Rect;
+use glasswork_core::router::Hits;
+use glasswork_core::scroll::{FocusVia, ScrollSnapshot, Scroller};
+use glasswork_render::Painter;
+use glasswork_ui::{Fx, Look, Skin, Stack, Surface, SurfaceStyle, Tone};
+use glasswork_widgets::tree::B;
+use glasswork_widgets::{Align, Id, Query, Responses, Role, Space, Tree};
 use tv_core::media::MediaItem;
 use tv_core::scroll::ScrollSpec;
 
@@ -494,7 +494,7 @@ pub fn badges(st: &mut Stage, p: &mut Painter, item: &MediaItem, card: Rect) {
     let size = (22.0 * sk.theme.chip.text_ratio).round();
     let mut x = card.x + PAD;
     for b in item.badges().shown(tv_core::badges::MAX_BADGES) {
-        let w = glass_bench_ui::pill_width(&mut st.r, &sk, &b.text, size);
+        let w = glasswork_ui::pill_width(&mut st.r, &sk, &b.text, size);
         if x + w > card.right() - PAD {
             break;
         }

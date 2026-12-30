@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::data::{Data, base_registry};
 use tv_app::stage::Stage;
@@ -59,7 +59,7 @@ fn frame(a: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<String> {
 
 #[test]
 fn the_phone_details_offer_play_transcoded_to_a_finger_and_to_keys() {
-    use glass_bench_core::input::{Event, Point, TouchPhase};
+    use glasswork_core::input::{Event, Point, TouchPhase};
     use tv_app::view_details::Cell;
 
     let (w, h) = (390.0, 844.0);
@@ -346,7 +346,7 @@ fn the_warning_row_fits_at_every_size_and_phone_width() {
                     h as u32
                 );
                 let path = std::path::Path::new(&dir).join(name);
-                glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+                glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
             }
             assert!(
                 texts.iter().any(|t| t.contains("no hardware decoder")),

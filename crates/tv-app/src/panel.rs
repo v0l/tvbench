@@ -1,13 +1,13 @@
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
 use tv_core::media::MediaId;
 
 use crate::app::Env;
 use crate::stage::Stage;
 use crate::theme::Hue;
 use crate::ui;
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 pub const ROW_H: f32 = 76.0;
 pub const ROW_PITCH: f32 = 88.0;
@@ -40,22 +40,22 @@ pub trait Panel {
     fn hits(&self) -> &Hits;
     fn focus_at(&mut self, row: usize);
     fn rows(&self) -> Vec<PanelRow>;
-    fn scan_code_rect(&self) -> Option<glass_bench_core::geom::Rect> {
+    fn scan_code_rect(&self) -> Option<glasswork_core::geom::Rect> {
         None
     }
     fn selected(&self) -> usize;
-    fn keyboard(&self) -> Option<&glass_bench_core::keyboard::Keyboard> {
+    fn keyboard(&self) -> Option<&glasswork_core::keyboard::Keyboard> {
         None
     }
-    fn edit(&mut self, _e: glass_bench_core::text_field::Edit) {}
+    fn edit(&mut self, _e: glasswork_core::text_field::Edit) {}
     fn submit(&mut self) -> PanelOutcome {
         PanelOutcome::None
     }
-    fn nav(&mut self, _n: glass_bench_core::focus::Nav) {}
+    fn nav(&mut self, _n: glasswork_core::focus::Nav) {}
     fn focus_cell(&mut self, row: usize, _col: usize) {
         self.focus_at(row);
     }
-    fn field(&self) -> Option<&glass_bench_core::text_field::TextField> {
+    fn field(&self) -> Option<&glasswork_core::text_field::TextField> {
         self.keyboard().map(|k| &k.field)
     }
     fn busy(&self) -> bool {

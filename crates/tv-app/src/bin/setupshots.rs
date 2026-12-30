@@ -3,9 +3,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use glass_bench_core::focus::Key;
-use glass_bench_render::Quality;
-use glass_bench_render::image_out::write_png;
+use glasswork_core::focus::Key;
+use glasswork_render::Quality;
+use glasswork_render::image_out::write_png;
 use tv_app::app::App;
 use tv_app::setup_boot;
 use tv_app::stage::Stage;

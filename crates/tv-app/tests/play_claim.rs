@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 use tv_app::data::Data;
 use tv_core::registry::{ProviderEntry, Registry};
@@ -28,7 +28,6 @@ struct Box1 {
 }
 
 struct Session(Arc<Box1>, u32);
-
 
 impl Drop for Session {
     fn drop(&mut self) {
@@ -206,7 +205,10 @@ fn selecting_a_channel_on_another_transponder_while_the_guide_reads_plays_withou
         let log = fake.log.lock().unwrap();
         log.iter().any(|l| l.starts_with("play"))
     };
-    assert!(!played(&fake), "the play went out before the frontend closed");
+    assert!(
+        !played(&fake),
+        "the play went out before the frontend closed"
+    );
     fake.close_held.store(false, Ordering::SeqCst);
     run_until(&mut a, "the play", |_| played(&fake));
     a.settle(0.5);

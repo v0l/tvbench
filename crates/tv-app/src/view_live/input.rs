@@ -1,8 +1,8 @@
 use super::*;
 use crate::page::{PageIo, PageSurface};
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{Reaction, Surface};
-use glass_bench_core::scroll::FocusVia;
+use glasswork_core::input::Point;
+use glasswork_core::router::{Reaction, Surface};
+use glasswork_core::scroll::FocusVia;
 
 impl crate::nav::Screen for LiveView {
     fn grid(&self) -> &FocusGrid {

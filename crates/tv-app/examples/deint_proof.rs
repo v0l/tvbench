@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use glass_bench_render::{Gpu, SCENE_FORMAT};
+use glasswork_render::{Gpu, SCENE_FORMAT};
 use lumina_video_core::deinterlace::policy::{Mode, Quality, Settings};
 use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;

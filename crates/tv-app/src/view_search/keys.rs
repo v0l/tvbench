@@ -1,6 +1,6 @@
-use glass_bench_core::focus::{Align, FocusGrid, RowSpec};
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
+use glasswork_core::focus::{Align, FocusGrid, RowSpec};
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
 
 use crate::ui::FocusAnim;
 
@@ -30,17 +30,15 @@ pub fn key_label(r: usize, c: usize) -> String {
     match (r, c) {
         (3, 5) => "Del".to_string(),
         (3, 6) => "Clear".to_string(),
-        _ => key_char(r, c)
-            .map(|c| c.to_string())
-            .unwrap_or_default(),
+        _ => key_char(r, c).map(|c| c.to_string()).unwrap_or_default(),
     }
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn paint_keys(
     p: &mut Painter,
-    m: &mut dyn glass_bench_ui::TextMeasure,
-    hits: &mut glass_bench_core::router::Hits,
+    m: &mut dyn glasswork_ui::TextMeasure,
+    hits: &mut glasswork_core::router::Hits,
     anim: &FocusAnim,
     clip: Rect,
     dx: f32,
@@ -57,7 +55,7 @@ pub fn paint_keys(
             let (x0, x1) = key_span(r, c);
             let rect = Rect::new(96.0 + dx + x0, 300.0 + dy + r as f32 * 90.0, x1 - x0, 76.0);
             let f = anim.amt(r, c).clamp(0.0, 1.0);
-            crate::osk::show_key(p, m, rect, &label, f, glass_bench_ui::KeyTone::Plain);
+            crate::osk::show_key(p, m, rect, &label, f, glasswork_ui::KeyTone::Plain);
             hits.item(rect, Some(clip), r, c);
         }
     }

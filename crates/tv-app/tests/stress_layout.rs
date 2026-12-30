@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Gpu;
+use glasswork_core::geom::Rect;
+use glasswork_render::Gpu;
 use tv_app::app::{App, RemoteLink};
 use tv_app::scenes::{SIZES, enter, rect_violations, rows_from, scenes, violations};
 use tv_app::stage::Stage;
@@ -121,7 +121,7 @@ fn the_phone_remote_row_opens_a_page_with_the_code_on_screen_at_every_window_siz
             .any(|b| b.0.starts_with("Phone remote") && b.2 >= 0.0 && b.2 + b.4 <= h);
         assert!(row_shown, "{w}x{h}: no Phone remote row");
 
-        app.press(glass_bench_core::focus::Key::Select);
+        app.press(glasswork_core::focus::Key::Select);
         assert!(app.panel_open(), "{w}x{h}: the row does not open the page");
         let (boxes, _) = settled(&mut app, &mut st, w, h);
         let inside = |x: f32, y: f32, bw: f32, bh: f32| {

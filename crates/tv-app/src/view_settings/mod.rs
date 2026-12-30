@@ -24,20 +24,20 @@ pub fn standby_follows_tv() -> bool {
 
 use std::collections::HashMap;
 
-use glass_bench_core::Scale;
-use glass_bench_core::focus::{FocusGrid, RowSpec};
-use glass_bench_core::motion::{Tween, curve, time};
-use glass_bench_core::nav::NavStack;
-use glass_bench_core::settings::RowKind;
-use glass_bench_ui::Look;
-use glass_bench_widgets::settings::{Page, SettingsChange, SettingsScreen, category_id};
-use glass_bench_widgets::{Id, Ui};
+use glasswork_core::Scale;
+use glasswork_core::focus::{FocusGrid, RowSpec};
+use glasswork_core::motion::{Tween, curve, time};
+use glasswork_core::nav::NavStack;
+use glasswork_core::settings::RowKind;
+use glasswork_ui::Look;
+use glasswork_widgets::settings::{Page, SettingsChange, SettingsScreen, category_id};
+use glasswork_widgets::{Id, Ui};
 use tv_core::provider::ProviderError;
 
 use crate::app::Env;
 use crate::page::{Ambient, PageIo};
 use crate::settings_registry::{self as registry, CategoryId, Context};
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceState {
@@ -102,7 +102,7 @@ pub struct SettingsView {
     ui: Ui,
     nav: NavStack<u32>,
     screen: SettingsScreen,
-    queue: Vec<glass_bench_core::input::Event>,
+    queue: Vec<glasswork_core::input::Event>,
     changes: Vec<Change>,
     look_key: (bool, u32),
     list_span: (f32, f32),
@@ -136,7 +136,7 @@ pub struct SettingsView {
     query: String,
     typed_at: f32,
     hits: Hits,
-    list_rect: glass_bench_core::Rect,
+    list_rect: glasswork_core::Rect,
     pitch: f32,
     io: PageIo,
 }
@@ -154,7 +154,7 @@ pub(crate) fn settings_anchor(env: &impl Ambient, span: (f32, f32)) -> f32 {
 }
 
 pub fn look(high_contrast: bool, scroll_anchor: f32) -> Look {
-    let mut look = crate::theme::look(high_contrast, glass_bench_render::Quality::High);
+    let mut look = crate::theme::look(high_contrast, glasswork_render::Quality::High);
     look.theme.spacing.scroll_anchor = scroll_anchor;
     look
 }
@@ -247,7 +247,7 @@ impl SettingsView {
             query: String::new(),
             typed_at: f32::NEG_INFINITY,
             hits: crate::ui::hits(),
-            list_rect: glass_bench_core::Rect::default(),
+            list_rect: glasswork_core::Rect::default(),
             io: PageIo::default(),
         };
         v.ui.reduced = env.settings.reduced;
@@ -283,8 +283,8 @@ impl SettingsView {
         &self.grid
     }
 
-    pub fn category_focus(&self) -> glass_bench_core::focus::Focus {
-        glass_bench_core::focus::Focus {
+    pub fn category_focus(&self) -> glasswork_core::focus::Focus {
+        glasswork_core::focus::Focus {
             row: self.cat,
             col: 0,
         }

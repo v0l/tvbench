@@ -7,7 +7,7 @@ use super::{QuickConnectState, Runner};
 use crate::registry::{Config, MemoryCredentials};
 use crate::sources::editor::{PickItem, Row, Stage, Task, run_effect};
 use crate::sources::{Book, Found};
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use std::sync::Arc;
 
 struct Rig {

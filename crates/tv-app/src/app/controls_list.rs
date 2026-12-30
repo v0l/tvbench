@@ -1,6 +1,6 @@
-use glass_bench_core::control::Control;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::scroll::FocusVia;
+use glasswork_core::control::Control;
+use glasswork_core::geom::Rect;
+use glasswork_core::scroll::FocusVia;
 
 use super::{App, Page};
 use crate::overlay::Focus;

@@ -1,9 +1,9 @@
-use glass_bench_core::focus::{Focus, FocusGrid, RowSpec};
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_core::motion::{self, Crossfade};
-use glass_bench_core::scroll::TimedGlide;
-use glass_bench_render::{Painter, TextAlign, TextMeasurer};
-use glass_bench_ui::{Skin, Theme};
+use glasswork_core::focus::{Focus, FocusGrid, RowSpec};
+use glasswork_core::geom::{Color, Rect};
+use glasswork_core::motion::{self, Crossfade};
+use glasswork_core::scroll::TimedGlide;
+use glasswork_render::{Painter, TextAlign, TextMeasurer};
+use glasswork_ui::{Skin, Theme};
 use tv_core::media::{MediaItem, MediaKind, Programme};
 
 use crate::art;
@@ -11,7 +11,7 @@ use crate::layout::Layout;
 use crate::stage::{Stage, poster_seed};
 
 pub fn ink() -> Color {
-    glass_bench_ui::read_default_theme(|t| t.ink)
+    glasswork_ui::read_default_theme(|t| t.ink)
 }
 
 pub const TABS: [&str; 7] = [
@@ -22,7 +22,7 @@ thread_local! {
     static HIGH_CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static SCROLL_ANCHOR: std::cell::Cell<f32> = const { std::cell::Cell::new(tv_core::scroll::ANCHOR) };
     static POINTER_MODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static QUALITY: std::cell::Cell<glass_bench_render::Quality> = const { std::cell::Cell::new(glass_bench_render::Quality::High) };
+    static QUALITY: std::cell::Cell<glasswork_render::Quality> = const { std::cell::Cell::new(glasswork_render::Quality::High) };
 }
 
 pub const WHEEL_GLIDE_SECS: f32 = 0.12;
@@ -31,15 +31,15 @@ pub fn wheel_glide() -> Option<TimedGlide> {
     Some(TimedGlide::new(WHEEL_GLIDE_SECS, motion::curve::SCROLL))
 }
 
-pub fn scroller() -> glass_bench_core::scroll::Scroller {
-    glass_bench_core::scroll::Scroller::new(glass_bench_core::scroll::ScrollConfig {
+pub fn scroller() -> glasswork_core::scroll::Scroller {
+    glasswork_core::scroll::Scroller::new(glasswork_core::scroll::ScrollConfig {
         timed: Some(TimedGlide::new(motion::time::SCROLL, motion::curve::SCROLL)),
         ..Default::default()
     })
 }
 
-pub fn hits() -> glass_bench_core::router::Hits {
-    glass_bench_core::router::Hits::with_scroller(scroller())
+pub fn hits() -> glasswork_core::router::Hits {
+    glasswork_core::router::Hits::with_scroller(scroller())
 }
 
 pub fn hover_lift(rest: f32) -> f32 {
@@ -96,17 +96,17 @@ pub fn theme() -> Theme {
     look().theme
 }
 
-pub fn look() -> glass_bench_ui::Look {
+pub fn look() -> glasswork_ui::Look {
     let mut look = crate::theme::look(high_contrast(), QUALITY.with(|c| c.get()));
     look.theme.spacing.scroll_anchor = scroll_anchor();
     look
 }
 
-pub fn row_style() -> glass_bench_ui::SurfaceStyle {
-    *look().style(glass_bench_ui::Surface::Row)
+pub fn row_style() -> glasswork_ui::SurfaceStyle {
+    *look().style(glasswork_ui::Surface::Row)
 }
 
-pub fn set_quality(q: glass_bench_render::Quality) {
+pub fn set_quality(q: glasswork_render::Quality) {
     QUALITY.with(|c| c.set(q));
 }
 
@@ -126,7 +126,7 @@ pub fn row_ink(focus: f32) -> Color {
         .mix(theme.ink, (f * theme.focus.text_flip).clamp(0.0, 1.0))
 }
 
-use glass_bench_ui::CardLook;
+use glasswork_ui::CardLook;
 
 pub fn card_look(focus: f32) -> CardLook {
     CardLook::new(&skin(), focus)
@@ -146,25 +146,25 @@ pub struct Glow {
 }
 
 pub fn backdrop(p: &mut Painter, full: Rect, wash: crate::theme::Hue, glows: &[Glow]) {
-    let glows: Vec<glass_bench_ui::Glow> = glows
+    let glows: Vec<glasswork_ui::Glow> = glows
         .iter()
-        .map(|g| glass_bench_ui::Glow {
+        .map(|g| glasswork_ui::Glow {
             rect: g.rect,
             color: g.hue.color(),
         })
         .collect();
-    glass_bench_ui::glowing_backdrop(p, full, ink(), wash.color(), 160.0, &glows);
+    glasswork_ui::glowing_backdrop(p, full, ink(), wash.color(), 160.0, &glows);
 }
 
 pub fn paper(a: f32) -> Color {
-    glass_bench_ui::read_default_theme(|t| t.paper).alpha(a)
+    glasswork_ui::read_default_theme(|t| t.paper).alpha(a)
 }
 
 #[derive(Default)]
-pub struct FocusAnim(glass_bench_ui::FocusAnim);
+pub struct FocusAnim(glasswork_ui::FocusAnim);
 
 impl std::ops::Deref for FocusAnim {
-    type Target = glass_bench_ui::FocusAnim;
+    type Target = glasswork_ui::FocusAnim;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
@@ -261,15 +261,15 @@ impl Backdrop {
     ) -> Option<Color> {
         let (under, over) = self.layers(st, key);
         let ready: Vec<crate::textures::Ready> = under.into_iter().chain(over).collect();
-        let layers: Vec<glass_bench_ui::CoverLayer> = ready
+        let layers: Vec<glasswork_ui::CoverLayer> = ready
             .iter()
-            .map(|r| glass_bench_ui::CoverLayer {
+            .map(|r| glasswork_ui::CoverLayer {
                 tex: r.tex,
                 size: r.size,
                 fade: r.fade,
             })
             .collect();
-        glass_bench_ui::cover_layers(
+        glasswork_ui::cover_layers(
             p,
             rect,
             &layers,
@@ -311,7 +311,7 @@ impl Backdrop {
 }
 
 pub fn cover_uv(tex_size: (u32, u32), dest_aspect: f32, focus: (f32, f32)) -> Rect {
-    glass_bench_render::cover_uv(tex_size, dest_aspect, focus)
+    glasswork_render::cover_uv(tex_size, dest_aspect, focus)
 }
 
 pub fn nav(
@@ -338,11 +338,11 @@ pub fn ambient_drift(st: &Stage, t: f32, reduced: bool) -> (f32, f32) {
 }
 
 pub fn glass(p: &mut Painter, rect: Rect, radius: f32, dark: f32) {
-    glass_bench_ui::glass(p, &skin(), rect, radius, dark);
+    glasswork_ui::glass(p, &skin(), rect, radius, dark);
 }
 
 pub fn blur_ramp(p: &mut Painter, rect: Rect, bands: usize) {
-    glass_bench_ui::blur_ramp(p, rect, bands);
+    glasswork_ui::blur_ramp(p, rect, bands);
 }
 
 pub fn tab_bar(
@@ -354,7 +354,7 @@ pub fn tab_bar(
     y: f32,
     selected: usize,
 ) -> Vec<Rect> {
-    glass_bench_ui::tab_bar(
+    glasswork_ui::tab_bar(
         &mut st.r,
         p,
         &skin(),
@@ -379,7 +379,7 @@ pub fn button(
     primary: bool,
     accent: Color,
 ) -> f32 {
-    let w = glass_bench_ui::button(
+    let w = glasswork_ui::button(
         &mut st.r,
         p,
         &skin(),
@@ -398,8 +398,8 @@ pub fn button(
             p,
             Rect::new(x, y, w, h),
             h * 0.5,
-            &[glass_bench_ui::Fx::Fill {
-                tone: glass_bench_ui::Tone::Paper,
+            &[glasswork_ui::Fx::Fill {
+                tone: glasswork_ui::Tone::Paper,
                 a: hover_lift(rest) * focus.min(1.0) * theme().paper.a,
             }],
         );
@@ -419,12 +419,12 @@ pub fn text_at(
     width: Option<f32>,
     lines: usize,
 ) {
-    glass_bench_ui::themed_text(
+    glasswork_ui::themed_text(
         p,
         &skin(),
         at,
         text,
-        glass_bench_ui::ThemedText {
+        glasswork_ui::ThemedText {
             size: face.0,
             weight: face.1,
             alpha: face.2,
@@ -436,12 +436,12 @@ pub fn text_at(
 }
 
 pub fn right_text(p: &mut Painter, at: (f32, f32), text: &str, face: (f32, u16, f32), width: f32) {
-    glass_bench_ui::themed_text(
+    glasswork_ui::themed_text(
         p,
         &skin(),
         at,
         text,
-        glass_bench_ui::ThemedText {
+        glasswork_ui::ThemedText {
             size: face.0,
             weight: face.1,
             alpha: face.2,
@@ -472,7 +472,7 @@ pub fn pill(
     text: &str,
     solid: bool,
 ) -> f32 {
-    glass_bench_ui::pill(&mut st.r, p, &skin(), x, y, h, text, solid)
+    glasswork_ui::pill(&mut st.r, p, &skin(), x, y, h, text, solid)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -492,11 +492,11 @@ fn badge_row(
     }
     let mut cx = x;
     for (i, b) in badges.shown(tv_core::badges::MAX_BADGES).iter().enumerate() {
-        let w = glass_bench_ui::pill_width(r, &sk, &b.text, (PILL_H * 0.55).round());
+        let w = glasswork_ui::pill_width(r, &sk, &b.text, (PILL_H * 0.55).round());
         if cx + w > x + width {
             break;
         }
-        glass_bench_ui::pill(
+        glasswork_ui::pill(
             r,
             p,
             &sk,
@@ -510,12 +510,12 @@ fn badge_row(
     }
     let mut h = PILL_H + 16.0;
     if let Some(n) = note {
-        glass_bench_ui::themed_text(
+        glasswork_ui::themed_text(
             p,
             &sk,
             (x, y + h),
             n,
-            glass_bench_ui::ThemedText {
+            glasswork_ui::ThemedText {
                 size: 24.0,
                 weight: 500,
                 alpha: 0.7,
@@ -548,7 +548,7 @@ pub fn hero_text(
         meta = format!("Next up {sub}   {meta}");
     }
     let sk = skin();
-    let args = glass_bench_ui::HeroArgs {
+    let args = glasswork_ui::HeroArgs {
         title: &item.title,
         meta,
         overview: item.overview.as_deref(),
@@ -560,7 +560,7 @@ pub fn hero_text(
         overview_lines,
         bottom,
     };
-    glass_bench_ui::hero_text(&mut st.r, p, &sk, &args, &mut |r, p, y| {
+    glasswork_ui::hero_text(&mut st.r, p, &sk, &args, &mut |r, p, y| {
         badge_row(r, p, item, x, y, width, note)
     })
 }
@@ -587,7 +587,7 @@ pub fn now_line(guide: &[Programme], now: i64) -> Option<(String, Option<String>
 }
 
 pub fn message(p: &mut Painter, x: f32, y: f32, title: &str, hint: &str) {
-    glass_bench_ui::message(p, &skin(), x, y, title, hint);
+    glasswork_ui::message(p, &skin(), x, y, title, hint);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -637,11 +637,11 @@ pub fn card_in(
     let ready = st.poster_for(item, rect.w / rect.h.max(1.0), rect.w);
     let tag = tag_for(item);
     let progress = if marked { item.progress() } else { None };
-    let art = glass_bench_ui::CardArt {
+    let art = glasswork_ui::CardArt {
         title: if marked { &item.title } else { "" },
         from: pa,
         to: pb,
-        image: ready.map(|r| glass_bench_ui::CardImage {
+        image: ready.map(|r| glasswork_ui::CardImage {
             tex: r.tex,
             size: r.size,
             fade: r.fade,
@@ -653,14 +653,14 @@ pub fn card_in(
         note: None,
     };
     let clock = st.clock;
-    glass_bench_ui::card(&mut st.r, p, sk, rect, &art, look, clock, &mut |r, p| {
+    glasswork_ui::card(&mut st.r, p, sk, rect, &art, look, clock, &mut |r, p| {
         let badges = item.badges();
         let tile = badges.tile();
         let items: Vec<(&str, bool)> = tile
             .iter()
             .map(|b| (b.short(), b.kind == tv_core::badges::BadgeKind::Resolution))
             .collect();
-        glass_bench_ui::corner_pills(r, p, sk, rect, &items, progress.is_some());
+        glasswork_ui::corner_pills(r, p, sk, rect, &items, progress.is_some());
     });
 }
 
@@ -676,12 +676,12 @@ pub fn card_captioned(
     if let Some(sub) = sub {
         let (margin, scale) = skin().card_growth(look.focus);
         p.push_scale_inward(rect, margin, scale);
-        glass_bench_ui::themed_text(
+        glasswork_ui::themed_text(
             p,
             &skin(),
             (rect.x + 4.0, caption_sub_y(rect, look.focus)),
             sub,
-            glass_bench_ui::ThemedText {
+            glasswork_ui::ThemedText {
                 size: 22.0,
                 weight: 500,
                 alpha: 0.5,

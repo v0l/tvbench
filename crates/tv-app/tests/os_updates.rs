@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::os_updates::OsUpdates;
 use tv_app::scenes::{SIZES, violations};
@@ -339,7 +339,7 @@ fn update_row_fits_at_every_size(row: Pref) {
                 st.r.render(&p).unwrap();
                 let (fw, fh, rgba) = st.r.read_rgba().unwrap();
                 let path = shots.join(format!("os_updates_{w}x{h}.png"));
-                glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+                glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
             }
         }
     }

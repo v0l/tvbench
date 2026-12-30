@@ -1,8 +1,8 @@
-use glass_bench_core::focus::{Focus, Key, Nav};
-use glass_bench_core::keyboard::Keyboard;
-use glass_bench_core::keyboard::Outcome as KeyOutcome;
-use glass_bench_core::text_field::Edit;
-use glass_bench_render::Painter;
+use glasswork_core::focus::{Focus, Key, Nav};
+use glasswork_core::keyboard::Keyboard;
+use glasswork_core::keyboard::Outcome as KeyOutcome;
+use glasswork_core::text_field::Edit;
+use glasswork_render::Painter;
 use tv_core::media::{MediaItem, MediaKind};
 use tv_core::metadata::enricher::{Choice, Enricher};
 use tv_core::metadata::{Candidate, SearchKind, TMDB, TVDB, service_name};
@@ -13,7 +13,7 @@ use crate::osk;
 use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use crate::stage::Stage;
 use crate::ui::{self, txt};
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 type Found = Result<Vec<(Candidate, u8)>, String>;
 

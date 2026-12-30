@@ -159,15 +159,15 @@ impl SetupView {
         );
         let lift = if g.stacked { 60.0 } else { 0.0 };
         if g.stacked {
-            glass_bench_ui::colored_text(
+            glasswork_ui::colored_text(
                 p,
                 (g.x, 222.0 + g.dy),
                 &copy.sub,
-                glass_bench_ui::ColoredText {
+                glasswork_ui::ColoredText {
                     width: Some(g.col_w),
                     lines: 2,
                     leading: Some(1.3),
-                    ..glass_bench_ui::ColoredText::new(28.0, 400, txt(0.72))
+                    ..glasswork_ui::ColoredText::new(28.0, 400, txt(0.72))
                 },
             );
         }
@@ -199,27 +199,27 @@ impl SetupView {
         }
         let side = Rect::new(g.x + 1164.0, 262.0 + g.dy, 564.0, 440.0);
         ui::glass(p, side, 40.0, 0.2);
-        glass_bench_ui::colored_text(
+        glasswork_ui::colored_text(
             p,
             (side.x + 40.0, side.y + 40.0),
             &copy.sub,
-            glass_bench_ui::ColoredText {
+            glasswork_ui::ColoredText {
                 width: Some(side.w - 80.0),
                 lines: 8,
                 leading: Some(1.45),
-                ..glass_bench_ui::ColoredText::new(30.0, 400, txt(0.78))
+                ..glasswork_ui::ColoredText::new(30.0, 400, txt(0.78))
             },
         );
         let hint = "Arrows move, select types a key. A keyboard plugged into the box works too.";
-        glass_bench_ui::colored_text(
+        glasswork_ui::colored_text(
             p,
             (side.x + 40.0, side.bottom() - 150.0),
             hint,
-            glass_bench_ui::ColoredText {
+            glasswork_ui::ColoredText {
                 width: Some(side.w - 80.0),
                 lines: 4,
                 leading: Some(1.4),
-                ..glass_bench_ui::ColoredText::new(26.0, 400, txt(0.55))
+                ..glasswork_ui::ColoredText::new(26.0, 400, txt(0.55))
             },
         );
     }

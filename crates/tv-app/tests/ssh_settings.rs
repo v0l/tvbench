@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Button, Event, Point};
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Button, Event, Point};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::scenes::{SIZES, violations};
 use tv_app::stage::Stage;
@@ -78,7 +78,7 @@ fn the_boot_env_keeps_it_off() {
     assert_eq!(flag(d.path()), None);
 }
 
-fn paint(a: &mut App, st: &mut Stage, w: f32, h: f32) -> glass_bench_render::Painter {
+fn paint(a: &mut App, st: &mut Stage, w: f32, h: f32) -> glasswork_render::Painter {
     for _ in 0..24 {
         a.settle(0.3);
         st.begin_frame(1.0 / 60.0);
@@ -163,7 +163,7 @@ fn the_row_and_the_connection_page_fit_at_every_size() {
             if let Some(dir) = &shots {
                 st.r.render(&p).unwrap();
                 let (fw, fh, rgba) = st.r.read_rgba().unwrap();
-                glass_bench_render::image_out::write_png(
+                glasswork_render::image_out::write_png(
                     &Path::new(dir).join(format!("{page}_{w}x{h}.png")),
                     fw,
                     fh,

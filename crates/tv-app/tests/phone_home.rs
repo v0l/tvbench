@@ -1,10 +1,10 @@
 #[path = "common/phone.rs"]
 mod phone;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::Device;
-use glass_bench_core::scale::MIN_TOUCH_DP;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::Device;
+use glasswork_core::scale::MIN_TOUCH_DP;
 use phone::{PHONES, Phone};
 use tv_app::view_home::{Cell, Filter};
 

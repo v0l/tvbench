@@ -1,4 +1,4 @@
-use glass_bench_core::input::{Event, KeyName, Mods, Point};
+use glasswork_core::input::{Event, KeyName, Mods, Point};
 use tv_core::media::MediaId;
 use tv_core::provider::Ctx;
 
@@ -292,7 +292,7 @@ pub fn awkward_variants() -> Vec<lumina_video_core::player_api::QualityVariant> 
 }
 
 pub fn enter_player(app: &mut App, state: PlayerState) -> Result<(), String> {
-    use glass_bench_core::focus::Key;
+    use glasswork_core::focus::Key;
     let episode = matches!(
         state,
         PlayerState::Bar | PlayerState::NextEpisode | PlayerState::Paused
@@ -463,7 +463,7 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             app.open_tab(1);
             app.wait_loaded();
             for _ in 0..*downs {
-                app.press(glass_bench_core::focus::Key::Down);
+                app.press(glasswork_core::focus::Key::Down);
                 app.settle(0.3);
             }
         }
@@ -506,10 +506,10 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             app.wait_loaded();
             app.settle(0.5);
             for _ in 0..*row - 1 {
-                app.press(glass_bench_core::focus::Key::Down);
+                app.press(glasswork_core::focus::Key::Down);
             }
             for _ in 0..*col {
-                app.press(glass_bench_core::focus::Key::Right);
+                app.press(glasswork_core::focus::Key::Right);
             }
             app.input(Event::PointerMoved(Point { x: 5.0, y: 5.0 }));
         }
@@ -567,8 +567,8 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
         Step::SourcesAdd => {
             app.open_tab(crate::nav::Destination::Settings.index());
             app.settle(0.3);
-            app.press(glass_bench_core::focus::Key::Down);
-            app.press(glass_bench_core::focus::Key::Select);
+            app.press(glasswork_core::focus::Key::Down);
+            app.press(glasswork_core::focus::Key::Select);
             app.settle(0.4);
         }
         Step::SourcesForm(kind) => open_source_form(app, kind),
@@ -591,7 +591,7 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
                     .unwrap_or(0);
                 ed.handle(tv_core::sources::editor::Event::Highlight(at));
             }
-            app.press(glass_bench_core::focus::Key::Select);
+            app.press(glasswork_core::focus::Key::Select);
             app.settle(0.4);
             if !app.panel_open() {
                 return Err("the scan screen did not open from the Add form".into());
@@ -607,7 +607,7 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
                     .unwrap_or(0);
                 ed.handle(tv_core::sources::editor::Event::Highlight(at));
             }
-            app.press(glass_bench_core::focus::Key::Select);
+            app.press(glasswork_core::focus::Key::Select);
             app.type_text("192.168.1.20");
             app.settle(0.4);
         }
@@ -621,7 +621,7 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
                     .unwrap_or(0);
                 ed.handle(tv_core::sources::editor::Event::Highlight(at));
             }
-            app.press(glass_bench_core::focus::Key::Select);
+            app.press(glasswork_core::focus::Key::Select);
             app.settle(0.4);
         }
         Step::SourcesTested(kind) => {
@@ -669,8 +669,8 @@ fn open_source_form(app: &mut App, kind: &str) {
     };
     app.open_tab(crate::nav::Destination::Settings.index());
     app.settle(0.3);
-    app.press(glass_bench_core::focus::Key::Down);
-    app.press(glass_bench_core::focus::Key::Select);
+    app.press(glasswork_core::focus::Key::Down);
+    app.press(glasswork_core::focus::Key::Select);
     app.settle(0.2);
     if let Some(ed) = app.sources_editor_mut() {
         let t = ed.types().iter().position(|t| t.kind == kind).unwrap_or(0);
@@ -681,7 +681,7 @@ fn open_source_form(app: &mut App, kind: &str) {
             .unwrap_or(0);
         ed.handle(tv_core::sources::editor::Event::Highlight(at));
     }
-    app.press(glass_bench_core::focus::Key::Select);
+    app.press(glasswork_core::focus::Key::Select);
     if let Some(ed) = app.sources_editor_mut() {
         for (k, v) in preset {
             ed.values.insert((*k).into(), (*v).into());
@@ -720,13 +720,13 @@ pub fn rows_from(scene: &Scene, boxes: &[TextBox], h: f32) -> f32 {
 
 pub fn rect_violations(
     boxes: &[TextBox],
-    rects: &[glass_bench_core::geom::Rect],
+    rects: &[glasswork_core::geom::Rect],
     w: f32,
     h: f32,
     rows_from: f32,
 ) -> Vec<String> {
     let mut out = Vec::new();
-    let live: Vec<&glass_bench_core::geom::Rect> = rects
+    let live: Vec<&glasswork_core::geom::Rect> = rects
         .iter()
         .filter(|r| r.y >= 0.0 && r.bottom() <= h && r.right() > 0.0 && r.x < w)
         .collect();
@@ -738,7 +738,7 @@ pub fn rect_violations(
             ));
         }
         for b in boxes {
-            let tb = glass_bench_core::geom::Rect::new(b.1, b.2, b.3, b.4);
+            let tb = glasswork_core::geom::Rect::new(b.1, b.2, b.3, b.4);
             let Some(i) = tb.intersect(r) else { continue };
             let covered = i.w * i.h;
             let own = tb.w * tb.h;

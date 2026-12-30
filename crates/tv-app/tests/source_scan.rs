@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 use tv_app::view_settings::Pref;
 use tv_core::registry::MemoryCredentials;

@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 mod registry;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Event, KeyName, Mods, Point, TouchPhase};
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Event, KeyName, Mods, Point, TouchPhase};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;

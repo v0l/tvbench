@@ -5,10 +5,10 @@ use super::manage::{Book, credential_of, values_of};
 use super::spec::{ConfigSpec, Field, FieldKind, SignIn, Store, Values, auto_id};
 use crate::registry::ProviderEntry;
 use crate::setup::{ApiError, QuickConnectState, Ticket};
-use glass_bench_core::focus::{Jump, Key, Nav};
-use glass_bench_core::keyboard::Keyboard;
-use glass_bench_core::keyboard::Outcome as KeyOutcome;
-use glass_bench_core::text_field::Edit;
+use glasswork_core::focus::{Jump, Key, Nav};
+use glasswork_core::keyboard::Keyboard;
+use glasswork_core::keyboard::Outcome as KeyOutcome;
+use glasswork_core::text_field::Edit;
 
 pub const POLL_SECS: f32 = 2.0;
 pub const POLL_FAILURES_ALLOWED: u32 = 3;

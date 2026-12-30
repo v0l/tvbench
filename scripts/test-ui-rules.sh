@@ -43,7 +43,7 @@ expect_direct() {
 }
 expect_direct direct-paint $'fn show(p: &mut Painter) {\n    p.fill(rect, 8.0, color);\n}' 0 yes
 expect_direct direct-paint $'fn show(p: &mut Painter) {\n    p.text(0.0, 0.0, "x", style);\n}' 0 yes
-expect_direct direct-paint $'fn show_menu(p: &mut Painter) {\n    glass_bench_ui::glass(p, rect);\n}' 0 no
+expect_direct direct-paint $'fn show_menu(p: &mut Painter) {\n    glasswork_ui::glass(p, rect);\n}' 0 no
 expect_direct direct-paint $'fn paint_menu(p: &mut Painter) {\n    st.menu.show(p, rect);\n}' 0 no
 expect_direct direct-paint $'fn show(p: &mut Painter) {\n    p.fill(rect, 8.0, color);\n}' 1 no
 

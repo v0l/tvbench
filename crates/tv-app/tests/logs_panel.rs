@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::logging;
 use tv_app::stage::Stage;
@@ -135,7 +135,7 @@ fn logs_panel_fits_desktop_and_phone_and_writes_stills() {
                 let (fw, fh, rgba) = st.r.read_rgba().unwrap();
                 let name = if lines { "logs_lines" } else { "logs" };
                 let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
-                glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+                glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
             }
             tv_app::config::override_config_dir_on_this_thread(None);
         }

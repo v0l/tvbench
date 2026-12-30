@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_render::{Gpu, Quality};
+use glasswork_render::{Gpu, Quality};
 use tv_app::app::App;
 use tv_app::stage::Stage;
 

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
-use glass_bench::winit_keys::key_name;
-use glass_bench_core::input::{Event, KeyName};
+use glasswork::winit_keys::key_name;
+use glasswork_core::input::{Event, KeyName};
 use tv_app::webos_host::{HostEvent, Out, translate};
 use tv_app::webos_input::TABLE;
 use tv_core::remote::evdev_key;

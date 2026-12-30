@@ -1,8 +1,8 @@
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_render::Painter;
-use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::scroll::FocusVia;
+use glasswork_render::Painter;
+use glasswork_widgets::{Align, Id, Query, Responses, Space, Tree};
 
 use super::{LibraryView, Sort};
 use crate::app::Env;
@@ -203,7 +203,7 @@ impl LibraryView {
             lay.full,
             ui::ambient_drift(st, self.t, env.settings.reduced),
         );
-        glass_bench_ui::dimmed_backdrop(p, &ui::skin(), lay.full, 0.9, 0.62);
+        glasswork_ui::dimmed_backdrop(p, &ui::skin(), lay.full, 0.9, 0.62);
 
         self.phone_cells(&mut phone);
         let inner = phone.page.inner_w();
@@ -274,7 +274,7 @@ impl LibraryView {
             &mut |p, targets| {
                 for (cell, r) in targets {
                     if Some(*cell) == focus_cell && matches!(cell, Cell::Item(..)) {
-                        glass_bench_ui::focus_ring(p, &skin, *r, CARD_RADIUS, 1.0);
+                        glasswork_ui::focus_ring(p, &skin, *r, CARD_RADIUS, 1.0);
                     }
                 }
             },

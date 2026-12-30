@@ -1,8 +1,8 @@
-use glass_bench_core::focus::Nav;
-use glass_bench_core::input::{Command, Context, Device, Event, Point, TouchPhase};
-use glass_bench_core::router;
-use glass_bench_core::text_field::{Edit, TextState};
-use glass_bench_core::text_focus::KeyboardHint;
+use glasswork_core::focus::Nav;
+use glasswork_core::input::{Command, Context, Device, Event, Point, TouchPhase};
+use glasswork_core::router;
+use glasswork_core::text_field::{Edit, TextState};
+use glasswork_core::text_focus::KeyboardHint;
 
 use super::App;
 use crate::app::Page;
@@ -48,11 +48,11 @@ impl App {
         })
     }
 
-    pub fn ime_area(&self) -> Option<glass_bench_core::geom::Rect> {
+    pub fn ime_area(&self) -> Option<glasswork_core::geom::Rect> {
         if let Some(s) = self.phone_search() {
             let r = s.phone_field()?;
             let k = s.phone_screen_facts()?.density;
-            return Some(glass_bench_core::geom::Rect::new(
+            return Some(glasswork_core::geom::Rect::new(
                 r.x * k,
                 r.y * k,
                 r.w * k,
@@ -69,7 +69,7 @@ impl App {
         };
         let wx = (lay.w * 0.5 + (x - lay.w * 0.5) * k) * lay.scale;
         let wy = (lay.h * 0.5 + (y - lay.h * 0.5) * k) * lay.scale;
-        Some(glass_bench_core::geom::Rect::new(
+        Some(glasswork_core::geom::Rect::new(
             wx,
             wy,
             4.0,
@@ -274,7 +274,7 @@ impl App {
         if self.playback.is_active() && !self.top().is_flow() {
             return;
         }
-        let mut text = glass_bench_core::text_focus::TextFocus::new();
+        let mut text = glasswork_core::text_focus::TextFocus::new();
         let (_, pending) = self.with_top(|l| router::edit(l, &mut text, e));
         self.finish(pending);
     }
@@ -287,8 +287,8 @@ impl App {
     fn navigate(&mut self, n: Nav) {
         if self.playback.is_active() {
             match n {
-                Nav::Jump(glass_bench_core::focus::Jump::PageUp) => self.zap(1),
-                Nav::Jump(glass_bench_core::focus::Jump::PageDown) => self.zap(-1),
+                Nav::Jump(glasswork_core::focus::Jump::PageUp) => self.zap(1),
+                Nav::Jump(glasswork_core::focus::Jump::PageDown) => self.zap(-1),
                 _ => {}
             }
             return;

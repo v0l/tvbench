@@ -4,11 +4,11 @@ mod keys;
 mod paint;
 pub mod phone;
 
-use glass_bench_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
-use glass_bench_core::geom::Rect;
-use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
-use glass_bench_render::{Painter, TextStyle};
-use glass_bench_ui::{
+use glasswork_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
+use glasswork_core::geom::Rect;
+use glasswork_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
+use glasswork_render::{Painter, TextStyle};
+use glasswork_ui::{
     ListMetrics, Overflow, Segment, SegmentedConfig, SegmentedState, layout_segments,
     measure_segments, segmented_control,
 };
@@ -27,7 +27,7 @@ use crate::live_rows::Window as LiveWindow;
 use crate::stage::Stage;
 use crate::ui;
 use crate::view_home::Outcome;
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 pub const GROUP_CHIPS: usize = 7;
 const BATCH: usize = 48;
@@ -71,7 +71,7 @@ pub struct LiveView {
     pub chip_draws: Vec<(usize, Rect, bool)>,
     pub chip_band: Rect,
     chip_state: Option<SegmentedState>,
-    chip_layout: Option<glass_bench_ui::SegmentedLayout>,
+    chip_layout: Option<glasswork_ui::SegmentedLayout>,
     chip_fitted: Option<(usize, Option<usize>)>,
     pub force_list: bool,
     pub programmes_row: Option<usize>,

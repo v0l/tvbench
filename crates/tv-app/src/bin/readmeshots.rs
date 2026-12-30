@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Result;
-use glass_bench_core::focus::Key;
-use glass_bench_render::image_out::write_png;
-use glass_bench_render::{Gpu, Quality};
+use glasswork_core::focus::Key;
+use glasswork_render::image_out::write_png;
+use glasswork_render::{Gpu, Quality};
 use lumina_video_core::player_api::{ChapterMark, PlayerEvent, Track};
 use tv_app::app::App;
 use tv_app::art::{Style, generate};
@@ -98,7 +98,7 @@ fn shot(st: &mut Stage, app: &mut App, out: &Path, name: &str) -> Result<()> {
     write_png(&out.join(format!("{name}.png")), fw, fh, &rgba)
 }
 
-fn player(st: &mut Stage, bg: (glass_bench_render::TextureId, (u32, u32))) -> Result<App> {
+fn player(st: &mut Stage, bg: (glasswork_render::TextureId, (u32, u32))) -> Result<App> {
     let mut app = App::new();
     app.wait_loaded();
     let id = find(&app, "Evening Orchestra").ok_or_else(|| anyhow::anyhow!("no movie"))?;

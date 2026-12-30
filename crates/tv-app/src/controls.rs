@@ -1,4 +1,4 @@
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_core::playback::{PlayMethod, QualityOption};
 
 use crate::overlay::{Action, Chip, Context, Focus, Menu, Overlay};
@@ -464,10 +464,7 @@ impl Controls {
                             format!("{detail}, External")
                         },
                         selected: self.subtitle_track == Some(e.id),
-                        disabled: e
-                            .url
-                            .is_none()
-                            .then(|| PICTURE_SUBTITLE_REASON.to_string()),
+                        disabled: e.url.is_none().then(|| PICTURE_SUBTITLE_REASON.to_string()),
                     });
                 }
                 v

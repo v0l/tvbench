@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use tv_app::art_size::{self, Limits};
 use tv_app::images::{DiskCache, Fetcher, ImageSource};
 use tv_app::stage::Stage;

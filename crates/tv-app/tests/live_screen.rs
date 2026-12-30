@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_render::Gpu;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::{Destination, Region};
 use tv_app::scenes::violations;
@@ -146,7 +146,7 @@ fn still(a: &mut App, st: &mut Stage, w: f32, h: f32, name: &str) {
     st.r.render(&p).unwrap();
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
-    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
 }
 
 #[test]
@@ -562,7 +562,7 @@ fn layouts_at_four_sizes_have_no_overlap_and_the_now_line_in_view() {
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
             let path = std::path::Path::new(dir).join(format!("live_grid_{w}x{h}.png"));
-            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
     }
 }

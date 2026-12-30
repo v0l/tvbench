@@ -144,15 +144,15 @@ toml = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = "3"
-glass_bench_core = { workspace = true }
-glass_bench_ui = { workspace = true }
-glass_bench_widgets = { workspace = true }
-glass_bench_soft = { workspace = true }
-glass_bench_uefi = { workspace = true }
-glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
-glass_bench = { workspace = true, features = ["winit"] }
-lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "1a9874246903563f757962663e23383f2c293014" }
-hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "39c88301a486bbf07d28a46e9e1ac48f1a607605", default-features = false, features = ["webos"] }
+glasswork_core = { workspace = true }
+glasswork_ui = { workspace = true }
+glasswork_widgets = { workspace = true }
+glasswork_soft = { workspace = true }
+glasswork_uefi = { workspace = true }
+glasswork_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
+glasswork = { workspace = true, features = ["winit"] }
+lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "b107c7a181780ec8d4fc652759fde2abd49c9d59" }
+hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "fc5b1b67f80f1207b5eb5ae63bf6682c3c68f4f9", default-features = false, features = ["webos"] }
 sharebench = { git = "https://github.com/v0l/sharebench", rev = "5b463be71761af1395b94b9b5bcb9e23932a7fda" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
@@ -170,7 +170,7 @@ fs4 = "1"
 cpu-time = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-lumina-video-passthrough = { git = "https://github.com/v0l/lumina-video.git", rev = "1a9874246903563f757962663e23383f2c293014" }
+lumina-video-passthrough = { git = "https://github.com/v0l/lumina-video.git", rev = "b107c7a181780ec8d4fc652759fde2abd49c9d59" }
 ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format"], optional = true }
 libloading = "0.8"
 drm = { version = "0.15", optional = true }
@@ -178,8 +178,8 @@ libc = "0.2"
 ash = "0.38"
 
 [dev-dependencies]
-glass_bench_check = { workspace = true }
-glass_bench_paint = { workspace = true }
+glasswork_check = { workspace = true }
+glasswork_paint = { workspace = true }
 env_logger = { version = "0.11", default-features = false }
 rqrr = "0.11"
 sha2 = "0.10"

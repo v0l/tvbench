@@ -54,12 +54,12 @@ fn glass_packages_come_from_the_git_source() {
     );
     let meta: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let packages = meta["packages"].as_array().unwrap();
-    for name in ["glass_bench_core", "glass_bench_render", "glass_bench_ui"] {
+    for name in ["glasswork_core", "glasswork_render", "glasswork_ui"] {
         let found: Vec<_> = packages.iter().filter(|p| p["name"] == name).collect();
         assert_eq!(found.len(), 1, "{name} must resolve exactly once");
         let source = found[0]["source"].as_str().unwrap_or("");
         assert!(
-            source.starts_with("git+https://github.com/v0l/glass_bench"),
+            source.starts_with("git+https://github.com/v0l/glasswork"),
             "{name} comes from {source:?}"
         );
     }

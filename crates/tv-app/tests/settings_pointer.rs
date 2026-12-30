@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Button, Event, Point, TouchPhase};
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Button, Event, Point, TouchPhase};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::settings_registry::CategoryId;
 use tv_app::stage::Stage;
@@ -454,7 +454,7 @@ fn the_way_out_is_big_enough_to_tap_and_covers_no_row_or_category() {
         let pill = a
             .back_control_rect()
             .expect("the Back control is drawn inside a page");
-        let min = glass_bench_core::scale::MIN_TOUCH_DP;
+        let min = glasswork_core::scale::MIN_TOUCH_DP;
         assert!(
             pill.w >= min && pill.h >= min,
             "{size:?}: the Back control is {}x{}, a finger needs {min}",
@@ -468,7 +468,7 @@ fn the_way_out_is_big_enough_to_tap_and_covers_no_row_or_category() {
                 && pill.bottom() <= a.env.layout.h,
             "{size:?}: the Back control is partly off screen: {pill:?}"
         );
-        let menu: Vec<glass_bench_core::geom::Rect> =
+        let menu: Vec<glasswork_core::geom::Rect> =
             (0..8).filter_map(|tab| a.menu_tab_rect(tab)).collect();
         assert!(!menu.is_empty(), "{size:?}: the top menu is drawn");
         for tab in &menu {

@@ -21,7 +21,7 @@ const MOVED_TO_LUMINA: &[&str] = &[
     "audio_plan",
     "media_policy",
 ];
-const OWNED_DEPENDENCIES: &[&str] = &["lumina_video_core", "hwmedia", "glass_bench"];
+const OWNED_DEPENDENCIES: &[&str] = &["lumina_video_core", "hwmedia", "glasswork"];
 
 fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

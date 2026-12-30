@@ -1,8 +1,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
-use glass_bench_ui::{KeyTone, key};
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
+use glasswork_ui::{KeyTone, key};
 
 static SYSTEM_KEYBOARD: AtomicBool = AtomicBool::new(false);
 
@@ -16,7 +16,7 @@ pub fn system_keyboard() -> bool {
 
 pub fn show_key(
     p: &mut Painter,
-    m: &mut dyn glass_bench_ui::TextMeasure,
+    m: &mut dyn glasswork_ui::TextMeasure,
     rect: Rect,
     label: &str,
     focus: f32,
@@ -26,19 +26,19 @@ pub fn show_key(
 }
 
 pub struct EntryPaint<'a> {
-    pub kb: &'a glass_bench_core::keyboard::Keyboard,
+    pub kb: &'a glasswork_core::keyboard::Keyboard,
     pub keys: &'a crate::ui::FocusAnim,
     pub time: f32,
     pub reduced: bool,
     pub title: &'a str,
     pub line: &'a str,
-    pub line_color: glass_bench_core::geom::Color,
+    pub line_color: glasswork_core::geom::Color,
 }
 
 pub fn show_entry(
     st: &mut crate::stage::Stage,
     p: &mut Painter,
-    hits: &mut glass_bench_core::router::Hits,
+    hits: &mut glasswork_core::router::Hits,
     lay: &crate::layout::Layout,
     e: &EntryPaint,
 ) {
@@ -53,14 +53,14 @@ pub fn show_entry(
         Some(lay.col_w().min(1080.0)),
         1,
     );
-    glass_bench_ui::colored_text(
+    glasswork_ui::colored_text(
         p,
         (x, 178.0 + dy),
         e.line,
-        glass_bench_ui::ColoredText {
+        glasswork_ui::ColoredText {
             width: Some(lay.col_w()),
             lines: 1,
-            ..glass_bench_ui::ColoredText::new(26.0, 400, e.line_color)
+            ..glasswork_ui::ColoredText::new(26.0, 400, e.line_color)
         },
     );
     let field = Rect::new(x, 232.0 + dy, 1068.0f32.min(lay.col_w()), 104.0);
@@ -85,9 +85,9 @@ pub fn show_entry(
 
 pub fn show_keys(
     p: &mut Painter,
-    m: &mut dyn glass_bench_ui::TextMeasure,
-    hits: &mut glass_bench_core::router::Hits,
-    kb: &glass_bench_core::keyboard::Keyboard,
+    m: &mut dyn glasswork_ui::TextMeasure,
+    hits: &mut glasswork_core::router::Hits,
+    kb: &glasswork_core::keyboard::Keyboard,
     keys: &crate::ui::FocusAnim,
     x: f32,
     keys_y: f32,

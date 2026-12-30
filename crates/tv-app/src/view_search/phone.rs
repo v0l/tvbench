@@ -1,15 +1,15 @@
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_render::Painter;
-use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::scroll::FocusVia;
+use glasswork_render::Painter;
+use glasswork_widgets::{Align, Id, Query, Responses, Space, Tree};
 
 use super::SearchView;
 use crate::app::Env;
 use crate::layout::PhoneScreen;
 use crate::phone_page::{
-    self, CARD_RADIUS, PAD, PhoneCell, PhonePage, TOUCH, art, badges, card_skin, label, para,
-    soft, space,
+    self, CARD_RADIUS, PAD, PhoneCell, PhonePage, TOUCH, art, badges, card_skin, label, para, soft,
+    space,
 };
 use crate::stage::Stage;
 use crate::text_widget::{self, FieldLook};
@@ -50,10 +50,7 @@ impl Phone {
     fn new(screen: PhoneScreen) -> Phone {
         let mut page = PhonePage::new(screen);
         page.head = HEAD;
-        Phone {
-            page,
-            cols: 2,
-        }
+        Phone { page, cols: 2 }
     }
 }
 
@@ -63,7 +60,10 @@ fn cols_for(width: f32) -> usize {
 
 impl SearchView {
     pub(super) fn sync_phone(&mut self, env: &Env) {
-        match (crate::layout::phone_of(&env.layout, &env.screen), &mut self.phone) {
+        match (
+            crate::layout::phone_of(&env.layout, &env.screen),
+            &mut self.phone,
+        ) {
             (Some(screen), Some(p)) => p.page.screen = screen,
             (Some(screen), None) => {
                 log::info!("search layout phone {screen:?}");
@@ -100,7 +100,7 @@ impl SearchView {
         self.phone.as_ref().is_some_and(|p| !p.page.lit)
     }
 
-    pub fn phone_focus(&self) -> Option<glass_bench_core::focus::Focus> {
+    pub fn phone_focus(&self) -> Option<glasswork_core::focus::Focus> {
         self.phone.as_ref().map(|p| p.page.grid.focus())
     }
 
@@ -124,22 +124,12 @@ impl SearchView {
         self.phone.as_ref().map(|p| p.page.screen)
     }
 
-    pub(crate) fn phone_focus_at(
-        &mut self,
-        row: usize,
-        col: usize,
-        via: FocusVia,
-    ) -> Option<bool> {
+    pub(crate) fn phone_focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> Option<bool> {
         let p = self.phone.as_mut()?;
         Some(p.page.focus_at(row, col, via))
     }
 
-    pub(crate) fn phone_scroll(
-        &mut self,
-        dy: f32,
-        touch: bool,
-        design_scale: f32,
-    ) -> Option<bool> {
+    pub(crate) fn phone_scroll(&mut self, dy: f32, touch: bool, design_scale: f32) -> Option<bool> {
         let p = self.phone.as_mut()?;
         Some(p.page.scroll_by(dy, touch, design_scale))
     }
@@ -195,7 +185,11 @@ impl SearchView {
         let query = self.query.text().to_string();
         let pending = self.pending.is_some();
         let suggestion = self.suggestion.clone();
-        let titles: Vec<String> = self.results.iter().map(|(it, _)| it.title.clone()).collect();
+        let titles: Vec<String> = self
+            .results
+            .iter()
+            .map(|(it, _)| it.title.clone())
+            .collect();
         let count = if query.trim().is_empty() {
             String::new()
         } else {
@@ -216,7 +210,9 @@ impl SearchView {
         };
         phone
             .page
-            .layout(env, &mut |t: &mut Tree, _: &Responses, _: &Query| body.build(t));
+            .layout(env, &mut |t: &mut Tree, _: &Responses, _: &Query| {
+                body.build(t)
+            });
 
         let skin = card_skin();
         let all = &self.results;
@@ -264,10 +260,10 @@ impl SearchView {
                     }
                     match cell {
                         Cell::Item(_) => {
-                            glass_bench_ui::focus_ring(p, &skin, *r, CARD_RADIUS, 1.0);
+                            glasswork_ui::focus_ring(p, &skin, *r, CARD_RADIUS, 1.0);
                         }
                         Cell::Field => {
-                            glass_bench_ui::focus_ring(p, &skin, *r, r.h * 0.5, 1.0);
+                            glasswork_ui::focus_ring(p, &skin, *r, r.h * 0.5, 1.0);
                         }
                     }
                 }

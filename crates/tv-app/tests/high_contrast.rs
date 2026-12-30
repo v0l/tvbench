@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Color;
-use glass_bench_render::{Gpu, Quality};
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Color;
+use glasswork_render::{Gpu, Quality};
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_app::ui;
@@ -74,10 +74,8 @@ fn high_contrast_makes_the_settings_hint_text_clearly_stronger() {
 #[test]
 fn panel_colors_meet_aaa_in_high_contrast_and_text_is_stronger() {
     ui::set_high_contrast(true);
-    let (panel, text) = glass_bench_ui::panel_colors(&ui::skin());
-    assert!(
-        glass_bench_ui::contrast_ratio(Color::new(panel.r, panel.g, panel.b, 1.0), text) >= 7.0
-    );
+    let (panel, text) = glasswork_ui::panel_colors(&ui::skin());
+    assert!(glasswork_ui::contrast_ratio(Color::new(panel.r, panel.g, panel.b, 1.0), text) >= 7.0);
     let dim = ui::txt(0.4);
     let normal = {
         ui::set_high_contrast(false);

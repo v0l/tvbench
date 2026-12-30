@@ -1,7 +1,7 @@
-use glass_bench_core::focus::{Key, KeyEvent};
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{self, Target};
-use glass_bench_core::text_field::Edit;
+use glasswork_core::focus::{Key, KeyEvent};
+use glasswork_core::input::Point;
+use glasswork_core::router::{self, Target};
+use glasswork_core::text_field::Edit;
 
 use super::App;
 use crate::app::Page;
@@ -47,7 +47,7 @@ impl App {
             return;
         }
         let (x, y) = self.to_design(p);
-        let mut text = glass_bench_core::text_focus::TextFocus::new();
+        let mut text = glasswork_core::text_focus::TextFocus::new();
         let (_, pending) = self.with_top(|l| router::click(l, &mut text, Point { x, y }));
         self.finish(pending);
     }
@@ -86,7 +86,7 @@ impl App {
             Some(Target::Tab(_)) => {
                 self.focus_content();
                 let at = Point { x, y };
-                let mut text = glass_bench_core::text_focus::TextFocus::new();
+                let mut text = glasswork_core::text_focus::TextFocus::new();
                 let (_, pending) = self.with_top(|l| router::click(l, &mut text, at));
                 self.finish(pending);
             }

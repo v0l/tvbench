@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use tv_core::colour::ColourInfo;
 use tv_core::hdr::{DisplayHdr, HdrDecision, HdrLink, SdrReason};
 
@@ -158,7 +158,7 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
             target,
             display_hdr: None,
             link: HdrLink::Rgb10,
-            peak_nits: glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32,
+            peak_nits: glasswork_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32,
             first_frame,
             frames: 0,
             redraw_unchanged: false,
@@ -175,11 +175,11 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
         let p = self.app.paint(&mut self.stage, w, h);
         self.stage.r.render(&p).map_err(|e| e.to_string())?;
         let (fw, fh, rgba) = self.stage.r.read_rgba().map_err(|e| e.to_string())?;
-        let small = glass_bench_render::frames::downscale(
-            &glass_bench_render::frames::Frame { w: fw, h: fh, rgba },
+        let small = glasswork_render::frames::downscale(
+            &glasswork_render::frames::Frame { w: fw, h: fh, rgba },
             STILL_WIDTH,
         );
-        glass_bench_render::image_out::write_png(path, small.w, small.h, &small.rgba)
+        glasswork_render::image_out::write_png(path, small.w, small.h, &small.rgba)
             .map_err(|e| e.to_string())
     }
 
@@ -663,7 +663,7 @@ mod real {
             .then(|| tv_core::hdr::DisplayHdr::from_edid(capability));
         lp.peak_nits = capability
             .and_then(|c| c.max_nits)
-            .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
+            .unwrap_or(glasswork_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
         lp.app.set_hdr_env(crate::controls::HdrEnv {
             display: lp.display_hdr,
             link: Some(lp.link),

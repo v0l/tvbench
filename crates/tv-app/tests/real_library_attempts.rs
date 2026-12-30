@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use glass_bench_render::{Gpu, SCENE_FORMAT};
+use glasswork_render::{Gpu, SCENE_FORMAT};
 use tv_app::data::{Data, RowState, registry_from_config_dir};
 use tv_app::lumina_player::LuminaPlayer;
 use tv_app::playback::Playback;

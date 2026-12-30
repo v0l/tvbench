@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_render::Gpu;
 use lumina_video_core::player_api::PlayerEvent;
 use tv_app::app::App;
 use tv_app::data::Data;
@@ -336,7 +336,7 @@ fn live_screens_fit_at_every_size_and_write_stills() {
                 st.r.render(&p).unwrap();
                 let (fw, fh, rgba) = st.r.read_rgba().unwrap();
                 let path = std::path::Path::new(dir).join(format!("live_{name}_{w}x{h}.png"));
-                glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+                glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
             }
         }
     }

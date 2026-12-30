@@ -1,9 +1,9 @@
 use crate::overlay_cards::CardLine;
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_core::motion::{Tween, curve, time};
-use glass_bench_render::{Painter, TextStyle};
-use glass_bench_ui::{ChipState, chip as chip_part, chip_ink, level_bar};
-use glass_bench_widgets::Role;
+use glasswork_core::geom::{Color, Rect};
+use glasswork_core::motion::{Tween, curve, time};
+use glasswork_render::{Painter, TextStyle};
+use glasswork_ui::{ChipState, chip as chip_part, chip_ink, level_bar};
+use glasswork_widgets::Role;
 
 use crate::layout::Layout;
 use crate::overlay::{self, Chip, Focus, Menu, Overlay};
@@ -205,7 +205,7 @@ impl Default for Fade {
     }
 }
 
-pub fn icon_for<'a>(chip: Chip, v: &View, speed: &'a str) -> (glass_bench_ui::Icon, &'a str) {
+pub fn icon_for<'a>(chip: Chip, v: &View, speed: &'a str) -> (glasswork_ui::Icon, &'a str) {
     icon_for_state(
         chip,
         v.session.phase == Phase::Paused,
@@ -221,8 +221,8 @@ pub fn icon_for_state<'a>(
     muted: bool,
     aspect: &str,
     speed: &'a str,
-) -> (glass_bench_ui::Icon, &'a str) {
-    use glass_bench_ui::Icon;
+) -> (glasswork_ui::Icon, &'a str) {
+    use glasswork_ui::Icon;
     match chip {
         Chip::PlayPause if paused => (Icon::Play, ""),
         Chip::PlayPause => (Icon::Pause, ""),
@@ -404,7 +404,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         let c = chip_ink(&skin, chip_state(f));
         let speed = speed_text(v.speed);
         let (which, text) = icon_for(*chip, v, &speed);
-        glass_bench_ui::icon(p, *rect, which, text, skin.theme.type_scale.bold, c);
+        glasswork_ui::icon(p, *rect, which, text, skin.theme.type_scale.bold, c);
         if *chip == Chip::Volume && f {
             let track = Rect::new(rect.x + 14.0, rect.bottom() - 12.0, rect.w - 28.0, 4.0);
             let level = if v.muted {
@@ -525,7 +525,7 @@ pub fn chapter_name(s: &Session, t: f64) -> Option<String> {
 }
 
 pub struct Crop {
-    pub tex: glass_bench_render::TextureId,
+    pub tex: glasswork_render::TextureId,
     pub uv: [f32; 4],
     pub size: (f32, f32),
 }
@@ -554,7 +554,7 @@ pub fn show_stats_menu(
     placed: &Placed,
     lay: &Layout,
     accent: Color,
-    look: glass_bench_ui::Look,
+    look: glasswork_ui::Look,
     metrics: crate::info_panel::Metrics,
     top: f32,
 ) -> (Rect, Vec<(usize, Rect)>, Vec<Rect>) {
@@ -588,7 +588,7 @@ pub struct MenuPlace {
     pub head: f32,
     pub row_h: f32,
     pub top: f32,
-    pub look: glass_bench_ui::Look,
+    pub look: glasswork_ui::Look,
     pub full_w: bool,
     pub room_slack: f32,
     pub min_rows: usize,
@@ -747,7 +747,7 @@ pub fn plate_rect(
     if !sub.background || sub.opacity <= 0.01 {
         return None;
     }
-    Some(glass_bench_ui::caption_plate(text_w, text_h, x, y, w))
+    Some(glasswork_ui::caption_plate(text_w, text_h, x, y, w))
 }
 
 pub fn busy_label(flow: &Flow) -> Option<String> {

@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 
-fn load_and_paint(app: &mut App, st: &mut Stage, w: f32, h: f32) -> glass_bench_render::Painter {
+fn load_and_paint(app: &mut App, st: &mut Stage, w: f32, h: f32) -> glasswork_render::Painter {
     for _ in 0..90 {
         app.settle(0.2);
         st.begin_frame(1.0 / 60.0);
@@ -25,7 +25,7 @@ fn load_and_paint(app: &mut App, st: &mut Stage, w: f32, h: f32) -> glass_bench_
 
 fn assert_no_image_is_stretched(
     st: &Stage,
-    p: &glass_bench_render::Painter,
+    p: &glasswork_render::Painter,
     label: &str,
 ) -> (usize, usize) {
     let mut wide_whole = 0;
@@ -99,7 +99,7 @@ fn home_stills_when_asked() {
             let p = load_and_paint(&mut app, &mut st, w, h);
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
-            glass_bench_render::image_out::write_png(
+            glasswork_render::image_out::write_png(
                 &std::path::Path::new(&dir).join(format!("home_{w}x{h}_down{downs}.png")),
                 fw,
                 fh,

@@ -1,10 +1,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_render::image_out::write_png;
-use glass_bench_render::{Gpu, Painter};
-use glass_bench_widgets::Role;
+use glasswork_core::geom::{Color, Rect};
+use glasswork_render::image_out::write_png;
+use glasswork_render::{Gpu, Painter};
+use glasswork_widgets::Role;
 use tv_app::app::App;
 use tv_app::layout::Layout;
 use tv_app::live::{GuideStatus, ProgrammeInfo};
@@ -217,8 +217,8 @@ fn the_overlay_surface_stills_at_both_sizes() {
         saver.wait_loaded();
         saver.settle(1.0);
         saver.idle_override = Some(5.0);
-        saver.press(glass_bench_core::focus::Key::Up);
-        saver.press(glass_bench_core::focus::Key::Down);
+        saver.press(glasswork_core::focus::Key::Up);
+        saver.press(glasswork_core::focus::Key::Down);
         saver.settle(8.0);
         for _ in 0..30 {
             saver.settle(0.05);

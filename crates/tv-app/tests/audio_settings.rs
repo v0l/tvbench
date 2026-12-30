@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use lumina_video_core::audio_passthrough::{Eld, EldFormat as Format, EldSad as Sad};
 use tv_app::app::{App, RemoteLink};
 use tv_app::audio_control::AudioControl;
@@ -330,7 +330,7 @@ fn the_audio_rows_fit_at_every_size_and_stills_are_written() {
                 st.r.render(&p).unwrap();
                 let (fw, fh, rgba) = st.r.read_rgba().unwrap();
                 let path = shots.join(format!("audio_{w}x{h}.png"));
-                glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+                glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
             }
         }
     }

@@ -1,6 +1,6 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
-use glass_bench_widgets::{Align, Query, Responses, Role, Space, Tree};
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
+use glasswork_widgets::{Align, Query, Responses, Role, Space, Tree};
 use tv_core::epg::EpgChannel;
 use tv_core::media::SignalReading;
 
@@ -117,11 +117,11 @@ impl RadioScreen {
         }
         let meter_y = (top + tile_size + 70.0).max(y + 40.0);
         let meter_h = if wide { 120.0 } else { 80.0 };
-        glass_bench_ui::bar_columns(
+        glasswork_ui::bar_columns(
             p,
             Rect::new(x, meter_y, w, meter_h),
             &bar_heights(look.reading, look.phase_secs),
-            glass_bench_ui::BarColumns {
+            glasswork_ui::BarColumns {
                 gap: 6.0,
                 radius: 3.0,
                 min_width: 2.0,

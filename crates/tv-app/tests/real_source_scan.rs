@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 use tv_core::sources::editor::{Event, PickItem, Row, Stage};
 

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::geom::Color;
-use glass_bench_render::Gpu;
+use glasswork_core::geom::Color;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::scenes::SIZES;
 use tv_app::scenes::violations;
@@ -160,10 +160,10 @@ fn badge_text_keeps_its_contrast_with_high_contrast_on_and_off() {
         ui::set_high_contrast(high);
         for kind in kinds {
             let solid = kind == BadgeKind::Resolution;
-            let (fill, _, ink) = glass_bench_ui::pill_colors(&ui::skin(), solid);
+            let (fill, _, ink) = glasswork_ui::pill_colors(&ui::skin(), solid);
             let worst = [Color::BLACK, Color::hex(0x808080)]
                 .into_iter()
-                .map(|base| glass_bench_ui::contrast_ratio(ink, over(fill, base)))
+                .map(|base| glasswork_ui::contrast_ratio(ink, over(fill, base)))
                 .fold(f32::MAX, f32::min);
             let need = if high { 7.0 } else { 4.5 };
             if worst < need {

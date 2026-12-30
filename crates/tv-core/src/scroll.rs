@@ -56,7 +56,7 @@ impl ScrollSpec {
     }
 
     pub fn max_offset(&self) -> f32 {
-        glass_bench_core::scroll::ScrollInsets {
+        glasswork_core::scroll::ScrollInsets {
             leading: self.top_clearance,
             trailing: self.end_room,
             end_room_when_short: self.scroll_when_short,
@@ -70,12 +70,12 @@ pub fn scroll_target(spec: &ScrollSpec, focused_top: f32, focused_height: f32) -
     if spec.max_offset() <= 0.0 || view <= 0.0 {
         return 0.0;
     }
-    let insets = glass_bench_core::scroll::ScrollInsets {
+    let insets = glasswork_core::scroll::ScrollInsets {
         leading: spec.top_clearance,
         trailing: spec.end_room,
         end_room_when_short: spec.scroll_when_short,
     };
-    glass_bench_core::scroll::ScrollTarget::new(spec.anchor).offset_for_insets(
+    glasswork_core::scroll::ScrollTarget::new(spec.anchor).offset_for_insets(
         focused_top.max(0.0),
         focused_height.max(0.0),
         spec.content_height,

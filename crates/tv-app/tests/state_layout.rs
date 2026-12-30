@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 mod registry;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Button, Event, Point};
-use glass_bench_paint::{Item, Painter};
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Button, Event, Point};
+use glasswork_paint::{Item, Painter};
+use glasswork_render::Gpu;
 use tv_app::app::{App, RemoteLink};
 use tv_app::nav::Destination;
 use tv_app::scenes::{Scene, enter, scenes};
@@ -86,7 +86,7 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
     };
     let area = match (app.live_view(), app.settings_view()) {
         (Some(v), _) => Some(v.geo.area),
-        (None, Some(v)) => Some(glass_bench_core::geom::Rect::new(
+        (None, Some(v)) => Some(glasswork_core::geom::Rect::new(
             0.0,
             v.rows_top(),
             w / s,
@@ -98,14 +98,14 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
         Some(area) => {
             let s = app.phone_live().map_or(s, |v| v.phone_scale());
             let area =
-                glass_bench_core::geom::Rect::new(area.x * s, area.y * s, area.w * s, area.h * s);
+                glasswork_core::geom::Rect::new(area.x * s, area.y * s, area.w * s, area.h * s);
             boxes.into_iter().map(|b| clip_to_rows(b, area)).collect()
         }
         None => boxes,
     }
 }
 
-fn clip_to_chips(boxes: Vec<TextBox>, band: glass_bench_core::geom::Rect, k: f32) -> Vec<TextBox> {
+fn clip_to_chips(boxes: Vec<TextBox>, band: glasswork_core::geom::Rect, k: f32) -> Vec<TextBox> {
     boxes
         .into_iter()
         .filter_map(|b| {
@@ -136,7 +136,7 @@ fn drawn_text_boxes(p: &Painter) -> Vec<TextBox> {
         .collect()
 }
 
-fn clip_to_rows(b: TextBox, area: glass_bench_core::geom::Rect) -> TextBox {
+fn clip_to_rows(b: TextBox, area: glasswork_core::geom::Rect) -> TextBox {
     let inside_x = b.1 >= area.x - 1.0 && b.1 < area.right();
     if !inside_x || b.2 >= area.bottom() || b.2 + b.4 <= area.y {
         return b;
@@ -1249,7 +1249,7 @@ fn text_that_stays_inside_the_clip_never_disappears_while_a_list_scrolls() {
                 dx: 0.0,
                 dy: -0.08,
                 lines: true,
-                mods: glass_bench_core::input::Mods::default(),
+                mods: glasswork_core::input::Mods::default(),
             });
             for _ in 0..3 {
                 frame(&mut app, &mut st, w, h);
@@ -1488,7 +1488,7 @@ fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {
     st.r.render(&p).unwrap();
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
-    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
 }
 
 #[test]
@@ -1506,8 +1506,8 @@ fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
     for (w, h) in SHAPES {
         for build in [metadata as fn() -> App, fixmatch] {
             let mut app = build();
-            app.input(glass_bench_core::input::Event::PointerMoved(
-                glass_bench_core::input::Point { x: 300.0, y: 300.0 },
+            app.input(glasswork_core::input::Event::PointerMoved(
+                glasswork_core::input::Point { x: 300.0, y: 300.0 },
             ));
             let boxes = frame(&mut app, &mut st, w, h);
             assert!(
@@ -1727,9 +1727,9 @@ fn hover_and_focus_write_stills_on_live_library_and_settings() {
             write_still(&mut st, &mut app, w, h, &format!("{name}_hover"));
             for down in [true, false] {
                 app.input(Event::Key {
-                    key: glass_bench_core::input::KeyName::Down,
+                    key: glasswork_core::input::KeyName::Down,
                     down,
-                    mods: glass_bench_core::input::Mods::default(),
+                    mods: glasswork_core::input::Mods::default(),
                     repeat: false,
                 });
             }
@@ -1776,14 +1776,14 @@ fn hover_and_focus_write_stills_on_search_home_and_details() {
             app.settle(0.6);
             write_still(&mut st, &mut app, w, h, &format!("{name}_hover"));
             for k in [
-                glass_bench_core::input::KeyName::Right,
-                glass_bench_core::input::KeyName::Left,
+                glasswork_core::input::KeyName::Right,
+                glasswork_core::input::KeyName::Left,
             ] {
                 for down in [true, false] {
                     app.input(Event::Key {
                         key: k,
                         down,
-                        mods: glass_bench_core::input::Mods::default(),
+                        mods: glasswork_core::input::Mods::default(),
                         repeat: false,
                     });
                 }

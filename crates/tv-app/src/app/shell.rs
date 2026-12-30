@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use glass_bench_core::focus::{FocusGrid, Key, RowSpec};
+use glasswork_core::focus::{FocusGrid, Key, RowSpec};
 
 use super::{App, Page};
 use crate::nav::Memo;
@@ -8,7 +8,7 @@ use crate::nav::{Destination, Region, Screen as NavScreen};
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim};
 use crate::view_library::Library;
-use glass_bench_core::router::{Hits, Target};
+use glasswork_core::router::{Hits, Target};
 
 #[derive(Default)]
 pub struct Shell {
@@ -18,7 +18,7 @@ pub struct Shell {
     pub hits: Hits,
     pub memos: HashMap<Destination, Memo>,
     pub pending: Option<Memo>,
-    pub banner: Option<glass_bench_core::geom::Rect>,
+    pub banner: Option<glasswork_core::geom::Rect>,
     pub jump_from: Option<JumpOrigin>,
 }
 
@@ -69,7 +69,7 @@ impl App {
         self.shell.menu_tab
     }
 
-    pub fn menu_tab_rect(&self, tab: usize) -> Option<glass_bench_core::geom::Rect> {
+    pub fn menu_tab_rect(&self, tab: usize) -> Option<glasswork_core::geom::Rect> {
         self.shell
             .hits
             .tabs()
@@ -77,7 +77,7 @@ impl App {
             .map(|(_, r)| r)
     }
 
-    pub fn menu_center(&self, tab: usize) -> Option<glass_bench_core::input::Point> {
+    pub fn menu_center(&self, tab: usize) -> Option<glasswork_core::input::Point> {
         let r = self.menu_tab_rect(tab)?;
         let lay = self.env.layout;
         let (mut x, mut y) = r.center();
@@ -86,17 +86,17 @@ impl App {
             x = lay.w * 0.5 + (x - lay.w * 0.5) * k;
             y = lay.h * 0.5 + (y - lay.h * 0.5) * k;
         }
-        Some(glass_bench_core::input::Point {
+        Some(glasswork_core::input::Point {
             x: x * lay.scale,
             y: y * lay.scale,
         })
     }
 
-    pub fn banner_rect(&self) -> Option<glass_bench_core::geom::Rect> {
+    pub fn banner_rect(&self) -> Option<glasswork_core::geom::Rect> {
         self.shell.banner
     }
 
-    pub fn menu_rect(&self) -> Option<glass_bench_core::geom::Rect> {
+    pub fn menu_rect(&self) -> Option<glasswork_core::geom::Rect> {
         let mut it = self.shell.hits.tabs().map(|(_, r)| r);
         let first = it.next()?;
         Some(it.fold(first, |a, r| {
@@ -104,7 +104,7 @@ impl App {
             let y = a.y.min(r.y);
             let right = a.right().max(r.right());
             let bottom = a.bottom().max(r.bottom());
-            glass_bench_core::geom::Rect::new(x, y, right - x, bottom - y)
+            glasswork_core::geom::Rect::new(x, y, right - x, bottom - y)
         }))
     }
 
@@ -120,8 +120,8 @@ impl App {
 
     pub(super) fn drop_pointer_focus(&mut self) {
         let gone = match self.input.device() {
-            glass_bench_core::input::Device::Touch => true,
-            glass_bench_core::input::Device::Pointer => !self.input.pointer_present(),
+            glasswork_core::input::Device::Touch => true,
+            glasswork_core::input::Device::Pointer => !self.input.pointer_present(),
             _ => false,
         };
         if gone && self.shell.region == Some(Region::Content) {
@@ -317,7 +317,7 @@ impl App {
         }
     }
 
-    pub(super) fn show_menu(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {
+    pub(super) fn show_menu(&mut self, st: &mut Stage, p: &mut glasswork_render::Painter) {
         self.shell.hits.begin();
         self.shell.banner = None;
         if self.on_phone() {

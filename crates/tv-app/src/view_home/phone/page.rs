@@ -1,4 +1,4 @@
-use glass_bench_widgets::{Align, Role, Space, Tree};
+use glasswork_widgets::{Align, Role, Space, Tree};
 use tv_core::media::MediaItem;
 
 use super::model::{Model, item};

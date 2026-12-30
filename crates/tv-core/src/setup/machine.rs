@@ -3,11 +3,11 @@ use std::sync::Arc;
 #[cfg(feature = "os")]
 use super::WifiNetwork;
 use crate::sources::editor::{self, Editor, Outcome as EditorOutcome};
-use glass_bench_core::focus::Key;
-use glass_bench_core::keyboard::Keyboard;
+use glasswork_core::focus::Key;
+use glasswork_core::keyboard::Keyboard;
 #[cfg(feature = "os")]
-use glass_bench_core::keyboard::Outcome;
-use glass_bench_core::text_field::Edit;
+use glasswork_core::keyboard::Outcome;
+use glasswork_core::text_field::Edit;
 
 #[cfg(feature = "os")]
 pub const LINK_GRACE_SECS: f32 = 3.4;
@@ -74,7 +74,7 @@ pub enum Event {
     Submit,
     Highlight(usize),
     FocusCell(usize, usize),
-    Nav(glass_bench_core::focus::Nav),
+    Nav(glasswork_core::focus::Nav),
     Tick(f32),
     Reply { id: u64, reply: Reply },
 }
@@ -355,7 +355,7 @@ impl Setup {
         }
     }
 
-    fn nav(&mut self, n: glass_bench_core::focus::Nav) -> Vec<Effect> {
+    fn nav(&mut self, n: glasswork_core::focus::Nav) -> Vec<Effect> {
         if let Some(kb) = self.wifi_keyboard_mut() {
             kb.navigate(n);
             return Vec::new();
@@ -370,15 +370,15 @@ impl Setup {
         let last = rows as i32 - 1;
         let cur = self.selected() as i32;
         let to = match n {
-            glass_bench_core::focus::Nav::Tab(true) => cur + 1,
-            glass_bench_core::focus::Nav::Tab(false) => cur - 1,
-            glass_bench_core::focus::Nav::Jump(glass_bench_core::focus::Jump::First) => 0,
-            glass_bench_core::focus::Nav::Jump(glass_bench_core::focus::Jump::Last) => last,
-            glass_bench_core::focus::Nav::Jump(glass_bench_core::focus::Jump::PageDown) => cur + 3,
-            glass_bench_core::focus::Nav::Jump(glass_bench_core::focus::Jump::PageUp) => cur - 3,
-            glass_bench_core::focus::Nav::Jump(glass_bench_core::focus::Jump::RowStart) => 0,
-            glass_bench_core::focus::Nav::Jump(glass_bench_core::focus::Jump::RowEnd) => last,
-            glass_bench_core::focus::Nav::Point(r, _) => r as i32,
+            glasswork_core::focus::Nav::Tab(true) => cur + 1,
+            glasswork_core::focus::Nav::Tab(false) => cur - 1,
+            glasswork_core::focus::Nav::Jump(glasswork_core::focus::Jump::First) => 0,
+            glasswork_core::focus::Nav::Jump(glasswork_core::focus::Jump::Last) => last,
+            glasswork_core::focus::Nav::Jump(glasswork_core::focus::Jump::PageDown) => cur + 3,
+            glasswork_core::focus::Nav::Jump(glasswork_core::focus::Jump::PageUp) => cur - 3,
+            glasswork_core::focus::Nav::Jump(glasswork_core::focus::Jump::RowStart) => 0,
+            glasswork_core::focus::Nav::Jump(glasswork_core::focus::Jump::RowEnd) => last,
+            glasswork_core::focus::Nav::Point(r, _) => r as i32,
         };
         if let Some(s) = self.selected_mut() {
             *s = to.clamp(0, last) as usize;

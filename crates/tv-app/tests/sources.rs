@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 use tv_core::registry::{Config, MemoryCredentials};
 use tv_core::sources::Book;

@@ -225,7 +225,7 @@ fn main() -> anyhow::Result<()> {
         }
     };
     if options.as_ref().is_some_and(|o| o.passes) {
-        glass_bench_render::request_gpu_timestamps(true);
+        glasswork_render::request_gpu_timestamps(true);
     }
     let result = match options {
         Some(o) if o.headless => tv_app::bench::run::headless_bench(o).map_err(anyhow::Error::msg),

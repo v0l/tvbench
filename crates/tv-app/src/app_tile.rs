@@ -1,5 +1,5 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
 use tv_core::apps::{AppEntry, Verdict};
 use tv_core::media::fnv;
 
@@ -7,7 +7,7 @@ use crate::art;
 use crate::stage::Stage;
 use crate::theme::Hue;
 use crate::ui;
-use glass_bench_ui::CardLook;
+use glasswork_ui::CardLook;
 
 pub fn chip_text(app: &AppEntry) -> String {
     if app.needs_widevine {
@@ -23,7 +23,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, app: &AppEntry, rect: Rect, mut lo
     let blocked = !app.launchable();
     let (from, to) = art::placeholder_colors(fnv(&app.id));
     let tag = chip_text(app);
-    let card = glass_bench_ui::CardArt {
+    let card = glasswork_ui::CardArt {
         title: &app.name,
         from,
         to,
@@ -40,7 +40,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, app: &AppEntry, rect: Rect, mut lo
         look.dim = 0.0;
     }
     let clock = st.clock;
-    glass_bench_ui::card(
+    glasswork_ui::card(
         &mut st.r,
         p,
         &ui::skin(),

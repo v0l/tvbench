@@ -19,7 +19,7 @@ fn set(text: &str) -> bool {
 }
 
 fn primary() -> Option<String> {
-    use glass_bench::clipboard::{Clipboard, Selection};
+    use glasswork::clipboard::{Clipboard, Selection};
     with(|board| {
         Clipboard::read(board, Selection::Primary)
             .inspect_err(|e| log::warn!("no primary selection to paste: {e:#}"))

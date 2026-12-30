@@ -1,6 +1,6 @@
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_render::Painter;
-use glass_bench_ui::{ChipState, chip as chip_part, chip_ink, level_bar};
+use glasswork_core::geom::{Color, Rect};
+use glasswork_render::Painter;
+use glasswork_ui::{ChipState, chip as chip_part, chip_ink, level_bar};
 
 use crate::layout::{Layout, PhoneScreen};
 use crate::overlay::{Chip, Focus, Menu};
@@ -42,7 +42,7 @@ const PHONE_TABS: TabStyle = TabStyle {
     below: 8.0,
 };
 
-fn seek_skin() -> glass_bench_ui::Skin {
+fn seek_skin() -> glasswork_ui::Skin {
     let mut skin = ui::skin();
     let t = &mut skin.theme.transport;
     t.mark_w = 2.0;
@@ -224,17 +224,17 @@ pub fn paint(
                     &[
                         crate::overlay_cards::CardLine::new(
                             &head,
-                            glass_bench_widgets::Role::Body,
+                            glasswork_widgets::Role::Body,
                             1,
                         ),
                         crate::overlay_cards::CardLine::new(
                             &n.title,
-                            glass_bench_widgets::Role::Title,
+                            glasswork_widgets::Role::Title,
                             2,
                         ),
                         crate::overlay_cards::CardLine::new(
                             "Tap to play now. Swipe back to stay here.",
-                            glass_bench_widgets::Role::Hint,
+                            glasswork_widgets::Role::Hint,
                             1,
                         ),
                     ],
@@ -290,7 +290,7 @@ pub fn paint(
             let c = chip_ink(&skin, state);
             let speed = speed_text(v.speed);
             let (which, text) = icon_for(*chip, v, &speed);
-            glass_bench_ui::icon(p, *rect, which, text, skin.theme.type_scale.bold, c);
+            glasswork_ui::icon(p, *rect, which, text, skin.theme.type_scale.bold, c);
             if *chip == Chip::Volume && focus_chip == Some(i) {
                 let track = Rect::new(rect.x + 12.0, rect.bottom() - 10.0, rect.w - 24.0, 4.0);
                 let level = if v.muted {
@@ -324,19 +324,19 @@ pub fn paint(
         let (x, w) = inner(phone);
         let mut lines = vec![crate::overlay_cards::CardLine::new(
             &s.title,
-            glass_bench_widgets::Role::Title,
+            glasswork_widgets::Role::Title,
             2,
         )];
         if let Some(line) = v.episode_line {
             lines.push(crate::overlay_cards::CardLine::new(
                 line,
-                glass_bench_widgets::Role::Body,
+                glasswork_widgets::Role::Body,
                 1,
             ));
         }
         lines.push(crate::overlay_cards::CardLine::new(
             text,
-            glass_bench_widgets::Role::Body,
+            glasswork_widgets::Role::Body,
             6,
         ));
         st.cards.fitted_card_look(

@@ -1,5 +1,5 @@
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_render::Painter;
+use glasswork_core::geom::{Color, Rect};
+use glasswork_render::Painter;
 use tv_core::epg::{Block, BlockKind, EpgChannel, EpgEvent, EpgModel};
 use tv_core::media::SignalReading;
 
@@ -114,10 +114,10 @@ pub fn show_logo(st: &mut Stage, p: &mut Painter, r: Rect, c: &EpgChannel) {
     let src = crate::images::ImageSource::Url(url.clone());
     st.tex.want(src.clone(), LOGO_SIZE);
     if let Some(ready) = st.tex.get(&src, LOGO_SIZE) {
-        glass_bench_ui::channel_logo(
+        glasswork_ui::channel_logo(
             p,
             r,
-            &glass_bench_ui::ChannelLogo {
+            &glasswork_ui::ChannelLogo {
                 tex: ready.tex,
                 size: ready.size,
                 fade: ready.fade,

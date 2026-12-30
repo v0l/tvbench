@@ -1,4 +1,4 @@
-use glass_bench_render::Quality;
+use glasswork_render::Quality;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pref {

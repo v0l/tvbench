@@ -1,5 +1,5 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
 use tv_app::live_rows::{LiveRows, Window};
 use tv_app::stage::Stage;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
@@ -119,7 +119,7 @@ fn render(st: &mut Stage, p: &Painter) -> Vec<u8> {
 #[test]
 fn a_partly_clipped_row_never_paints_outside_the_list_area() {
     use std::sync::Arc;
-    let gpu = Arc::new(glass_bench_render::Gpu::headless().unwrap());
+    let gpu = Arc::new(glasswork_render::Gpu::headless().unwrap());
     let mut st = Stage::with_gpu(gpu).unwrap();
     let m = model();
     let a = area();

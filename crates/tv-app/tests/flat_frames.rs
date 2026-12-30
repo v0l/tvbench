@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::images::{DiskCache, Fetcher, ImageSource};
 use tv_app::stage::Stage;

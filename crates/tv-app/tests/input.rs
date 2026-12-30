@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::input::{Button, Device, Event, Ime, KeyName, Mods, Point, TouchPhase};
-use glass_bench_render::Gpu;
+use glasswork_core::input::{Button, Device, Event, Ime, KeyName, Mods, Point, TouchPhase};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 
@@ -438,7 +438,7 @@ fn a_tap_selects_and_a_drag_scrolls_on_touch() {
     });
     assert_eq!(a.details_open(), 1);
     assert_eq!(a.device(), Device::Touch);
-    a.press(glass_bench_core::focus::Key::Back);
+    a.press(glasswork_core::focus::Key::Back);
     for _ in 0..60 {
         a.settle(0.05);
         frame(&mut a, &mut st, w, h);

@@ -243,7 +243,7 @@ pub fn neighbour(list: &[LiveEntry], current: &MediaId, step: i32) -> Option<usi
 }
 
 pub fn meter_bars(percent: u8) -> usize {
-    glass_bench_widgets::tree::meter_lit(f32::from(percent) / 100.0)
+    glasswork_widgets::tree::meter_lit(f32::from(percent) / 100.0)
 }
 
 pub fn reading_text(r: &SignalReading) -> String {

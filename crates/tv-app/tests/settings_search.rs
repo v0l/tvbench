@@ -1,4 +1,4 @@
-use glass_bench_core::input::Event;
+use glasswork_core::input::Event;
 use tv_app::app::App;
 use tv_app::settings_registry::CategoryId;
 use tv_app::settings_rows;

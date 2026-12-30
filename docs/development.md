@@ -7,7 +7,7 @@ A Debian (Raspberry Pi OS Lite) image: the Pi kernel, a systemd service that sta
 ## Crates
 
 - `crates/tv-core`: media model, provider traits, focus engine. No GPU code.
-- `glass_bench_render` (the glass_bench repository): the wgpu 2D renderer. Windowed and offscreen share one code path.
+- `glasswork_render` (the glasswork repository): the wgpu 2D renderer. Windowed and offscreen share one code path.
 - `crates/tv-app`: the `tvbench` binary and the screenshot tools (`layoutshots`, `appshots`, `setupshots`, `readmeshots`).
 - `crates/tv-providers`: Jellyfin, Emby, LocalFolder, radio, DLNA and the out of process provider adapter.
 - `crates/tv-remote`: the phone remote service and its web page.

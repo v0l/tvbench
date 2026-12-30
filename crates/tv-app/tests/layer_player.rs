@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use hwmedia::fake::{FakeBackend, Script};
 use hwmedia::{
     Capabilities, ClockOwner, Codec, CodecCaps, Direction, Implementation, Media, OutputModes,

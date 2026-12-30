@@ -24,7 +24,7 @@ impl LibraryView {
         }
         let drift = ui::ambient_drift(st, self.t, reduced);
         self.backdrop.paint(st, p, full, drift);
-        glass_bench_ui::dimmed_backdrop(p, &ui::skin(), full, 0.9, 0.62);
+        glasswork_ui::dimmed_backdrop(p, &ui::skin(), full, 0.9, 0.62);
 
         self.hits.begin();
         ui::clock(p, &st.wall, &lay);
@@ -43,19 +43,19 @@ impl LibraryView {
             let on = i == self.filter_index();
             p.push_scale_about(rect.x + rect.w * 0.5, rect.y + 28.0, 1.0 + 0.08 * fa);
             if fa > 0.02 {
-                ui::look().glow(p, rect, 28.0, 30.0, glass_bench_ui::Tone::Paper, 0.3 * fa);
+                ui::look().glow(p, rect, 28.0, 30.0, glasswork_ui::Tone::Paper, 0.3 * fa);
             }
             if on {
                 let look = skin.theme.selected_look(0.20);
-                glass_bench_ui::selected_fill(p, &skin, rect, 28.0, look, 1.0 - fa);
+                glasswork_ui::selected_fill(p, &skin, rect, 28.0, look, 1.0 - fa);
             }
-            glass_bench_ui::pill_focus(p, &skin, rect, 28.0, amount, 0.08, 0.0);
+            glasswork_ui::pill_focus(p, &skin, rect, 28.0, amount, 0.08, 0.0);
             let c = paper(if on { 1.0 } else { 0.75 }).mix(ink(), fa);
-            let label_style = glass_bench_ui::ColoredText {
+            let label_style = glasswork_ui::ColoredText {
                 width: Some(tw + 4.0),
-                ..glass_bench_ui::ColoredText::new(28.0, 700, c)
+                ..glasswork_ui::ColoredText::new(28.0, 700, c)
             };
-            glass_bench_ui::colored_text(p, (rect.x + 28.0, rect.y + 12.0), label, label_style);
+            glasswork_ui::colored_text(p, (rect.x + 28.0, rect.y + 12.0), label, label_style);
             p.pop_transform();
             x += rect.w + 14.0;
         }
@@ -69,7 +69,7 @@ impl LibraryView {
         );
 
         if self.loading {
-            glass_bench_ui::skeleton_row(
+            glasswork_ui::skeleton_row(
                 p,
                 &ui::skin(),
                 x0,
@@ -107,7 +107,7 @@ impl LibraryView {
                 continue;
             }
             let delay = motion_delay(r, c);
-            let a = glass_bench_core::motion::curve::FADE_IN.at((self.appear - delay) / 0.3);
+            let a = glasswork_core::motion::curve::FADE_IN.at((self.appear - delay) / 0.3);
             let lift = (1.0 - a) * 36.0;
             p.push_alpha(a);
             p.push_translate(0.0, lift);

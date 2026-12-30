@@ -1,7 +1,7 @@
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_render::Painter;
-use glass_bench_widgets::look::glass_stack;
-use glass_bench_widgets::{Align, Id, Mark, Query, Responses, Role, Space, SurfaceStyle, Tree};
+use glasswork_core::geom::{Color, Rect};
+use glasswork_render::Painter;
+use glasswork_widgets::look::glass_stack;
+use glasswork_widgets::{Align, Id, Mark, Query, Responses, Role, Space, SurfaceStyle, Tree};
 
 use crate::page_head::rgb;
 use crate::pane::Pane;

@@ -1,5 +1,5 @@
 use crate::colour::ColourInfo;
-use glass_bench_core::Transfer;
+use glasswork_core::Transfer;
 
 pub const HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ: u64 = 600_000_000;
 

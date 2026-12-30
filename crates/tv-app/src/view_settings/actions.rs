@@ -1,5 +1,5 @@
-use glass_bench_core::settings::Value;
-use glass_bench_widgets::settings::SettingsChange;
+use glasswork_core::settings::Value;
+use glasswork_widgets::settings::SettingsChange;
 use tv_core::audio::settings::CHANNEL_CHOICES;
 
 use crate::app::Env;
@@ -62,7 +62,7 @@ impl SettingsView {
         let Some(row) = self.provider_ids.iter().position(|p| p == id) else {
             return Outcome::None;
         };
-        self.select_source(glass_bench_core::focus::Focus { row, col })
+        self.select_source(glasswork_core::focus::Focus { row, col })
     }
 
     fn run(&mut self, path: &str, env: &mut Env) -> Outcome {

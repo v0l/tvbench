@@ -16,7 +16,7 @@ fn fixtures() -> Option<PathBuf> {
     cuts.is_dir().then_some(cuts)
 }
 
-fn open_gpu() -> glass_bench_render::Gpu {
+fn open_gpu() -> glasswork_render::Gpu {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
@@ -29,7 +29,7 @@ fn open_gpu() -> glass_bench_render::Gpu {
             masked: wgpu::Features::empty(),
         },
     )
-    .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+    .map(|(adapter, device, queue)| glasswork_render::Gpu {
         instance,
         adapter,
         device,
@@ -201,7 +201,7 @@ fn an_hls_rendition_plays() {
         let stage = Stage::new().unwrap();
         stage.r.gpu.clone()
     };
-    let mut p = tv_app::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
+    let mut p = tv_app::lumina_player::LuminaPlayer::new(gpu, glasswork_render::SCENE_FORMAT);
     use lumina_video_core::player_api::PlayerEvent;
     use tv_app::player::Player;
     p.start(&format!("file://{}", playlist.display()), 0)

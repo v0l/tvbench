@@ -9,7 +9,7 @@ pub struct Options {
     pub play_secs: Option<f32>,
     pub fixed_dt: Option<f32>,
     pub refresh_hz: Option<f32>,
-    pub quality: Option<glass_bench_render::Quality>,
+    pub quality: Option<glasswork_render::Quality>,
     pub size: Option<(u32, u32)>,
     pub headless: bool,
     pub passes: bool,
@@ -24,11 +24,11 @@ fn parse_size(v: &str) -> Option<(u32, u32)> {
     ))
 }
 
-fn parse_quality(v: &str) -> Option<glass_bench_render::Quality> {
+fn parse_quality(v: &str) -> Option<glasswork_render::Quality> {
     match v {
-        "low" => Some(glass_bench_render::Quality::Low),
-        "medium" => Some(glass_bench_render::Quality::Medium),
-        "high" => Some(glass_bench_render::Quality::High),
+        "low" => Some(glasswork_render::Quality::Low),
+        "medium" => Some(glasswork_render::Quality::Medium),
+        "high" => Some(glasswork_render::Quality::High),
         _ => None,
     }
 }

@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell, RefMut};
 
-use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
+use glasswork_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
 
 #[derive(Clone, Debug)]
 pub struct ListScroll {
@@ -71,7 +71,7 @@ impl ListScroll {
         reduced: bool,
     ) -> f32 {
         let target = span.map_or(0.0, |(start, size)| {
-            glass_bench_core::scroll::ScrollTarget::new(crate::ui::scroll_anchor()).offset_for(
+            glasswork_core::scroll::ScrollTarget::new(crate::ui::scroll_anchor()).offset_for(
                 start,
                 size.min(view),
                 content,
@@ -91,7 +91,7 @@ impl ListScroll {
         s.set_extent(content, view);
         match span {
             Some((start, size)) => {
-                s.focus_item(start, size, glass_bench_core::scroll::FocusVia::Tap);
+                s.focus_item(start, size, glasswork_core::scroll::FocusVia::Tap);
             }
             None => {
                 let end = s.max();

@@ -1,9 +1,9 @@
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_render::Painter;
-use glass_bench_ui::Icon;
-use glass_bench_widgets::{Query, Responses, Tree};
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::scroll::FocusVia;
+use glasswork_render::Painter;
+use glasswork_ui::Icon;
+use glasswork_widgets::{Query, Responses, Tree};
 use tv_core::media::MediaItem;
 
 use super::model::item;
@@ -201,7 +201,7 @@ impl HomeView {
                 if let Some(&(cell, r)) = targets.iter().find(|(c, _)| focus == Some(*c))
                     && matches!(cell, Cell::Details | Cell::Item(..))
                 {
-                    glass_bench_ui::focus_ring(p, &skin, r, CARD_RADIUS, 1.0);
+                    glasswork_ui::focus_ring(p, &skin, r, CARD_RADIUS, 1.0);
                 }
                 if let Some(&(_, r)) = targets.iter().find(|(c, _)| *c == Cell::Search) {
                     let ink = if focus == Some(Cell::Search) {
@@ -209,7 +209,7 @@ impl HomeView {
                     } else {
                         ui::paper(0.92)
                     };
-                    glass_bench_ui::icon_fit(p, r.inflate(-14.0), search_icon(), ink);
+                    glasswork_ui::icon_fit(p, r.inflate(-14.0), search_icon(), ink);
                 }
             },
         );

@@ -23,7 +23,7 @@ impl Surface for DetailsView {
         true
     }
 
-    fn navigate(&mut self, n: glass_bench_core::focus::Nav) -> bool {
+    fn navigate(&mut self, n: glasswork_core::focus::Nav) -> bool {
         if self.closing {
             return false;
         }

@@ -1,4 +1,4 @@
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use lumina_video_core::metrics::feed::FeedReading;
 use lumina_video_core::player_api::PipelineReading;
 use std::time::Instant;

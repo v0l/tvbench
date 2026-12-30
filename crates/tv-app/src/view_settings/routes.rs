@@ -1,17 +1,17 @@
-use glass_bench_core::focus::{FocusGrid, Key, Nav};
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_widgets::settings::Page;
+use glasswork_core::focus::{FocusGrid, Key, Nav};
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_widgets::settings::Page;
 
 use crate::app::Env;
 use crate::layout::Layout;
 use crate::page::{Deferred, PageIo, PageSurface};
 use crate::settings_registry::CategoryId;
 use crate::view_home::Outcome;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{Hits, Reaction, Surface};
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_core::scroll::Scroller;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::Point;
+use glasswork_core::router::{Hits, Reaction, Surface};
+use glasswork_core::scroll::FocusVia;
+use glasswork_core::scroll::Scroller;
 
 use super::{Level, SettingsView, TOP, UNIT};
 

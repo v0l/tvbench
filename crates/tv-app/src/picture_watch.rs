@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use glass_bench_core::geom::Rect;
-use glass_bench_render::{Gpu, Painter, Renderer, SCENE_FORMAT};
+use glasswork_core::geom::Rect;
+use glasswork_render::{Gpu, Painter, Renderer, SCENE_FORMAT};
 
 use crate::lumina_player::LuminaLayer;
 use crate::surface_plan::SurfacePlan;

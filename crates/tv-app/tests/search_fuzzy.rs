@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::data::Data;
 use tv_app::scenes::violations;
@@ -225,7 +225,7 @@ fn the_emphasised_span_does_not_move_the_layout() {
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
             let path = std::path::Path::new(dir).join(format!("search_rte_{w}x{h}.png"));
-            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

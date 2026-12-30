@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::{Destination, Region};
 use tv_app::stage::Stage;
@@ -298,14 +298,14 @@ fn returning_from_details_restores_the_exact_card() {
 
 #[test]
 fn tapping_a_tab_focuses_the_menu_and_tapping_a_card_returns_to_content() {
-    use glass_bench_core::input::{Button, Event};
+    use glasswork_core::input::{Button, Event};
     let (w, h) = (1920.0, 1080.0);
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut a = app_on(Destination::Home);
     st.begin_frame(1.0 / 60.0);
     let _ = a.paint(&mut st, w, h);
     let tab = a.menu_center(Destination::Movies.index()).unwrap();
-    let click = |a: &mut App, p: glass_bench_core::input::Point| {
+    let click = |a: &mut App, p: glasswork_core::input::Point| {
         a.input(Event::PointerMoved(p));
         a.input(Event::PointerButton {
             button: Button::Left,

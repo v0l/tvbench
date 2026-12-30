@@ -1,6 +1,6 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_core::motion::Tween;
-use glass_bench_render::{Painter, TextAlign};
+use glasswork_core::geom::Rect;
+use glasswork_core::motion::Tween;
+use glasswork_render::{Painter, TextAlign};
 use tv_core::media::MediaItem;
 
 use crate::layout::Layout;
@@ -24,7 +24,7 @@ impl Screensaver {
         fade_in.retarget(
             1.0,
             if reduced { 0.0 } else { 1.2 },
-            glass_bench_core::motion::Ease::OutQuad,
+            glasswork_core::motion::Ease::OutQuad,
         );
         Screensaver {
             items,
@@ -72,8 +72,8 @@ impl Screensaver {
         let drift = ui::drift_for(self.t, reduced);
         self.backdrop.paint(st, p, full, drift);
         let sk = ui::skin();
-        glass_bench_ui::dimmed_backdrop(p, &sk, full, 0.55, 0.42);
-        glass_bench_ui::fade_to_ink(
+        glasswork_ui::dimmed_backdrop(p, &sk, full, 0.55, 0.42);
+        glasswork_ui::fade_to_ink(
             p,
             &sk,
             Rect::new(0.0, lay.h - 440.0, lay.w, 440.0),
@@ -84,7 +84,7 @@ impl Screensaver {
         p.push_alpha(a);
         let tx = lay.col_x();
         let tw = lay.col_w();
-        let line = |size, weight, alpha, width, align| glass_bench_ui::ThemedText {
+        let line = |size, weight, alpha, width, align| glasswork_ui::ThemedText {
             size,
             weight,
             alpha,
@@ -92,21 +92,21 @@ impl Screensaver {
             lines: 1,
             align,
         };
-        glass_bench_ui::themed_text(
+        glasswork_ui::themed_text(
             p,
             &sk,
             (tx, lay.h - 220.0),
             &item.title,
             line(72.0, 700, 1.0, tw, TextAlign::Left),
         );
-        glass_bench_ui::themed_text(
+        glasswork_ui::themed_text(
             p,
             &sk,
             (tx, lay.h - 130.0),
             &ui::tag_for(&item).unwrap_or_default(),
             line(30.0, 500, 0.7, 900.0, TextAlign::Left),
         );
-        glass_bench_ui::themed_text(
+        glasswork_ui::themed_text(
             p,
             &sk,
             (lay.right() - 400.0, 90.0),

@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::setup_boot;
 use tv_app::stage::Stage;

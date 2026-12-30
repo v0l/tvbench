@@ -10,7 +10,7 @@ mod imp {
     use drm::Device as _;
     use drm::buffer::DrmFourcc;
     use drm::control::Device as ControlDevice;
-    use glass_bench_render::Gpu;
+    use glasswork_render::Gpu;
     use tv_app::app::App;
     use tv_app::kms_scanout::{copy_rows, padded_stride};
     use tv_app::stage::Stage;

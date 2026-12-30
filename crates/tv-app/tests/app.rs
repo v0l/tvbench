@@ -1,4 +1,4 @@
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 use tv_app::view_details::POSTER;
 
@@ -137,10 +137,7 @@ fn settings_toggle_reduced_motion_and_quality() {
     assert_eq!(a.screen_name(), "settings");
     a.go_to_settings_row(tv_app::view_settings::Pref::Quality);
     a.press(Key::Select);
-    assert_eq!(
-        a.env.settings.quality,
-        Some(glass_bench_render::Quality::Low)
-    );
+    assert_eq!(a.env.settings.quality, Some(glasswork_render::Quality::Low));
     a.go_to_settings_row(tv_app::view_settings::Pref::ReducedMotion);
     a.press(Key::Select);
     assert!(a.env.settings.reduced);
@@ -157,17 +154,17 @@ fn frames(a: &mut App, n: u32, ms: f32) {
 fn quality_ladder_steps_down_when_frames_are_late_and_stays_when_pinned() {
     let mut a = app();
     frames(&mut a, 200, 8.0);
-    assert_eq!(a.quality(), glass_bench_render::Quality::High);
+    assert_eq!(a.quality(), glasswork_render::Quality::High);
     frames(&mut a, 30, 25.0);
-    assert_eq!(a.quality(), glass_bench_render::Quality::Medium);
+    assert_eq!(a.quality(), glasswork_render::Quality::Medium);
     assert_eq!(
         a.quality().msaa_samples(),
-        glass_bench_render::Quality::High.msaa_samples()
+        glasswork_render::Quality::High.msaa_samples()
     );
     let mut b = app();
-    b.env.settings.quality = Some(glass_bench_render::Quality::High);
+    b.env.settings.quality = Some(glasswork_render::Quality::High);
     frames(&mut b, 400, 80.0);
-    assert_eq!(b.quality(), glass_bench_render::Quality::High);
+    assert_eq!(b.quality(), glasswork_render::Quality::High);
 }
 
 #[test]
@@ -176,11 +173,11 @@ fn a_resize_or_screen_change_holds_the_ladder_and_good_frames_step_back_up() {
     frames(&mut a, 200, 8.0);
     a.open_tab(tv_app::nav::Destination::Settings.index());
     frames(&mut a, 10, 80.0);
-    assert_eq!(a.quality(), glass_bench_render::Quality::High);
+    assert_eq!(a.quality(), glasswork_render::Quality::High);
     frames(&mut a, 25, 25.0);
-    assert_eq!(a.quality(), glass_bench_render::Quality::Medium);
+    assert_eq!(a.quality(), glasswork_render::Quality::Medium);
     frames(&mut a, 4000, 8.0);
-    assert_eq!(a.quality(), glass_bench_render::Quality::High);
+    assert_eq!(a.quality(), glasswork_render::Quality::High);
     assert_eq!(a.env.ladder.stepped_up, 1);
 }
 

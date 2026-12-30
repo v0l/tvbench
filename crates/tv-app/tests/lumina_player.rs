@@ -3,7 +3,7 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use glass_bench_render::{Gpu, SCENE_FORMAT};
+use glasswork_render::{Gpu, SCENE_FORMAT};
 use lumina_video_core::player_api::{Aspect, PlayerEvent};
 use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::Player;
@@ -24,7 +24,7 @@ fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
             masked: wgpu::Features::empty(),
         },
     )
-    .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+    .map(|(adapter, device, queue)| glasswork_render::Gpu {
         instance,
         adapter,
         device,
@@ -116,7 +116,7 @@ fn lumina_player_plays_a_real_file_and_reports_tracks_and_chapters() {
     lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let layer = p.layer();
-    assert!(!glass_bench_render::VideoLayer::active(&layer));
+    assert!(!glasswork_render::VideoLayer::active(&layer));
     p.start(&format!("file://{}", video.display()), 0).unwrap();
     assert!(p.is_running());
 
@@ -132,7 +132,7 @@ fn lumina_player_plays_a_real_file_and_reports_tracks_and_chapters() {
             .any(|e| matches!(e, PlayerEvent::Duration(d) if (*d - 8.0).abs() < 0.3))
     );
     assert_eq!(p.frame_size(), Some((320, 240)));
-    assert!(glass_bench_render::VideoLayer::active(&layer));
+    assert!(glasswork_render::VideoLayer::active(&layer));
 
     p.set_subtitle(Some(1));
     let mut text = None;
@@ -162,7 +162,7 @@ fn lumina_player_plays_a_real_file_and_reports_tracks_and_chapters() {
     p.set_muted(true);
     p.stop();
     assert!(!p.is_running());
-    assert!(!glass_bench_render::VideoLayer::active(&layer));
+    assert!(!glasswork_render::VideoLayer::active(&layer));
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -543,7 +543,7 @@ fn a_gpu_without_sixteen_bit_textures_plays_a_ten_bit_file_without_validation_er
             masked: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
         },
     )
-    .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+    .map(|(adapter, device, queue)| glasswork_render::Gpu {
         instance,
         adapter,
         device,
@@ -586,7 +586,7 @@ fn a_gpu_validation_error_ends_the_playback_with_a_shown_failure() {
             masked: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
         },
     )
-    .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+    .map(|(adapter, device, queue)| glasswork_render::Gpu {
         instance,
         adapter,
         device,

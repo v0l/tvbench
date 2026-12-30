@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Event, Point};
-use glass_bench_render::Gpu;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Event, Point};
+use glasswork_render::Gpu;
 use lumina_video_core::player_api::{ChapterMark, PlayerEvent, Track};
 use tv_app::app::App;
 use tv_app::overlay::{Focus, Menu};

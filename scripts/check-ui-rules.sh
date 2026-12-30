@@ -25,7 +25,7 @@ mapfile -t all_files < <(find "$src" -name '*.rs' | sort)
 
 rule no-egui '(^|[^_a-z])egui(::|_)' "${all_files[@]}"
 mapfile -t plain_view_files < <(printf '%s\n' "${view_files[@]}" | grep -v "^$src/view_settings/")
-rule no-winit-in-views 'winit::|tv_core::input::Event|glass_bench_core::input::Event' "${plain_view_files[@]}"
+rule no-winit-in-views 'winit::|tv_core::input::Event|glasswork_core::input::Event' "${plain_view_files[@]}"
 rule no-private-toast 'struct Toast\b' "${all_files[@]}"
 rule no-private-cardlook 'struct CardLook\b' "${all_files[@]}"
 rule no-hit-test-in-views '\.contains\((at|x|px|pos|pointer)' "${view_files[@]}"
@@ -76,7 +76,7 @@ direct_painters=$(printf '%s\n' "${all_files[@]}" | xargs awk '
     END { for (k in calls) print k }' | sed "s#^$src/##" | sort)
 direct_count=$(grep -c . <<<"$direct_painters")
 if [ "$direct_count" -gt "$direct_paint_ceiling" ]; then
-    bad direct-paint "$direct_count functions draw with Painter primitives (fill, text, glow, ring, image, radial, line, shadow), ceiling $direct_paint_ceiling; build them from glass_bench_widgets or add the part to glass_bench. Found: $(tr '\n' ',' <<<"$direct_painters")"
+    bad direct-paint "$direct_count functions draw with Painter primitives (fill, text, glow, ring, image, radial, line, shadow), ceiling $direct_paint_ceiling; build them from glasswork_widgets or add the part to glasswork. Found: $(tr '\n' ',' <<<"$direct_painters")"
 fi
 
 [ "$fail" = 0 ] && echo "check-ui-rules: ok"

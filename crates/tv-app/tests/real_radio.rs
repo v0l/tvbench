@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::Player;
@@ -40,7 +40,7 @@ fn play_real(name: &str, gpu: Arc<Gpu>, addr: &str, dir: &std::path::Path) {
     assert!(streams[0].audio_only);
     println!("REAL {name}: {}", streams[0].url);
     lumina_video_core::audio_output::set_null_output(true);
-    let mut p = LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
+    let mut p = LuminaPlayer::new(gpu, glasswork_render::SCENE_FORMAT);
     p.start_audio_only(&streams[0].url, 0).unwrap();
     let t = Instant::now();
     let mut first = None;

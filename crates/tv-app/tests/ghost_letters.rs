@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Gpu;
+use glasswork_core::geom::Rect;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::media::{MediaId, MediaItem, MediaKind};
@@ -12,7 +12,7 @@ fn item() -> MediaItem {
     m
 }
 
-fn count_text(p: &glass_bench_render::Painter, needle: &str) -> usize {
+fn count_text(p: &glasswork_render::Painter, needle: &str) -> usize {
     p.text_runs()
         .iter()
         .filter(|t| t.as_str() == needle)
@@ -31,7 +31,7 @@ fn the_placeholder_letter_is_gone_once_the_poster_has_faded_in() {
     tv_wait::until("the letter to leave the loaded poster", || {
         i += 1;
         st.begin_frame(1.0 / 60.0);
-        let mut p = glass_bench_render::Painter::new(960.0, 540.0);
+        let mut p = glasswork_render::Painter::new(960.0, 540.0);
         tv_app::ui::card(&mut st, &mut p, &m, rect, tv_app::ui::card_look(0.0));
         let letters = count_text(&p, "Z");
         if i == 1 {

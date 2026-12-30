@@ -1,9 +1,9 @@
-use glass_bench_core::Rect;
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{Surface, Target};
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_core::settings::{Category, Row, SettingsModel};
-use glass_bench_widgets::settings::{PITCH_DP, row_id};
+use glasswork_core::Rect;
+use glasswork_core::input::Point;
+use glasswork_core::router::{Surface, Target};
+use glasswork_core::scroll::FocusVia;
+use glasswork_core::settings::{Category, Row, SettingsModel};
+use glasswork_widgets::settings::{PITCH_DP, row_id};
 
 use super::SettingsView;
 use crate::app::App;

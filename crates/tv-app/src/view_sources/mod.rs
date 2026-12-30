@@ -7,11 +7,11 @@ pub use phone::Cell;
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use glass_bench_core::focus::{Focus, Key, Nav};
-use glass_bench_core::geom::Rect;
-use glass_bench_core::motion::{Spring, Tween, curve, spring_cfg, time};
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_render::Painter;
+use glasswork_core::focus::{Focus, Key, Nav};
+use glasswork_core::geom::Rect;
+use glasswork_core::motion::{Spring, Tween, curve, spring_cfg, time};
+use glasswork_core::scroll::FocusVia;
+use glasswork_render::Painter;
 use tv_core::registry::Registry;
 use tv_core::sources::editor::{
     Editor, Effect, Event, Mode, Outcome, Reply, Stage, TestState, run_effect,
@@ -22,7 +22,7 @@ use crate::app::Env;
 use crate::osk;
 use crate::stage::Stage as Canvas;
 use crate::ui::{self, ink, txt};
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 use crate::flow_list::{FlowRow, ROW_PITCH};
 use crate::page_head;
@@ -164,7 +164,7 @@ impl SourceFlow {
         self.editor.keyboard().is_some()
     }
 
-    pub fn field(&self) -> Option<&glass_bench_core::text_field::TextField> {
+    pub fn field(&self) -> Option<&glasswork_core::text_field::TextField> {
         self.editor.keyboard().map(|k| &k.field)
     }
 

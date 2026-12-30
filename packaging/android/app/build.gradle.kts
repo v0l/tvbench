@@ -67,7 +67,7 @@ android {
         getByName("main") {
             jniLibs.srcDirs("src/main/jniLibs")
             res.srcDirs("../res")
-            java.srcDirs("src/main/java", System.getenv("GLASS_BENCH_ANDROID_DIR") ?: "src/main/java")
+            java.srcDirs("src/main/java", System.getenv("GLASSWORK_ANDROID_DIR") ?: "src/main/java")
         }
     }
 

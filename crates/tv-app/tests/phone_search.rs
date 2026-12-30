@@ -1,12 +1,12 @@
 #[path = "common/phone.rs"]
 mod phone;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Event, Ime, TouchPhase};
-use glass_bench_core::scale::MIN_TOUCH_DP;
-use glass_bench_core::text_field::TextState;
-use glass_bench_core::text_focus::KeyboardHint;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Event, Ime, TouchPhase};
+use glasswork_core::scale::MIN_TOUCH_DP;
+use glasswork_core::text_field::TextState;
+use glasswork_core::text_focus::KeyboardHint;
 use phone::{PHONES, Phone};
 use tv_app::nav::Destination;
 use tv_app::scenes::violations;
@@ -310,7 +310,7 @@ fn the_focused_field_and_card_have_a_visible_focus_state() {
     let k = PHONES[0].2;
     let (fx, fy) = (f.x * k, f.y * k);
     let ring = painter.items.iter().any(|i| match i {
-        glass_bench_render::Item::Quad(q, _) if q.misc[2] == glass_bench_paint::KIND_RING => {
+        glasswork_render::Item::Quad(q, _) if q.misc[2] == glasswork_paint::KIND_RING => {
             q.rect[0] <= fx && q.rect[1] <= fy && q.rect[0] + q.rect[2] >= fx + f.w * k
         }
         _ => false,
@@ -377,8 +377,8 @@ fn the_field_state_sent_to_the_keyboard_follows_our_own_edits() {
 
 #[test]
 fn the_focused_field_is_visible_to_the_contrast_audit() {
-    use glass_bench_check::{Screen, audit_states};
-    use glass_bench_core::Scale;
+    use glasswork_check::{Screen, audit_states};
+    use glasswork_core::Scale;
     let mut p = open(PHONES[0]);
     search(&mut p, "Shelf");
     p.wait_art();

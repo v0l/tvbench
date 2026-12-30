@@ -2,8 +2,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use glass_bench_core::input::{Event, Ime, KeyName, Mods};
-use glass_bench_render::Gpu;
+use glasswork_core::input::{Event, Ime, KeyName, Mods};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::device_input::{
     EventSource, InputRouter, Owner, OwnerFacts, devices_wanted, keyboard_owner,

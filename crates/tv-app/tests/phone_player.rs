@@ -1,10 +1,10 @@
 #[path = "common/phone.rs"]
 mod phone;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::TouchPhase;
-use glass_bench_core::scale::MIN_TOUCH_DP;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::TouchPhase;
+use glasswork_core::scale::MIN_TOUCH_DP;
 use phone::{PHONES, Phone};
 use tv_app::overlay::{Chip, Menu};
 use tv_app::overlay_view::PlayerHits;
@@ -412,7 +412,7 @@ fn a_swipe_from_the_left_edge_exits_the_player() {
 #[test]
 fn a_paused_player_keeps_the_controls_up() {
     let mut p = open(PHONES[0], PlayerState::Paused);
-    p.app.player_keys(&[glass_bench_core::focus::Key::Up]);
+    p.app.player_keys(&[glasswork_core::focus::Key::Up]);
     p.frames(60);
     assert!(p.app.controls.overlay.visible(), "the bar hid while paused");
     let r = chip(&p, Chip::PlayPause);
@@ -457,12 +457,12 @@ fn a_tap_on_the_loading_screen_does_what_it_did_before() {
 fn keys_still_drive_the_phone_player() {
     let mut p = open(PHONES[0], PlayerState::BarHidden);
     let pause = {
-        p.app.player_keys(&[glass_bench_core::focus::Key::Up]);
+        p.app.player_keys(&[glasswork_core::focus::Key::Up]);
         p.frames(3);
         assert!(p.app.controls.overlay.visible());
         chip(&p, Chip::PlayPause)
     };
-    p.app.player_keys(&[glass_bench_core::focus::Key::Select]);
+    p.app.player_keys(&[glasswork_core::focus::Key::Select]);
     p.frames(1);
     assert!(
         p.app.fake_actions().iter().any(|a| a.contains("pause")),
@@ -495,7 +495,7 @@ fn still(p: &mut Phone, name: &str) {
     p.st.r.render(&painter).unwrap();
     let (fw, fh, rgba) = p.st.r.read_rgba().unwrap();
     let path = std::path::Path::new(&dir).join(format!("{name}_{}x{}.png", p.w, p.h));
-    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
 }
 
 #[test]
@@ -515,7 +515,7 @@ fn write_stills_of_the_phone_player() {
         p.touch(TouchPhase::Ended, seek.x + seek.w * 0.6, y);
         p.frames(2);
         let mut paused = open(at, PlayerState::Paused);
-        paused.app.player_keys(&[glass_bench_core::focus::Key::Up]);
+        paused.app.player_keys(&[glasswork_core::focus::Key::Up]);
         paused.frames(4);
         still(&mut paused, "phone_player_paused");
     }

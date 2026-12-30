@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use serde::{Deserialize, Serialize};
 
 pub const KEY_GAP_SECS: f32 = 0.25;

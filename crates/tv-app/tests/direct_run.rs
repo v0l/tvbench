@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::direct_display::{
     DirectDisplay, FakeDevice, FakeHotplug, FakeSeat, HotplugEvent, SeatEvent,
@@ -360,15 +360,12 @@ fn match_refresh_off_never_changes_the_mode() {
 
 #[test]
 fn an_idle_direct_loop_renders_no_frames() {
-    for (reduced, quality) in [
-        (true, None),
-        (false, Some(glass_bench_render::Quality::Low)),
-    ] {
+    for (reduced, quality) in [(true, None), (false, Some(glasswork_render::Quality::Low))] {
         idle_renders_nothing(reduced, quality);
     }
 }
 
-fn idle_renders_nothing(reduced: bool, quality: Option<glass_bench_render::Quality>) {
+fn idle_renders_nothing(reduced: bool, quality: Option<glasswork_render::Quality>) {
     let dir = tempfile::tempdir().unwrap();
     let Some(mut lp) = build(&dir.path().join("f")) else {
         return;
@@ -395,10 +392,10 @@ fn idle_renders_nothing(reduced: bool, quality: Option<glass_bench_render::Quali
     lp.redraw_unchanged = false;
     let settled = lp.frames;
     for down in [true, false] {
-        lp.app.input(glass_bench_core::input::Event::Key {
-            key: glass_bench_core::input::KeyName::Right,
+        lp.app.input(glasswork_core::input::Event::Key {
+            key: glasswork_core::input::KeyName::Right,
             down,
-            mods: glass_bench_core::input::Mods::default(),
+            mods: glasswork_core::input::Mods::default(),
             repeat: false,
         });
     }

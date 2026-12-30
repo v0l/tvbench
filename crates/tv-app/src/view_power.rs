@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use glass_bench_core::dialog::{Dialog, DialogResult};
-use glass_bench_core::focus::Key;
-use glass_bench_core::router::Hits;
-use glass_bench_render::Painter;
-use glass_bench_ui::{dialog, dialog_layout, register_dialog};
+use glasswork_core::dialog::{Dialog, DialogResult};
+use glasswork_core::focus::Key;
+use glasswork_core::router::Hits;
+use glasswork_render::Painter;
+use glasswork_ui::{dialog, dialog_layout, register_dialog};
 use tv_core::power_request::{PowerAction, REQUEST_DIR, write_request};
 
 use crate::app::Env;

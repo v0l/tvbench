@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_render::Gpu;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_render::Gpu;
 use lumina_video_core::decode_attempts::{DecodeOptions, DeviceReport};
 use lumina_video_core::player_api::PlayerEvent;
 use tv_app::app::App;
@@ -117,7 +117,7 @@ fn still(app: &mut App, st: &mut Stage, w: f32, h: f32, name: &str) {
     st.r.render(&p).unwrap();
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     let path = std::path::Path::new(&dir).join(format!("{name}-{}x{}.png", w as u32, h as u32));
-    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
 }
 
 fn no_overlap(app: &mut App, st: &mut Stage, w: f32, h: f32) {

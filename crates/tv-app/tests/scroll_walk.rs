@@ -3,9 +3,9 @@ use std::sync::Arc;
 mod registry;
 
 use async_trait::async_trait;
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Event, Point};
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Event, Point};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::data::Data;
 use tv_app::layout::Layout;
@@ -500,7 +500,7 @@ fn write_stills_of_home_after_two_and_five_downs() {
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
             let path = std::path::Path::new(&dir).join(format!("home_{w}x{h}_down{n}.png"));
-            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
     }
 }
@@ -520,7 +520,7 @@ fn write_stills_of_the_last_home_shelf() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join(format!("home_last_{w}x{h}.png"));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }
 

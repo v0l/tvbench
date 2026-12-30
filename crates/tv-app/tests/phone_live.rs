@@ -1,10 +1,10 @@
 #[path = "common/phone.rs"]
 mod phone;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::TouchPhase;
-use glass_bench_paint::Item;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::TouchPhase;
+use glasswork_paint::Item;
 use phone::{PHONES, Phone};
 use tv_app::view_live::LiveView;
 use tv_app::view_live::phone::PhoneLive;
@@ -540,5 +540,5 @@ fn shot(p: &mut Phone, dir: &std::path::Path, name: &str) {
     p.st.r.render(&painter).unwrap();
     let (fw, fh, rgba) = p.st.r.read_rgba().unwrap();
     let path = dir.join(format!("{name}.png"));
-    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
 }

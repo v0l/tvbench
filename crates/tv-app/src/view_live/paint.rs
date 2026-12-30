@@ -29,7 +29,7 @@ impl LiveView {
                 self.geo.w - 72.0,
                 (a.bottom() - top).max(0.0),
             );
-            glass_bench_ui::skeleton_column(
+            glasswork_ui::skeleton_column(
                 p,
                 &ui::skin_reduced(env.settings.reduced),
                 rows,
@@ -180,7 +180,7 @@ impl LiveView {
         let mut t = m.window_start();
         while t < m.window_end() {
             let x = g.grid_x + m.fraction(t) * g.grid_w;
-            glass_bench_ui::epg_time_tick(
+            glasswork_ui::epg_time_tick(
                 p,
                 &skin,
                 x,
@@ -222,11 +222,11 @@ impl LiveView {
                     tv_core::epg::BlockKind::Event(i) => c.events[i].progress_at(now),
                     tv_core::epg::BlockKind::NoGuide => None,
                 };
-                glass_bench_ui::epg_block(
+                glasswork_ui::epg_block(
                     p,
                     &skin,
                     br,
-                    &glass_bench_ui::EpgBlockSpec {
+                    &glasswork_ui::EpgBlockSpec {
                         title: &title,
                         time: &time,
                         progress,
@@ -246,7 +246,7 @@ impl LiveView {
             .bottom();
         if let Some(f) = self.model.now_fraction() {
             let x = g.grid_x + f * g.grid_w;
-            glass_bench_ui::epg_now_line(
+            glasswork_ui::epg_now_line(
                 p,
                 x,
                 g.header_y,
@@ -313,13 +313,13 @@ impl LiveView {
                 p,
                 pr,
                 10.0,
-                glass_bench_ui::Tone::Paper,
+                glasswork_ui::Tone::Paper,
                 ui::skin().txt(0.08).a,
             );
             if let Some(ready) = st.tex.get(&src, crate::textures::POSTER_SIZE) {
-                glass_bench_ui::cover_image(
+                glasswork_ui::cover_image(
                     p,
-                    glass_bench_ui::CoverLayer {
+                    glasswork_ui::CoverLayer {
                         tex: ready.tex,
                         size: ready.size,
                         fade: ready.fade,
@@ -392,15 +392,15 @@ impl LiveView {
         let style = TextStyle::new(64.0, 800, ui::ink()).width(300.0).lines(1);
         let w = st.r.measure_text(&self.entry, &style).width + 80.0;
         let r = Rect::new(g.x + g.w * 0.5 - w * 0.5, g.area.y + 30.0, w, 110.0);
-        ui::look().fill(p, r, 40.0, glass_bench_ui::Tone::Paper, 0.96);
-        glass_bench_ui::colored_text(
+        ui::look().fill(p, r, 40.0, glasswork_ui::Tone::Paper, 0.96);
+        glasswork_ui::colored_text(
             p,
             (r.x + 40.0, r.y + 14.0),
             &self.entry,
-            glass_bench_ui::ColoredText {
+            glasswork_ui::ColoredText {
                 width: Some(300.0),
                 lines: 1,
-                ..glass_bench_ui::ColoredText::new(64.0, 800, ui::ink())
+                ..glasswork_ui::ColoredText::new(64.0, 800, ui::ink())
             },
         );
     }

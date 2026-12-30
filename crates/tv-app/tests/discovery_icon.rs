@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::registry::MemoryCredentials;
@@ -138,7 +138,7 @@ fn shot(a: &mut App, st: &mut Stage, w: f32, h: f32, path: &str) -> Vec<u8> {
 #[test]
 fn the_card_shows_the_devices_own_icon_and_keeps_the_type_icon_when_the_fetch_fails() {
     let mut st = Stage::new().unwrap();
-    st.r.quality = glass_bench_render::Quality::High;
+    st.r.quality = glasswork_render::Quality::High;
     let out = std::env::var("TVBENCH_STILLS").unwrap_or_else(|_| "/tmp".into());
 
     let mut with = card_app(true, "with");

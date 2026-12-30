@@ -2,7 +2,7 @@ use std::sync::mpsc::channel;
 use std::thread;
 use std::time::Duration;
 
-use glass_bench_core::input::{Event, KeyName};
+use glasswork_core::input::{Event, KeyName};
 use tv_app::device_input::watch_paths;
 
 const REMOTE: &str = "I: Bus=0019 Vendor=0001 Product=0001 Version=0100\nN: Name=\"rc-cec\"\nP: Phys=cec0/input0\nH: Handlers=kbd event1\nB: PROP=0\nB: EV=100013\nB: KEY=100000000 0 0 40000000 168000000000 10000000\n";
@@ -102,13 +102,16 @@ fn a_device_that_went_away_and_came_back_on_the_same_node_is_read_again() {
     ));
     thread::sleep(Duration::from_millis(200));
     std::fs::write(input.join("event1"), record(108, 1)).unwrap();
-    tv_wait::until("the node to be opened again after the device went away", || {
-        matches!(
-            rx.try_recv(),
-            Ok(Event::Key {
-                key: KeyName::Down,
-                ..
-            })
-        )
-    });
+    tv_wait::until(
+        "the node to be opened again after the device went away",
+        || {
+            matches!(
+                rx.try_recv(),
+                Ok(Event::Key {
+                    key: KeyName::Down,
+                    ..
+                })
+            )
+        },
+    );
 }

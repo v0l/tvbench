@@ -2,7 +2,7 @@ mod model;
 mod page;
 mod view;
 
-use glass_bench_widgets::Id;
+use glasswork_widgets::Id;
 use tv_core::media::MediaKind;
 
 use self::model::Model;

@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::scenes::{SIZES, rect_violations, violations};
 use tv_app::stage::Stage;
@@ -63,7 +63,7 @@ fn power_stills_for_review() {
             let p = a.paint(&mut st, w, h);
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
-            glass_bench_render::image_out::write_png(
+            glasswork_render::image_out::write_png(
                 &std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png")),
                 fw,
                 fh,

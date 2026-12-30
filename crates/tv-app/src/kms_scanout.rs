@@ -11,7 +11,7 @@ use drm::control::{
     AtomicCommitFlags, Device as ControlDevice, Mode, ModeTypeFlags, atomic::AtomicModeReq,
     connector, crtc, framebuffer, plane, property,
 };
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 
 use crate::direct_run::{DrawFn, FrameTarget};
 use crate::surface_plan::SurfacePlan;

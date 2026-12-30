@@ -1,4 +1,4 @@
-use glass_bench_core::keyboard::{Cell, KeyLayout};
+use glasswork_core::keyboard::{Cell, KeyLayout};
 
 pub fn qwerty() -> KeyLayout {
     KeyLayout::qwerty()

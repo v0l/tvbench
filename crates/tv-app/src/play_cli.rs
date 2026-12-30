@@ -208,6 +208,7 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
                     switch_audio: request.switch_audio,
                     rewind_after: None,
                     rewind_to: None,
+                    speed: None,
                 },
                 request.then_prefer,
                 layer,
@@ -254,7 +255,7 @@ fn window_pictures(
     let instance = wgpu::Instance::default();
     let (adapter, device, queue) =
         lumina_video_core::capabilities::open_gpu(&instance, None, selection)?;
-    let gpu = std::sync::Arc::new(glass_bench_render::Gpu {
+    let gpu = std::sync::Arc::new(glasswork_render::Gpu {
         instance,
         adapter,
         device,
@@ -263,9 +264,9 @@ fn window_pictures(
     let peak =
         lumina_video_core::display_probe::read_window_display(Path::new("/sys/class/drm"), None)
             .and_then(|(_, hdr)| hdr?.max_nits)
-            .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
+            .unwrap_or(glasswork_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
     let mut player =
-        crate::lumina_player::LuminaPlayer::new(gpu.clone(), glass_bench_render::SCENE_FORMAT);
+        crate::lumina_player::LuminaPlayer::new(gpu.clone(), glasswork_render::SCENE_FORMAT);
     let layer = player.layer();
     let mut window =
         crate::picture_watch::OffscreenWindow::new(gpu, layer.clone(), WINDOW_CHECK_SIZE)?;

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 
@@ -44,7 +44,7 @@ fn the_toast_still_renders_at_each_size_when_asked() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join(format!("toast_{}x{}.png", w as u32, h as u32));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }
 

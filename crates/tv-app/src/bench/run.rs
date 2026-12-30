@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::time::Instant;
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_core::media::MediaId;
 
 use super::model::{FrameRec, Meta, PlayerFrame, RunFile};
@@ -340,7 +340,7 @@ impl Runner {
 
 pub fn headless_meta(
     opts: &Options,
-    gpu: &glass_bench_render::Gpu,
+    gpu: &glasswork_render::Gpu,
     size: (u32, u32),
     hz: f32,
     source: &str,
@@ -385,7 +385,7 @@ pub enum BenchSink {
 
 pub fn attach_player_for_scenario(
     app: &mut App,
-    gpu: std::sync::Arc<glass_bench_render::Gpu>,
+    gpu: std::sync::Arc<glasswork_render::Gpu>,
     stage: &mut Stage,
     scenario: &Scenario,
     sink: BenchSink,

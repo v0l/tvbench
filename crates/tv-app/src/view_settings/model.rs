@@ -1,6 +1,6 @@
-use glass_bench_core::settings::{Category, Row, RowKind, Section, SettingsModel};
-use glass_bench_render::Quality;
-use glass_bench_widgets::settings::SettingsScreen;
+use glasswork_core::settings::{Category, Row, RowKind, Section, SettingsModel};
+use glasswork_render::Quality;
+use glasswork_widgets::settings::SettingsScreen;
 
 use crate::app::Env;
 use crate::audio_control::Row as AudioRow;
@@ -480,7 +480,7 @@ impl SettingsView {
             {
                 self.screen
                     .model
-                    .set(&cat.id, glass_bench_core::settings::Value::Text(s.clone()));
+                    .set(&cat.id, glasswork_core::settings::Value::Text(s.clone()));
             }
         }
     }

@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use glass_bench_render::Gpu;
-use glass_bench_ui::QrModules;
+use glasswork::winit_keys::{key_name, mods_of};
+use glasswork_render::Gpu;
+use glasswork_ui::QrModules;
 use tv_app::app::App;
 use tv_app::device_input::InputRouter;
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
-use glass_bench::winit_keys::{key_name, mods_of};
 use tv_core::about::{self, DONATE_ADDRESS, REPO_URL};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
@@ -105,7 +105,7 @@ fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {
     st.r.render(&p).unwrap();
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
-    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
 }
 
 #[test]

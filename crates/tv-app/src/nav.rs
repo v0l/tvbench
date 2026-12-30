@@ -1,4 +1,4 @@
-use glass_bench_core::focus::FocusGrid;
+use glasswork_core::focus::FocusGrid;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Destination {

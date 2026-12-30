@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_render::Gpu;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};

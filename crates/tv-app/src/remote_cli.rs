@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::image_out::write_png;
+use glasswork_core::focus::Key;
+use glasswork_render::image_out::write_png;
 use tv_remote::Remote;
 
 use crate::app::{App, RemoteLink};
@@ -175,7 +175,7 @@ pub fn check(request: &Request, config: &Path) -> Result<Report, String> {
         .map_err(|e| format!("the phone remote did not start: {e}"))?;
     let base = format!("http://127.0.0.1:{}", remote.port);
     log::info!("remote check: serving on {base}");
-    let gpu = Arc::new(glass_bench_render::Gpu::headless().map_err(|e| e.to_string())?);
+    let gpu = Arc::new(glasswork_render::Gpu::headless().map_err(|e| e.to_string())?);
     let st = Stage::with_gpu(gpu).map_err(|e| e.to_string())?;
     let mut app = App::new();
     crate::stills::freeze(&mut app);

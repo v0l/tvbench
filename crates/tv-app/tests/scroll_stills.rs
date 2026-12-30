@@ -1,5 +1,5 @@
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Event, Mods};
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Event, Mods};
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
@@ -67,7 +67,7 @@ fn write(a: &mut App, st: &mut Stage, w: f32, h: f32, path: &std::path::Path) {
     let p = a.paint(st, w, h);
     st.r.render(&p).unwrap();
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
-    glass_bench_render::image_out::write_png(path, fw, fh, &rgba).unwrap();
+    glasswork_render::image_out::write_png(path, fw, fh, &rgba).unwrap();
 }
 
 #[test]

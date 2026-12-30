@@ -4,11 +4,11 @@ mod phone;
 
 pub use phone::{Cell, HERO, PLOT, TITLE};
 
-use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_core::motion::{Tween, curve, time};
-use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
-use glass_bench_render::Painter;
+use glasswork_core::focus::{Action, FocusGrid, Key, RowSpec};
+use glasswork_core::geom::{Color, Rect};
+use glasswork_core::motion::{Tween, curve, time};
+use glasswork_core::scroll::{ScrollSnapshot, Scroller};
+use glasswork_render::Painter;
 use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
 use tv_core::provider::Details;
 
@@ -20,9 +20,9 @@ use crate::phone_page::PhonePage;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, ink};
 use crate::view_home::Outcome;
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{Hits, Reaction, Surface};
-use glass_bench_core::scroll::FocusVia;
+use glasswork_core::input::Point;
+use glasswork_core::router::{Hits, Reaction, Surface};
+use glasswork_core::scroll::FocusVia;
 
 const RAIL_TOP: f32 = 850.0;
 const RAIL_H: f32 = 215.0;

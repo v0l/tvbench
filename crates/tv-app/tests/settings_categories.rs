@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::audio_control::{AudioControl, FakeServer, Row, ServerState, SinkInfo};
 use tv_app::scenes::violations;
@@ -275,7 +275,7 @@ fn stills_of_the_audio_category_are_written() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = shots.join(format!("settings_audio_{}x{}.png", w as u32, h as u32));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }
 
@@ -304,7 +304,7 @@ fn stills_of_other_categories_are_written() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = shots.join(format!("settings_{name}_390x844.png"));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }
 
@@ -340,7 +340,7 @@ fn stills_of_every_category_at_every_size_when_asked() {
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
             let path = out.join(format!("{cat:?}_{}x{}.png", w as u32, h as u32));
-            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
         let mut a = app(dir.path());
         a.open_tab(tv_app::nav::Destination::Settings.index());
@@ -354,7 +354,7 @@ fn stills_of_every_category_at_every_size_when_asked() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = out.join(format!("Categories_{}x{}.png", w as u32, h as u32));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }
 
@@ -365,7 +365,7 @@ fn every_category_tile_has_its_own_drawn_icon() {
     for id in registry::visible_categories(&ctx) {
         let icon = registry::category(id).icon;
         let glyph = tv_app::glyphs::glyph_for(icon);
-        assert_ne!(glyph, glass_bench_ui::Glyph::Bars, "{icon}");
+        assert_ne!(glyph, glasswork_ui::Glyph::Bars, "{icon}");
         assert!(!seen.contains(&glyph), "{icon}");
         seen.push(glyph);
     }

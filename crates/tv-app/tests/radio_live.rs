@@ -5,9 +5,9 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_render::Gpu;
 use lumina_video_core::player_api::PlayerEvent;
 use tv_app::app::App;
 use tv_app::data::Data;
@@ -225,7 +225,7 @@ fn paint_still(a: &mut App, st: &mut Stage, w: f32, h: f32, name: &str) -> Vec<u
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     if let Ok(dir) = std::env::var("TVBENCH_SHOTS") {
         let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
     rgba
 }
@@ -330,7 +330,7 @@ fn the_video_path_never_starts_an_audio_only_service() {
     };
     lumina_video_core::audio_output::set_null_output(true);
     let base = serve();
-    let mut player = LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
+    let mut player = LuminaPlayer::new(gpu, glasswork_render::SCENE_FORMAT);
     player.start(&format!("{base}/rte"), 0).unwrap();
     let t = Instant::now();
     let mut positions = 0;
@@ -358,7 +358,7 @@ fn probe_threads_never_own_the_player_state() {
     };
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/stall", listener.local_addr().unwrap());
-    let mut player = LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
+    let mut player = LuminaPlayer::new(gpu, glasswork_render::SCENE_FORMAT);
     player.start(&url, 0).unwrap();
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(

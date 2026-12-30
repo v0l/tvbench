@@ -1,6 +1,6 @@
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_render::Painter;
-use glass_bench_ui::Glyph;
+use glasswork_core::geom::{Color, Rect};
+use glasswork_render::Painter;
+use glasswork_ui::Glyph;
 
 pub use crate::theme::icon_color;
 
@@ -26,7 +26,7 @@ pub fn glyph_for(key: &str) -> Glyph {
 }
 
 pub fn icon_badge(p: &mut Painter, rect: Rect, key: &str) {
-    glass_bench_ui::glyph_badge(
+    glasswork_ui::glyph_badge(
         p,
         rect,
         glyph_for(key),
@@ -36,5 +36,5 @@ pub fn icon_badge(p: &mut Painter, rect: Rect, key: &str) {
 }
 
 pub fn skip_glyph(p: &mut Painter, rect: Rect, color: Color) {
-    glass_bench_ui::skip_badge(p, rect, color);
+    glasswork_ui::skip_badge(p, rect, color);
 }

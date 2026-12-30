@@ -1,9 +1,9 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use glass_bench_render::Gpu;
-use glass_bench_render::dovi::{DoviMapper, DoviParams};
-use glass_bench_render::tonemap::{ToneMapper, ToneParams};
+use glasswork_render::Gpu;
+use glasswork_render::dovi::{DoviMapper, DoviParams};
+use glasswork_render::tonemap::{ToneMapper, ToneParams};
 use lumina_video_core::gpu_video::{ColorParams, Placement, VideoRenderer, VideoTexture};
 use lumina_video_core::media_info::{AspectMode, MediaInfo, SubtitleKind};
 use lumina_video_core::player::CorePlayer;
@@ -98,7 +98,7 @@ struct Shared {
     tone_mapper: ToneMapper,
     tone: Option<ToneParams>,
     colour: Option<tv_core::colour::ColourInfo>,
-    hdr_mapper: glass_bench_render::tonemap::HdrVideoMapper,
+    hdr_mapper: glasswork_render::tonemap::HdrVideoMapper,
     dovi_mapper: DoviMapper,
     dovi: Option<DoviParams>,
     generation: u64,
@@ -153,7 +153,7 @@ pub struct LuminaLayer {
     shared: Arc<Mutex<Shared>>,
 }
 
-impl glass_bench_render::VideoLayer for LuminaLayer {
+impl glasswork_render::VideoLayer for LuminaLayer {
     fn active(&self) -> bool {
         self.shared.lock().unwrap().has_picture()
     }
@@ -434,7 +434,7 @@ impl LuminaPlayer {
         let renderer = VideoRenderer::new(&gpu.device, target_format)
             .expect("the scene format is not sRGB, so the video renderer accepts it");
         let tone_mapper = ToneMapper::new(&gpu.device, target_format);
-        let hdr_mapper = glass_bench_render::tonemap::HdrVideoMapper::new(&gpu.device);
+        let hdr_mapper = glasswork_render::tonemap::HdrVideoMapper::new(&gpu.device);
         let dovi_mapper = DoviMapper::new(&gpu.device, target_format);
         let deint = DeintState::new(Deinterlacer::new(&gpu.device, target_format));
         LuminaPlayer {
@@ -692,7 +692,7 @@ impl LuminaPlayer {
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32) {
-        glass_bench_render::VideoLayer::draw(&self.layer(), pass, width, height);
+        glasswork_render::VideoLayer::draw(&self.layer(), pass, width, height);
     }
 
     pub fn last_frame_pts(&self) -> f64 {

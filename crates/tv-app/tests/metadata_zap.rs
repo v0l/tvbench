@@ -2,8 +2,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Event, KeyName, Mods};
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Event, KeyName, Mods};
 use tv_app::app::App;
 use tv_app::data::Data;
 use tv_app::metadata_runner::Options;

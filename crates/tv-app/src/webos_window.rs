@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::frame_pump::{Acquired, FramePump, FrameSurface};
 use tv_app::stage::Stage;

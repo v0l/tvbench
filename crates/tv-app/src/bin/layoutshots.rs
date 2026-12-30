@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Result;
-use glass_bench_render::image_out::write_png;
-use glass_bench_render::{Gpu, Quality};
+use glasswork_render::image_out::write_png;
+use glasswork_render::{Gpu, Quality};
 use tv_app::app::App;
 use tv_app::data::{Data, base_registry};
 use tv_app::scenes::{SIZES, enter, scenes, violations};

@@ -1,10 +1,10 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use glass_bench_core::focus::Key;
-use glass_bench_render::Quality;
-use glass_bench_render::frames::{Frame, contact_sheet, write_apng};
-use glass_bench_render::image_out::write_png;
+use glasswork_core::focus::Key;
+use glasswork_render::Quality;
+use glasswork_render::frames::{Frame, contact_sheet, write_apng};
+use glasswork_render::image_out::write_png;
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::data::Data;
 use tv_app::stage::Stage;
@@ -143,7 +143,7 @@ fn real_minisatip_guide_for_the_first_twenty_channels_and_stills() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&shots).join(format!("{name}_{w}x{h}.png"));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     };
     for (w, h) in [(1920.0, 1080.0), (390.0, 844.0)] {
         a.press(Key::Right);

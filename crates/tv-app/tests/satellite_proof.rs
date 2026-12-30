@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_render::Gpu;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::epg::{EpgChannel, EpgModel};
@@ -140,6 +140,6 @@ fn first_twenty_channels_of_a_live_capture_with_real_logos() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&shots).join(format!("proof_first20_{w}x{h}.png"));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }

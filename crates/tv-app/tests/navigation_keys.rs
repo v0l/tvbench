@@ -1,4 +1,4 @@
-use glass_bench_core::input::{Device, Event, KeyName, Mods, Point};
+use glasswork_core::input::{Device, Event, KeyName, Mods, Point};
 use tv_app::app::App;
 use tv_app::nav::{Destination, Region};
 
@@ -200,7 +200,7 @@ fn a_one_pixel_mouse_twitch_between_arrow_keys_does_not_take_focus_off_the_menu(
     use std::sync::Arc;
     use tv_app::stage::Stage;
     let (w, h) = (1920.0, 1080.0);
-    let mut st = Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+    let mut st = Stage::with_gpu(Arc::new(glasswork_render::Gpu::headless().unwrap())).unwrap();
     for d in Destination::ALL {
         let mut a = app_on(d);
         for _ in 0..3 {
@@ -335,7 +335,7 @@ fn real_mouse_use_still_takes_pointer_mode() {
     key(&mut a, KeyName::Down);
     for down in [true, false] {
         a.input(Event::PointerButton {
-            button: glass_bench_core::input::Button::Left,
+            button: glasswork_core::input::Button::Left,
             down,
         });
     }

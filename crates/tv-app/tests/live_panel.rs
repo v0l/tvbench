@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use lumina_video_core::player_api::{DeinterlaceReading, PipelineReading, PlayerEvent};
 use lumina_video_core::stream_scan::{Interlace, StreamFacts};
 use tv_app::app::App;
@@ -263,6 +263,6 @@ fn real_capture_panel_stills() {
             "panel_{}_{w}x{h}.png",
             std::env::var("TVB_PANEL_MODE").unwrap_or_else(|_| "auto".into())
         ));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }

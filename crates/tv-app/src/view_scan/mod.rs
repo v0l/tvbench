@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use crate::theme::Hue;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
 use tv_providers::tuner::TunerBackend;
 use tv_providers::tuner::book::Kind;
 use tv_providers::tuner::connector::{self, ScanControl, ScanView};
@@ -17,7 +17,7 @@ use crate::app::Env;
 use crate::layout::Layout;
 use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use crate::stage::Stage;
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 pub struct ScanJob {
     pub id: String,
@@ -465,19 +465,19 @@ impl Panel for ScanScreen {
         self.show_transponders(st, p, geo.left);
         self.show_services(st, p, geo.right);
         let sk = crate::ui::skin();
-        let line = |size, alpha| glass_bench_ui::ThemedText {
+        let line = |size, alpha| glasswork_ui::ThemedText {
             size,
             weight: 500,
             alpha,
             width: w,
             lines: 1,
-            align: glass_bench_render::TextAlign::Left,
+            align: glasswork_render::TextAlign::Left,
         };
         if let Some(d) = &detail {
-            glass_bench_ui::themed_text(p, &sk, (x, geo.detail_y), d, line(24.0, 0.85));
+            glasswork_ui::themed_text(p, &sk, (x, geo.detail_y), d, line(24.0, 0.85));
         }
         if self.started {
-            glass_bench_ui::themed_text(
+            glasswork_ui::themed_text(
                 p,
                 &sk,
                 (x, geo.footer_y),

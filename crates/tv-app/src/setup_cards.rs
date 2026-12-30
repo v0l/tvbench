@@ -1,8 +1,8 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
-use glass_bench_widgets::look::glass_stack;
-use glass_bench_widgets::{Align, Id, Role, Space, SurfaceStyle, Tree};
-use glass_bench_widgets::{Query, Responses};
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
+use glasswork_widgets::look::glass_stack;
+use glasswork_widgets::{Align, Id, Role, Space, SurfaceStyle, Tree};
+use glasswork_widgets::{Query, Responses};
 
 use crate::pane::Pane;
 use crate::theme::Hue;
@@ -57,9 +57,9 @@ impl SetupCards {
         let green = Hue::Success.color();
         let look = ui::look().with_accent(green);
         let radius = ring.w * 0.5;
-        look.glow(p, ring, radius, 60.0, glass_bench_ui::Tone::Accent, 0.35);
-        look.fill(p, ring, radius, glass_bench_ui::Tone::Accent, 1.0);
-        glass_bench_ui::icon(p, ring, glass_bench_ui::Icon::Check, "", 700, ui::ink());
+        look.glow(p, ring, radius, 60.0, glasswork_ui::Tone::Accent, 0.35);
+        look.fill(p, ring, radius, glasswork_ui::Tone::Accent, 1.0);
+        glasswork_ui::icon(p, ring, glasswork_ui::Icon::Check, "", 700, ui::ink());
     }
 
     pub fn code(&mut self, p: &mut Painter, panel: Rect, text: &str) {

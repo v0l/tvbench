@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use glass_bench_core::Rect;
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Event, Point};
-use glass_bench_render::{Gpu, Painter};
+use glasswork_core::Rect;
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Event, Point};
+use glasswork_render::{Gpu, Painter};
 use tv_app::app::App;
 use tv_app::layout::Layout;
 use tv_app::stage::Stage;

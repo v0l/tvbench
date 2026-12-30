@@ -29,7 +29,7 @@ impl SurfacePlan {
     }
 }
 
-pub const HDR_FORMAT: wgpu::TextureFormat = glass_bench_render::tonemap::HDR_OUTPUT_FORMAT;
+pub const HDR_FORMAT: wgpu::TextureFormat = glasswork_render::tonemap::HDR_OUTPUT_FORMAT;
 
 pub const WINDOW_FORMATS: [wgpu::TextureFormat; 3] = [
     wgpu::TextureFormat::Rgba8Unorm,

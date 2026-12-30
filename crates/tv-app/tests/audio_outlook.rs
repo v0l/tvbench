@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use hwmedia::fake::{FakeBackend, Script};
 use hwmedia::webos::device::{
     ArcState, AudioLimit, CodecFile, DeviceReading, DisplayConfig, SoundOutput, SoundReading,
@@ -472,6 +472,6 @@ fn stills_of_the_toy_story_4_details_page_with_the_whole_note_in_view() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = dir.join(format!("audio_note_{w}x{h}.png"));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }

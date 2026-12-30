@@ -1,5 +1,5 @@
-use glass_bench_core::focus::Key;
-use glass_bench_render::Quality;
+use glasswork_core::focus::Key;
+use glasswork_render::Quality;
 use tv_app::app::App;
 use tv_app::view_settings::Pref;
 

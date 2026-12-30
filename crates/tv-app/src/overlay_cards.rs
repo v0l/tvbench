@@ -1,12 +1,12 @@
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_render::Painter;
-use glass_bench_widgets::look::glass_stack;
-use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Surface, SurfaceStyle, Tree};
+use glasswork_core::geom::{Color, Rect};
+use glasswork_render::Painter;
+use glasswork_widgets::look::glass_stack;
+use glasswork_widgets::{Align, Id, Query, Responses, Role, Space, Surface, SurfaceStyle, Tree};
 
 use crate::pane::Pane;
 use crate::ui;
 
-type Look = glass_bench_ui::Look;
+type Look = glasswork_ui::Look;
 
 const PILL: Id = Id::new("busy-pill");
 const SKIP: Id = Id::new("skip-button");
@@ -172,7 +172,7 @@ impl OverlayCards {
         let rect = Rect::new(right_top.0 - r.w, right_top.1, r.w, r.h);
         if focused {
             look.with_accent(accent)
-                .glow(p, rect, 44.0, 50.0, glass_bench_ui::Tone::Accent, 0.55);
+                .glow(p, rect, 44.0, 50.0, glasswork_ui::Tone::Accent, 0.55);
         }
         self.pane.run_with(look, p, origin, false, &mut build);
         rect

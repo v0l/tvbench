@@ -1,4 +1,4 @@
-use glass_bench_render::Painter;
+use glasswork_render::Painter;
 use lumina_video_core::metrics::audio_health::AudioHealth;
 use lumina_video_core::metrics::feed::FeedReading;
 use lumina_video_core::player_api::PipelineReading;

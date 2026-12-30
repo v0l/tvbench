@@ -56,21 +56,21 @@ impl DetailsView {
                 p,
                 Rect::new(tx, by, 760.0, 30.0),
                 10.0,
-                glass_bench_ui::Tone::Paper,
+                glasswork_ui::Tone::Paper,
                 0.09,
             );
             look.fill(
                 p,
                 Rect::new(tx, by + 46.0, 520.0, 30.0),
                 10.0,
-                glass_bench_ui::Tone::Paper,
+                glasswork_ui::Tone::Paper,
                 0.06,
             );
             by += 100.0;
         }
         self.hits.begin();
         let labels: Vec<&str> = self.buttons.iter().map(|(l, _)| l.as_str()).collect();
-        let slots = glass_bench_widgets::layout::wrap_buttons(
+        let slots = glasswork_widgets::layout::wrap_buttons(
             &ui::skin().theme,
             &labels,
             lay.right() - tx,

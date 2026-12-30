@@ -93,7 +93,7 @@ impl SourceUi {
             if ed.is_detecting() {
                 let bar = Rect::new(x + w - 100.0, ly + 14.0, 100.0, 8.0);
                 let look = ui::look();
-                look.fill(p, bar, 4.0, glass_bench_ui::Tone::Paper, 0.12);
+                look.fill(p, bar, 4.0, glasswork_ui::Tone::Paper, 0.12);
                 let sweep = if env.settings.reduced {
                     0.4
                 } else {
@@ -104,7 +104,7 @@ impl SourceUi {
                     p,
                     Rect::new(bar.x - 40.0 + (bar.w + 40.0) * sweep, bar.y, 40.0, bar.h),
                     4.0,
-                    glass_bench_ui::Tone::Paper,
+                    glasswork_ui::Tone::Paper,
                     0.85,
                 );
                 p.pop_clip();
@@ -347,7 +347,7 @@ pub(super) fn pick_badge(
     p: &mut Painter,
     badge: Rect,
     item: PickItem,
-    ink: glass_bench_core::geom::Color,
+    ink: glasswork_core::geom::Color,
 ) {
     let Some(kind) = pick_text(ed, item).0 else {
         crate::glyphs::skip_glyph(p, badge, ink);
@@ -358,9 +358,9 @@ pub(super) fn pick_badge(
         _ => None,
     };
     match device.and_then(|u| st.icon_for(u)) {
-        Some(r) => glass_bench_ui::cover_image(
+        Some(r) => glasswork_ui::cover_image(
             p,
-            glass_bench_ui::CoverLayer {
+            glasswork_ui::CoverLayer {
                 tex: r.tex,
                 size: r.size,
                 fade: r.fade,

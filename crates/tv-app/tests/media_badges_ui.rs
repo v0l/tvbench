@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_render::Gpu;
-use glass_bench_render::image_out::write_png;
+use glasswork_render::Gpu;
+use glasswork_render::image_out::write_png;
 use tv_app::app::App;
 use tv_app::data::{Data, default_registry};
 use tv_app::scenes::{SIZES, violations};

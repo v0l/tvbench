@@ -1,5 +1,5 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
 
 use crate::layout::Layout;
 use crate::play_metrics::{ProcessMeter, UiMeter, bits_per_sec, log_line, stats_lines};
@@ -205,19 +205,19 @@ impl DebugOsd {
             p,
             r,
             10.0,
-            glass_bench_ui::Tone::Accent,
+            glasswork_ui::Tone::Accent,
             0.72,
         );
         let text_w = r.w - 2.0 * PAD;
         for (i, line) in lines.iter().enumerate() {
-            glass_bench_ui::colored_text(
+            glasswork_ui::colored_text(
                 p,
                 (r.x + PAD, r.y + PAD + i as f32 * LINE_H),
                 line,
-                glass_bench_ui::ColoredText {
+                glasswork_ui::ColoredText {
                     width: Some(text_w),
                     lines: 1,
-                    ..glass_bench_ui::ColoredText::new(
+                    ..glasswork_ui::ColoredText::new(
                         TEXT_SIZE,
                         500,
                         Hue::OsdText.color().alpha(0.95),
@@ -234,7 +234,7 @@ impl DebugOsd {
         let values = self.ui.interval_ms.recent(SPARK_BARS);
         let top = values.iter().cloned().fold(50.0f32, f32::max);
         let fractions: Vec<f32> = values.iter().map(|v| (v / top).clamp(0.02, 1.0)).collect();
-        glass_bench_ui::bar_columns(
+        glasswork_ui::bar_columns(
             p,
             Rect::new(
                 spark.x,
@@ -243,7 +243,7 @@ impl DebugOsd {
                 spark.h,
             ),
             &fractions,
-            glass_bench_ui::BarColumns {
+            glasswork_ui::BarColumns {
                 gap: 1.0,
                 radius: 0.0,
                 min_width: 1.0,
@@ -262,14 +262,14 @@ impl DebugOsd {
                 break;
             }
             let now = values.last().copied().unwrap_or(0.0);
-            glass_bench_ui::colored_text(
+            glasswork_ui::colored_text(
                 p,
                 (label.x, label.y + (STRIP_H - STRIP_TEXT_SIZE) / 2.0 - 2.0),
                 &format!("{} {now:.0}{}", strip.label(), strip.unit()),
-                glass_bench_ui::ColoredText {
+                glasswork_ui::ColoredText {
                     width: Some(label.w),
                     lines: 1,
-                    ..glass_bench_ui::ColoredText::new(
+                    ..glasswork_ui::ColoredText::new(
                         STRIP_TEXT_SIZE,
                         500,
                         Hue::OsdText.color().alpha(0.8),
@@ -277,7 +277,7 @@ impl DebugOsd {
                 },
             );
             let fractions = strip_fractions(*strip, values);
-            glass_bench_ui::bar_columns(
+            glasswork_ui::bar_columns(
                 p,
                 Rect::new(
                     bars.x,
@@ -286,7 +286,7 @@ impl DebugOsd {
                     bars.h,
                 ),
                 &fractions,
-                glass_bench_ui::BarColumns {
+                glasswork_ui::BarColumns {
                     gap: 1.0,
                     radius: 0.0,
                     min_width: 1.0,

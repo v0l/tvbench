@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
@@ -50,7 +50,7 @@ fn the_activity_chip_sits_clear_of_the_tabs_and_writes_a_still() {
             st.r.render(&painted).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
             let path = std::path::Path::new(&dir).join(format!("activity_chip_{w}x{h}.png"));
-            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
     }
 }
@@ -83,7 +83,7 @@ fn the_offline_banner_overlaps_no_text_on_any_top_level_screen() {
                 let (fw, fh, rgba) = st.r.read_rgba().unwrap();
                 let path =
                     std::path::Path::new(&dir).join(format!("offline_{}_{w}x{h}.png", d.name()));
-                glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+                glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
             }
             let boxes = painted.text_boxes();
             let Some(banner) = a.banner_rect() else {

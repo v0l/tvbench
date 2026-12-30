@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::geom::Rect;
-use glass_bench_render::{Gpu, Painter};
+use glasswork_core::geom::Rect;
+use glasswork_render::{Gpu, Painter};
 use tv_app::busy::Busy;
 use tv_app::stage::Stage;
 
@@ -20,6 +20,6 @@ fn the_busy_bar_and_panel_draw_a_lit_sweep_inside_their_track() {
         st.r.render(&p).unwrap();
         let (w, h, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join("busy_bar_and_panel.png");
-        glass_bench_render::image_out::write_png(&path, w, h, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, w, h, &rgba).unwrap();
     }
 }

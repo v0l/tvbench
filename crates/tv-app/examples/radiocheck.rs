@@ -16,8 +16,8 @@ fn main() {
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
     let gpu =
-        std::sync::Arc::new(glass_bench_render::Gpu::with_instance(instance, None).expect("gpu"));
-    let mut p = LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
+        std::sync::Arc::new(glasswork_render::Gpu::with_instance(instance, None).expect("gpu"));
+    let mut p = LuminaPlayer::new(gpu, glasswork_render::SCENE_FORMAT);
     let started = Instant::now();
     p.start_audio_only(&url, 0).unwrap();
     let mut first_sound = None;

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
@@ -239,7 +239,7 @@ fn page_down_jumps_a_page_of_rows() {
         app.settle(0.3);
         assert_eq!(
             app.focused().unwrap().0,
-            row + glass_bench_core::focus::PAGE_ROWS,
+            row + glasswork_core::focus::PAGE_ROWS,
             "{w}x{h}: Page Down moves a page"
         );
         assert_focus_visible(&mut app, &mut st, w, h, "after page down");
@@ -429,6 +429,6 @@ fn stills_of_the_wrapped_grid() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join(format!("search_grid_{w}x{h}.png"));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }

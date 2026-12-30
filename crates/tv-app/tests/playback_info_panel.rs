@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_render::Gpu;
 use lumina_video_core::player_api::{DecoderPick, PipelineReading, PlayerEvent, Track};
 use tv_app::app::App;
 use tv_app::overlay::{Chip, Focus, Menu};
@@ -201,7 +201,7 @@ fn hovering_never_scrolls_the_panel_but_the_wheel_does() {
     open_with_i(&mut app, &mut st, w, h);
     frame(&mut app, &mut st, w, h, 4);
     let lay = tv_app::layout::Layout::new(w, h, 0);
-    let at = |r: Rect| glass_bench_core::input::Point {
+    let at = |r: Rect| glasswork_core::input::Point {
         x: (r.x + r.w * 0.5) * lay.scale,
         y: (r.y + r.h * 0.5) * lay.scale,
     };
@@ -282,7 +282,7 @@ fn the_debug_osd_stills_show_the_shown_rows_without_feed_rows() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join(format!("osd_{}x{}.png", w as u32, h as u32));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }
 
@@ -299,7 +299,7 @@ fn the_panel_stills_at_the_reported_sizes() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join(format!("info_{}x{}.png", w as u32, h as u32));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }
 
@@ -318,17 +318,17 @@ fn the_now_playing_and_transport_stills_at_both_sizes() {
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path =
             std::path::Path::new(&dir).join(format!("nowplaying_{}x{}.png", w as u32, h as u32));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
 
         app.set_video_live(true);
-        app.press(glass_bench_core::focus::Key::Select);
+        app.press(glasswork_core::focus::Key::Select);
         frame(&mut app, &mut st, w, h, 6);
         let p = app.paint(&mut st, w, h);
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path =
             std::path::Path::new(&dir).join(format!("transport_{}x{}.png", w as u32, h as u32));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }
 

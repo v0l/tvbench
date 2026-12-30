@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 use tv_app::share_cli::Terminal;
 use tv_app::view_settings::Pref;
@@ -265,7 +265,7 @@ fn the_settings_row_opens_the_share_page_and_closing_it_stops_listening() {
     });
     let port = a.share_address().unwrap().port();
     let mut st =
-        tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap()))
+        tv_app::stage::Stage::with_gpu(Arc::new(glasswork_render::Gpu::headless().unwrap()))
             .unwrap();
     for (w, h) in [(1920.0, 1080.0), (390.0, 844.0)] {
         st.begin_frame(1.0 / 60.0);

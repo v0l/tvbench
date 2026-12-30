@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::{Event, KeyName, Mods};
+use glasswork_core::focus::Key;
+use glasswork_core::input::{Event, KeyName, Mods};
 use tv_app::app::App;
 use tv_app::device_input::{EventSource, InputRouter};
 use tv_app::setup_boot;

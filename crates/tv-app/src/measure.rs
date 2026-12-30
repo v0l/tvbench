@@ -1,8 +1,8 @@
 use std::sync::Mutex;
 
-use glass_bench_core::Color;
-use glass_bench_render::{FontSet, TextEngine, TextStyle};
-use glass_bench_widgets::Measurer;
+use glasswork_core::Color;
+use glasswork_render::{FontSet, TextEngine, TextStyle};
+use glasswork_widgets::Measurer;
 
 static ENGINE: Mutex<Option<TextEngine>> = Mutex::new(None);
 

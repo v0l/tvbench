@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::layout::Layout;
 use tv_app::nav::Destination;
@@ -104,7 +104,7 @@ fn write_stills_of_the_walk() {
                     st.r.render(&p).unwrap();
                     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
                     let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
-                    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+                    glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
                 }
                 a.press(Key::Down);
             }

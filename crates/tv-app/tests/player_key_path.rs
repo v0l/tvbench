@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench::winit_keys::{key_name, key_name_physical, mods_of};
-use glass_bench_render::Gpu;
+use glasswork::winit_keys::{key_name, key_name_physical, mods_of};
+use glasswork_render::Gpu;
 use lumina_video_core::player_api::PlayerEvent;
 use tv_app::app::App;
 use tv_app::device_input::InputRouter;
@@ -395,8 +395,8 @@ fn a_non_latin_layout_still_opens_it_by_the_physical_i_key() {
     let physical = PhysicalKey::Code(KeyCode::KeyI);
     for down in [true, false] {
         r.at += 0.2;
-        let key = glass_bench::winit_keys::key_name_physical(&logical, &physical);
-        assert_eq!(key, glass_bench_core::input::KeyName::Char('i'));
+        let key = glasswork::winit_keys::key_name_physical(&logical, &physical);
+        assert_eq!(key, glasswork_core::input::KeyName::Char('i'));
         for e in r
             .router
             .window_keyboard(key, down, false, Default::default(), None, r.at)

@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS;
-use glass_bench_render::{Gpu, SCENE_FORMAT};
+use glasswork_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS;
+use glasswork_render::{Gpu, SCENE_FORMAT};
 use lumina_video_core::colour::{ColourInfo as Decoded, ContentLight, MasteringDisplay, Transfer};
 use lumina_video_core::display_probe::{OutputMode, OutputNow, SurfaceHdr};
 use lumina_video_core::playback_plan::{GpuCaps, SurfaceOffer};
@@ -91,7 +91,7 @@ fn sources() -> Vec<ColourInfo> {
     let mut out: Vec<ColourInfo> = Vec::new();
     for range in VideoRange::ALL.into_iter().filter(|r| r.is_hdr()) {
         let transfer = match range.transfer() {
-            Some(glass_bench_core::Transfer::Hlg) => Transfer::Hlg,
+            Some(glasswork_core::Transfer::Hlg) => Transfer::Hlg,
             _ => Transfer::Pq,
         };
         for dovi in dovi_for(range) {

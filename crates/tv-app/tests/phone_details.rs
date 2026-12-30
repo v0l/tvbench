@@ -1,10 +1,10 @@
 #[path = "common/phone.rs"]
 mod phone;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::TouchPhase;
-use glass_bench_core::scale::MIN_TOUCH_DP;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::TouchPhase;
+use glasswork_core::scale::MIN_TOUCH_DP;
 use phone::{PHONES, Phone};
 use tv_app::scenes::{CJK_MOVIE, LONG_MOVIE, MANY_SEASONS, NO_SPACES, find};
 use tv_app::view_details::{Cell, HERO, PLOT, TITLE};
@@ -29,7 +29,7 @@ fn targets(p: &Phone) -> Vec<(Cell, Rect)> {
         .to_vec()
 }
 
-fn placed(p: &Phone, id: glass_bench_widgets::Id) -> Rect {
+fn placed(p: &Phone, id: glasswork_widgets::Id) -> Rect {
     p.app
         .phone_details()
         .expect("details")

@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use glass_bench_core::input::{Event, KeyName, Mods};
+use glasswork_core::input::{Event, KeyName, Mods};
 use tv_app::device_input::{EventSource, InputRouter, devices_wanted};
 use tv_core::remote::{DEDUP_SECS, EV_KEY, EvdevDecoder, cec_event};
 

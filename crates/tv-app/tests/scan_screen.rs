@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::data::Data;
 use tv_app::scenes::violations;
@@ -446,7 +446,7 @@ fn scan_screen_still_when_asked() {
         let p = a.paint(&mut st, w, h);
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
-        glass_bench_render::image_out::write_png(
+        glasswork_render::image_out::write_png(
             &dir.join(format!("scan_{w}x{h}.png")),
             fw,
             fh,
@@ -532,7 +532,7 @@ fn scan_screens_fit_and_write_stills() {
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
             let path = std::path::Path::new(dir).join(format!("scan_{w}x{h}.png"));
-            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
         cancel_scan();
         wait_until(&mut a, "stop", || !scan_view().running);
@@ -597,7 +597,7 @@ fn a_scan_that_cannot_save_shows_the_store_cause_on_two_lines_and_fits() {
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
             let path = std::path::Path::new(dir).join(format!("scan_store_{w}x{h}.png"));
-            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
         let _ = std::fs::remove_file(dir.join(tv_store::library::FILE));
         tv_core::store::forget_cached(&dir);
@@ -617,7 +617,7 @@ fn shot(st: &mut Stage, a: &mut App, w: f32, h: f32, name: &str) -> Vec<String> 
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join(format!("scan_phase_{name}_{w}x{h}.png"));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
     texts
 }
@@ -729,7 +729,7 @@ fn real_minisatip_scan_stills_every_two_seconds() {
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
             let path = std::path::Path::new(&dir).join(format!("real_{n:03}.png"));
-            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
             n += 1;
         }
         let v = scan_view();

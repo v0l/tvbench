@@ -1,8 +1,8 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::{Painter, Quality};
-use glass_bench_soft::{PixelFormat, Soft};
-use glass_bench_ui::effects::paint_stack;
-use glass_bench_ui::{ColoredText, Colors, Fx, Stack, Tone, colored_text, glowing_backdrop};
+use glasswork_core::geom::Rect;
+use glasswork_render::{Painter, Quality};
+use glasswork_soft::{PixelFormat, Soft};
+use glasswork_ui::effects::paint_stack;
+use glasswork_ui::{ColoredText, Colors, Fx, Stack, Tone, colored_text, glowing_backdrop};
 
 use crate::theme::{self, Hue, STYLES};
 use crate::ui;
@@ -150,7 +150,7 @@ pub fn painter(w: f32, h: f32) -> Painter {
         paper: ui::paper(1.0),
         ink: ui::ink(),
         accent: Hue::IconBand.color(),
-        palette: glass_bench_ui::read_default_theme(|t| t.palette),
+        palette: glasswork_ui::read_default_theme(|t| t.palette),
     };
     paint_stack(
         &mut p,
@@ -174,7 +174,7 @@ pub fn painter(w: f32, h: f32) -> Painter {
             color: colors.paper,
             width: Some(w),
             lines: 1,
-            align: glass_bench_render::TextAlign::Center,
+            align: glasswork_render::TextAlign::Center,
             leading: None,
         },
     );
@@ -182,7 +182,7 @@ pub fn painter(w: f32, h: f32) -> Painter {
 }
 
 pub fn rasterise(w: usize, h: usize) -> Soft {
-    let mut soft = Soft::new(w, h, Quality::Low, glass_bench_uefi::fonts());
+    let mut soft = Soft::new(w, h, Quality::Low, glasswork_uefi::fonts());
     let p = painter(w as f32, h as f32);
     soft.render(&p);
     soft
@@ -250,7 +250,7 @@ fn format_name(f: PixelFormat) -> String {
 pub fn paint_png(path: &std::path::Path, w: u32, h: u32) -> Result<String, String> {
     let soft = rasterise(w as usize, h as usize);
     let (sw, sh) = soft.size();
-    glass_bench_render::image_out::write_png(path, sw as u32, sh as u32, soft.rgba())
+    glasswork_render::image_out::write_png(path, sw as u32, sh as u32, soft.rgba())
         .map_err(|e| format!("write {}: {e}", path.display()))?;
     Ok(format!("wrote {} {sw}x{sh}", path.display()))
 }

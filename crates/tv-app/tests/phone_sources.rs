@@ -4,10 +4,10 @@ mod phone;
 use std::sync::Arc;
 use std::time::Duration;
 
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Event, Ime, TouchPhase};
-use glass_bench_core::scale::MIN_TOUCH_DP;
-use glass_bench_core::text_field::TextState;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Event, Ime, TouchPhase};
+use glasswork_core::scale::MIN_TOUCH_DP;
+use glasswork_core::text_field::TextState;
 use phone::{PHONES, Phone};
 use tv_app::scenes::violations;
 use tv_app::setup_boot;
@@ -305,7 +305,7 @@ fn arrow_keys_scroll_the_focused_row_into_view_during_setup() {
         let last = targets(&p).len() - 1;
         assert!(rect(&p, Cell::Row(last)).bottom() > h / density, "{w}x{h}");
         for _ in 0..last {
-            p.app.press(glass_bench_core::focus::Key::Down);
+            p.app.press(glasswork_core::focus::Key::Down);
             p.frames(4);
         }
         p.frames(20);
@@ -445,7 +445,7 @@ fn the_folder_browser_is_a_column_of_touch_rows() {
 
 #[test]
 fn keys_on_the_phone_entry_screen_press_its_buttons_not_a_hidden_keyboard() {
-    use glass_bench_core::focus::Key;
+    use glasswork_core::focus::Key;
     for at in [PHONES[0], PHONES[3]] {
         let mut p = open(at, "keys", found_one());
         tap(&mut p, Cell::Row(2));

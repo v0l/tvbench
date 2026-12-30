@@ -1,12 +1,12 @@
 mod panel;
 
-use glass_bench_render::Painter;
-use glass_bench_core::focus::{Focus, Key, Nav};
+use glasswork_core::focus::{Focus, Key, Nav};
+use glasswork_core::keyboard::Keyboard;
+use glasswork_core::keyboard::Outcome as KeyOutcome;
+use glasswork_core::text_field::Edit;
+use glasswork_render::Painter;
 use tv_core::metadata::enricher::{self, Enricher};
 use tv_core::metadata::{Mode, TMDB, TMDB_NOTICE, TVDB, TVDB_NOTICE, secret_ref, service_name};
-use glass_bench_core::keyboard::Keyboard;
-use glass_bench_core::keyboard::Outcome as KeyOutcome;
-use glass_bench_core::text_field::Edit;
 
 use crate::app::Env;
 use crate::jobs::Job;
@@ -14,7 +14,7 @@ use crate::osk;
 use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use crate::stage::Stage;
 use crate::ui::{self, txt};
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 const TMDB_LOGO_DP: (f32, f32) = (123.0, 16.0);
 const THRESHOLDS: [u8; 5] = [70, 80, 85, 90, 95];

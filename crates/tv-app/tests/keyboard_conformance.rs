@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 mod registry;
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::Event;
+use glasswork_core::focus::Key;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::Event;
 #[cfg(any(feature = "desktop", feature = "ios"))]
-use glass_bench_core::input::{KeyName, Mods};
+use glasswork_core::input::{KeyName, Mods};
 use tv_app::app::App;
 use tv_app::device_input::{EventSource, InputRouter};
 use tv_app::stage::Stage;
@@ -520,7 +520,7 @@ fn trail_by_winit(app: &mut App) -> Vec<(usize, usize)> {
                 Key::Left => NamedKey::ArrowLeft,
                 _ => NamedKey::ArrowRight,
             };
-            let name = glass_bench::winit_keys::key_name(&WKey::Named(named));
+            let name = glasswork::winit_keys::key_name(&WKey::Named(named));
             assert!(matches!(
                 name,
                 KeyName::Up | KeyName::Down | KeyName::Left | KeyName::Right
@@ -625,14 +625,14 @@ fn write_space_still(app: &mut App, st: &mut Stage, size: (f32, f32), name: &str
     st.r.render(&p).unwrap();
     let (w, h, rgba) = st.r.read_rgba().unwrap();
     let path = Path::new(&dir).join(format!("space_{name}_{}x{}.png", size.0, size.1));
-    glass_bench_render::image_out::write_png(&path, w, h, &rgba).unwrap();
+    glasswork_render::image_out::write_png(&path, w, h, &rgba).unwrap();
 }
 
 #[cfg(any(feature = "desktop", feature = "ios"))]
 fn window_space(app: &mut App) {
     use winit::keyboard::{Key as WKey, NamedKey};
     let mut router = InputRouter::new(None);
-    let name = glass_bench::winit_keys::key_name(&WKey::Named(NamedKey::Space));
+    let name = glasswork::winit_keys::key_name(&WKey::Named(NamedKey::Space));
     assert_eq!(name, KeyName::Space);
     for (i, down) in [true, false].into_iter().enumerate() {
         let events = router.window_keyboard(
@@ -663,7 +663,7 @@ fn a_trailing_space_from_the_window_keyboard_moves_the_caret_in_every_field() {
 fn the_on_screen_space_key_moves_the_caret_in_every_keyboard_field() {
     let space = action_cells()
         .iter()
-        .position(|c| *c == glass_bench_core::keyboard::Cell::Space)
+        .position(|c| *c == glasswork_core::keyboard::Cell::Space)
         .unwrap();
     for entry in registry()
         .iter()

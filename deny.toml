@@ -6,7 +6,7 @@ yanked = "deny"
 unused-ignored-advisory = "deny"
 ignore = [
     { id = "RUSTSEC-2026-0150", reason = "audiopus_sys is unmaintained with no patched release, reached through opus in lumina-video-core" },
-    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained with no patched release, reached through glass_bench and winit" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained with no patched release, reached through glasswork and winit" },
     { id = "RUSTSEC-2026-0253", reason = "lru before 0.18.2, required by glyphon 0.12.0, the latest glyphon" },
     { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no patched release, used by tv-app and tv-providers" },
     { id = "RUSTSEC-2026-0574", reason = "heapless before 0.9.4, required by gix in egui_bench 0.10.0, tvbench-usb only" },
@@ -50,7 +50,7 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
-    "https://github.com/v0l/glass_bench",
+    "https://github.com/v0l/glasswork",
     "https://github.com/v0l/hwmedia",
     "https://github.com/v0l/lumina-video.git",
     "https://github.com/v0l/sharebench",

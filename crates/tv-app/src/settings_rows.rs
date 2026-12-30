@@ -1,4 +1,4 @@
-use glass_bench_core::settings::{Category, Hit, Row, SettingsModel};
+use glasswork_core::settings::{Category, Hit, Row, SettingsModel};
 
 use crate::settings_registry::{self as registry, CategoryId, Context, Kind};
 use crate::view_settings::Pref;

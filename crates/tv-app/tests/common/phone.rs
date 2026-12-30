@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Event, Point, TouchPhase};
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Event, Point, TouchPhase};
 use tv_app::app::App;
 use tv_app::stage::Stage;
 
@@ -75,7 +75,7 @@ impl Phone {
         self.st.r.render(&painter).unwrap();
         let (fw, fh, rgba) = self.st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join(format!("{name}_{}x{}.png", self.w, self.h));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 
     pub fn tap_rect(&mut self, r: Rect) {

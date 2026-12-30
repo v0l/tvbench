@@ -1,9 +1,9 @@
 use std::mem::{Discriminant, discriminant};
 
-use glass_bench_core::geom::Rect;
-use glass_bench_core::keyboard::{Cell as KeyCell, Keyboard};
-use glass_bench_core::scroll::FocusVia;
-use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
+use glasswork_core::geom::Rect;
+use glasswork_core::keyboard::{Cell as KeyCell, Keyboard};
+use glasswork_core::scroll::FocusVia;
+use glasswork_widgets::{Align, Id, Query, Responses, Space, Tree};
 use tv_core::sources::editor::PickItem;
 
 use super::*;
@@ -341,7 +341,7 @@ impl SourceUi {
                             Cell::Row(_) => CARD_RADIUS,
                             _ => r.h * 0.5,
                         };
-                        glass_bench_ui::focus_ring(p, &skin, *r, radius, 1.0);
+                        glasswork_ui::focus_ring(p, &skin, *r, radius, 1.0);
                     }
                 }
             },

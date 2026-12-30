@@ -7,11 +7,11 @@ if [ "${1:-}" = "--help" ]; then
     cat <<'HELP'
 usage: scripts/check-pins.sh [--rev <dep>] [dir]
 
-Checks that each owned dependency (glass_bench, lumina-video, hwmedia, sharebench) has
+Checks that each owned dependency (glasswork, lumina-video, hwmedia, sharebench) has
 exactly one rev in the tree, no branch, tag, path or patch override, and is
 never behind its remote main. --rev <dep> prints only the one resolved rev
 of <dep> and exits. dir checks another tree. Chain order to bump:
-hwmedia, lumina-video, glass_bench. A deliberately older pin needs an entry
+hwmedia, lumina-video, glasswork. A deliberately older pin needs an entry
 in scripts/pins-allowed.toml with a reason and an expiry date.
 FAKE_REMOTE_DIR points the remotes at a directory holding fake repos,
 used by scripts/test-check-pins.sh.
@@ -19,7 +19,7 @@ HELP
     exit 0
 fi
 
-deps=(glass_bench lumina-video hwmedia sharebench)
+deps=(glasswork lumina-video hwmedia sharebench)
 target_dir=$repo
 rev_dep=""
 if [ "${1:-}" = "--rev" ]; then
@@ -46,7 +46,7 @@ fetch_url() {
         return
     fi
     case "$dep" in
-        glass_bench) echo https://github.com/v0l/glass_bench ;;
+        glasswork) echo https://github.com/v0l/glasswork ;;
         lumina-video) echo https://github.com/v0l/lumina-video.git ;;
         hwmedia) echo https://github.com/v0l/hwmedia ;;
         sharebench) echo https://github.com/v0l/sharebench ;;
@@ -226,7 +226,7 @@ for dep in "${deps[@]}"; do
     if git init -q "$tmp" && git -C "$tmp" fetch -q --depth=50 "$u" main 2>/dev/null; then
         behind=$(git -C "$tmp" rev-list --count "$rev..FETCH_HEAD" 2>/dev/null || echo "")
         if [ -n "$behind" ] && [ "$behind" != "0" ]; then
-            echo "check-pins: $dep pin $rev is $behind commit(s) behind main (${remote:0:7}); bump chain order hwmedia, lumina-video, glass_bench:"
+            echo "check-pins: $dep pin $rev is $behind commit(s) behind main (${remote:0:7}); bump chain order hwmedia, lumina-video, glasswork:"
             git -C "$tmp" log --format='    %h %s' "$rev..FETCH_HEAD" 2>/dev/null | head -20
             fail=1
         fi

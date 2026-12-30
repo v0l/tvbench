@@ -2,7 +2,7 @@ use std::sync::Arc;
 #[cfg(feature = "os")]
 use std::time::Duration;
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 use tv_app::setup_boot;
 use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
@@ -260,8 +260,8 @@ fn the_server_address_is_typed_by_arrow_keys_on_the_first_boot_keyboard() {
 
 #[test]
 fn touch_taps_cancel_and_leave_the_busy_screen_in_the_onboarding_flow() {
-    use glass_bench_core::input::{Event, Point, TouchPhase};
-    use glass_bench_render::Gpu;
+    use glasswork_core::input::{Event, Point, TouchPhase};
+    use glasswork_render::Gpu;
     use tv_app::stage::Stage as PaintStage;
     use tv_core::sources::editor::{Row, Stage as Flow};
     let dir = temp("touch-cancel");
@@ -388,7 +388,7 @@ fn write_still(st: &mut tv_app::stage::Stage, app: &mut App, shots: &str, name: 
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(shots).join(format!("{name}_{w}x{h}.png"));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        glasswork_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }
 
@@ -399,7 +399,7 @@ fn the_no_network_screen_writes_stills() {
         return;
     };
     let mut st =
-        tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap()))
+        tv_app::stage::Stage::with_gpu(Arc::new(glasswork_render::Gpu::headless().unwrap()))
             .unwrap();
     let dir = temp("nolink-still");
     let mut app = app_with(no_link_net(), found_jelly(), &dir);
@@ -413,7 +413,7 @@ fn the_quick_connect_code_and_the_done_screen_write_stills() {
         return;
     };
     let mut st =
-        tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap()))
+        tv_app::stage::Stage::with_gpu(Arc::new(glasswork_render::Gpu::headless().unwrap()))
             .unwrap();
     let dir = temp("qc-still");
     let waiting = FakeBackend {

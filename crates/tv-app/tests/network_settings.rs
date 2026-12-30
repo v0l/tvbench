@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use glass_bench_core::focus::Key;
-use glass_bench_render::Gpu;
+use glasswork_core::focus::Key;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::scenes::{SIZES, rect_violations, violations};
 use tv_app::stage::Stage;
@@ -12,7 +12,7 @@ use tv_core::netfake::FakeBackend;
 use tv_core::network::{NetworkState, SharedProbe};
 
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
-type Framed = (Boxes, Vec<glass_bench_core::geom::Rect>);
+type Framed = (Boxes, Vec<glasswork_core::geom::Rect>);
 
 fn rig(backend: FakeBackend) -> (App, Arc<FakeBackend>) {
     let b = Arc::new(backend);

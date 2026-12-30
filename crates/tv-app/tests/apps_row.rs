@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 use tv_app::launch_app::{FakeLauncher, LaunchPlan};
 

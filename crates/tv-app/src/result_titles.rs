@@ -1,6 +1,6 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
-use glass_bench_widgets::{Align, Id, Measurer, Query, Responses, Role, Space, Tree};
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
+use glasswork_widgets::{Align, Id, Measurer, Query, Responses, Role, Space, Tree};
 
 use crate::measure::SharedMeasure;
 use crate::pane::Pane;
@@ -76,7 +76,7 @@ impl ResultTitles {
             if start >= rect.w || end <= start {
                 continue;
             }
-            glass_bench_ui::text_underline(
+            glasswork_ui::text_underline(
                 p,
                 &crate::ui::skin(),
                 Rect::new(x + start, y + 32.0, end - start, UNDERLINE),

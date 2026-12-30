@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use glass_bench_core::geom::Rect;
-use glass_bench_render::image_out::write_png;
-use glass_bench_render::{Painter, Quality, TextStyle};
+use glasswork_core::geom::Rect;
+use glasswork_render::image_out::write_png;
+use glasswork_render::{Painter, Quality, TextStyle};
 use tv_app::stage::Stage;
 use tv_app::theme::Hue;
 use tv_app::ui::{ink, paper};

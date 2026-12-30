@@ -13,10 +13,10 @@ crate-type = ["cdylib"]
 tv-app = { path = "../tv-app", default-features = false, features = ["android"] }
 tv-core = { path = "../tv-core" }
 tv-store = { path = "../tv-store" }
-glass_bench = { workspace = true, features = ["winit"] }
-glass_bench_core = { workspace = true }
-glass_bench_render = { workspace = true }
-lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "1a9874246903563f757962663e23383f2c293014" }
+glasswork = { workspace = true, features = ["winit"] }
+glasswork_core = { workspace = true }
+glasswork_render = { workspace = true }
+lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "b107c7a181780ec8d4fc652759fde2abd49c9d59" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "gles"] }
 winit = { version = "0.30", features = ["android-game-activity"] }
 jni = "0.21"

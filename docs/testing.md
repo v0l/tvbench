@@ -65,7 +65,7 @@ The scripts in `tools/` that drove the real binary in a private sway were remove
 | Kind | Needs | Examples |
 |---|---|---|
 | Unit and in process tests | nothing | `tv-core`, `tv-update`, `tv-app/tests` |
-| Drawing tests | lavapipe | `glass_bench_render` golden, `stress_layout`, `player_flow` |
+| Drawing tests | lavapipe | `glasswork_render` golden, `stress_layout`, `player_flow` |
 | Real server tests | a Jellyfin container you start on a spare port with ffmpeg `testsrc` media, never someone else's | `tv-providers/tests/jellyfin.rs` and `tv-app/tests/jellyfin_app.rs` read `TVBENCH_JELLYFIN_URL`, `TVBENCH_JELLYFIN_USER`, `TVBENCH_JELLYFIN_PASSWORD` |
 | Image script tests | bash | `scripts/test-boot-units.sh`, `scripts/test-debian-scripts.sh` |
 | Image build and qemu boot | hours of build time, qemu | [debian-os.md](debian-os.md) |
@@ -109,4 +109,4 @@ Screenshots are test output and are not committed. The `appshots`, `setupshots`,
 
 The pictures in the top level README are in `docs/media` and come from `appshots` and `readmeshots`, converted to WebP. Replace them only when the look changes, and keep each under 500 KB (`scripts/check-docs.sh` enforces it).
 
-The only committed reference images are the golden render in the glass_bench repository.
+The only committed reference images are the golden render in the glasswork repository.

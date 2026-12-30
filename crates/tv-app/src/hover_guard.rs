@@ -1,4 +1,4 @@
-use glass_bench_core::input::Point;
+use glasswork_core::input::Point;
 
 pub const REHOVER_SECS: f32 = 0.7;
 const NOISE_SLOP_PX: f32 = 6.0;

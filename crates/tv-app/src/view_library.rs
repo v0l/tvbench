@@ -3,11 +3,11 @@ mod phone;
 
 pub use phone::Cell;
 
-use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
-use glass_bench_core::geom::Rect;
-use glass_bench_core::motion::spring_cfg;
-use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
-use glass_bench_render::{Painter, TextStyle};
+use glasswork_core::focus::{Action, FocusGrid, Key, RowSpec};
+use glasswork_core::geom::Rect;
+use glasswork_core::motion::spring_cfg;
+use glasswork_core::scroll::{ScrollSnapshot, Scroller};
+use glasswork_render::{Painter, TextStyle};
 use tv_core::media::{MediaItem, MediaKind};
 
 use crate::app::Env;
@@ -17,9 +17,9 @@ use crate::page::{PageIo, PageSurface, scroll_by};
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, ink, paper};
 use crate::view_home::Outcome;
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{Hits, Reaction, Surface};
-use glass_bench_core::scroll::FocusVia;
+use glasswork_core::input::Point;
+use glasswork_core::router::{Hits, Reaction, Surface};
+use glasswork_core::scroll::FocusVia;
 
 pub const COLS: usize = 7;
 pub const PITCH_X: f32 = 244.0;
@@ -385,7 +385,7 @@ impl LibraryView {
         self.yscroll.set_extent(spec.extent(), self.view_h);
     }
 
-    fn after_move(&mut self, before: glass_bench_core::focus::Focus, reduced: bool) {
+    fn after_move(&mut self, before: glasswork_core::focus::Focus, reduced: bool) {
         self.anim.follow(&self.grid, before);
         self.retarget(reduced);
     }
@@ -496,7 +496,7 @@ impl Surface for LibraryView {
         true
     }
 
-    fn navigate(&mut self, n: glass_bench_core::focus::Nav) -> bool {
+    fn navigate(&mut self, n: glasswork_core::focus::Nav) -> bool {
         if let Some(p) = &mut self.phone {
             return p.page.grid.navigate(n);
         }
@@ -570,5 +570,5 @@ impl PageSurface for LibraryView {
 }
 
 fn motion_delay(r: usize, c: usize) -> f32 {
-    glass_bench_core::motion::stagger_delay(r * 2 + c)
+    glasswork_core::motion::stagger_delay(r * 2 + c)
 }

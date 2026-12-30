@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 use tv_app::app::App;
 use tv_app::data::{Data, base_registry};
 use tv_app::wake::{Wake, next_wake};
@@ -285,7 +285,9 @@ fn select_to_playback_and_back_wakes_on_each_change() {
     let mut lp = Loop::new();
     select_play(&mut a);
     assert!(a.is_busy());
-    lp.run(&mut a, 36, |app, _| assert!(app.is_busy(), "the open was not held"));
+    lp.run(&mut a, 36, |app, _| {
+        assert!(app.is_busy(), "the open was not held")
+    });
     assert!(lp.max_asked() <= frame, "asked {:?}", lp.max_asked());
     release_and_show_the_player(&mut a, &finished);
     a.press(Key::Back);

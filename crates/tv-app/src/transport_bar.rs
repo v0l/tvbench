@@ -1,6 +1,6 @@
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_render::{Painter, TextStyle};
-use glass_bench_ui::{
+use glasswork_core::geom::{Color, Rect};
+use glasswork_render::{Painter, TextStyle};
+use glasswork_ui::{
     CaptionSpec, ChipState, SeekSpec, bubble, bubble_rect, caption, chip, chip_label, seek_bar,
     seek_times,
 };
@@ -70,7 +70,7 @@ pub fn show_seek_style(
     placed: &Placed,
     accent: Color,
     style: SeekStyle,
-    skin: &glass_bench_ui::Skin,
+    skin: &glasswork_ui::Skin,
 ) -> Rect {
     let s = v.session;
     let seek = placed.seek;
@@ -137,10 +137,10 @@ fn show_bubble(
     let rect = bubble_rect(seek, bar.y, knob_x, w, h, BUBBLE_LIFT);
     bubble(p, &skin, rect, &label, BUBBLE_LABEL_H, BUBBLE_SIZE);
     if let Some(c) = crop {
-        glass_bench_ui::bubble_thumb(
+        glasswork_ui::bubble_thumb(
             p,
             rect,
-            glass_bench_ui::BubbleThumb {
+            glasswork_ui::BubbleThumb {
                 tex: c.tex,
                 size: c.size,
                 uv: Rect::new(c.uv[0], c.uv[1], c.uv[2] - c.uv[0], c.uv[3] - c.uv[1]),

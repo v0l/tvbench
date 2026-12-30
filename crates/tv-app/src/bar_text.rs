@@ -1,7 +1,7 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_render::Painter;
-use glass_bench_ui::Look;
-use glass_bench_widgets::{Align, Id, Query, Responses, Role, Tree};
+use glasswork_core::geom::Rect;
+use glasswork_render::Painter;
+use glasswork_ui::Look;
+use glasswork_widgets::{Align, Id, Query, Responses, Role, Tree};
 
 use crate::pane::Pane;
 

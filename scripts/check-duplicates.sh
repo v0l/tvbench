@@ -9,10 +9,10 @@ cargo_home=${CARGO_HOME:-$HOME/.cargo}
 tool_root=${DUPCHECK_TOOL_ROOT:-$cargo_home/dupcheck-$tool_rev}
 bin=$tool_root/bin/dupcheck
 if [ ! -x "$bin" ]; then
-    cargo install -q --locked --git https://github.com/v0l/glass_bench --rev "$tool_rev" dupcheck --root "$tool_root" 2>&1 || { echo "check-duplicates: install failed" >&2; exit 1; }
+    cargo install -q --locked --git https://github.com/v0l/glasswork --rev "$tool_rev" dupcheck --root "$tool_root" 2>&1 || { echo "check-duplicates: install failed" >&2; exit 1; }
 fi
 
-deps_glass=$(scripts/check-pins.sh --rev glass_bench)
+deps_glass=$(scripts/check-pins.sh --rev glasswork)
 lumina=$(scripts/check-pins.sh --rev lumina-video)
 hwmedia=$(scripts/check-pins.sh --rev hwmedia)
 checkout() {
@@ -26,7 +26,7 @@ checkout() {
 }
 
 deps=""
-glass=$(checkout "$deps_glass" glass_bench)
+glass=$(checkout "$deps_glass" glasswork)
 [ -n "$glass" ] && deps="$deps:$glass/core/src:$glass/render/src:$glass/ui/src:$glass/widgets/src"
 lumina=$(checkout "$lumina" lumina-video)
 [ -n "$lumina" ] && deps="$deps:$lumina/crates/lumina-video-core/src"

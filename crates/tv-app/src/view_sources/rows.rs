@@ -25,7 +25,7 @@ impl SourceUi {
             self.sel.snap(s);
             self.hits
                 .row_scroller()
-                .restore(glass_bench_core::scroll::ScrollSnapshot { offset: 0.0 });
+                .restore(glasswork_core::scroll::ScrollSnapshot { offset: 0.0 });
             self.keys = ui::FocusAnim::new();
             self.last_key_focus = None;
         }

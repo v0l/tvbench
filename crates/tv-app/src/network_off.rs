@@ -1,11 +1,11 @@
-use glass_bench_core::focus::{Key, Nav};
-use glass_bench_core::keyboard::Keyboard;
-use glass_bench_core::text_field::{Edit, TextField};
-use glass_bench_render::Painter;
+use glasswork_core::focus::{Key, Nav};
+use glasswork_core::keyboard::Keyboard;
+use glasswork_core::text_field::{Edit, TextField};
+use glasswork_render::Painter;
 
 use crate::app::Env;
 use crate::stage::Stage;
-use glass_bench_core::router::Hits;
+use glasswork_core::router::Hits;
 
 pub enum NetworkView {}
 

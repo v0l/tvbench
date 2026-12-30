@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_core::geom::Rect;
-use glass_bench_core::input::{Button, Event, Point, TouchPhase};
-use glass_bench_render::Gpu;
+use glasswork_core::geom::Rect;
+use glasswork_core::input::{Button, Event, Point, TouchPhase};
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::overlay::{Chip, Focus, Menu};
 use tv_app::scenes::{PlayerState, enter_player};

@@ -3,7 +3,7 @@
 use std::process::Command;
 use std::time::Duration;
 
-use glass_bench_render::{Gpu, SCENE_FORMAT};
+use glasswork_render::{Gpu, SCENE_FORMAT};
 use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::Player;

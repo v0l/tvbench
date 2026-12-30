@@ -1,4 +1,4 @@
-use glass_bench_core::focus::Key;
+use glasswork_core::focus::Key;
 
 pub const SKIP_BACK_SECS: f64 = 10.0;
 pub const SKIP_FORWARD_SECS: f64 = 30.0;

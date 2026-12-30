@@ -8,8 +8,8 @@ fake_dep() {
     mkdir -p "$path/src"
     local pname="lumina_video_core"
     case "$crate" in
-        glass_bench_core) pname=glass_bench_core ;;
-        glass_bench_ui) pname=glass_bench_ui ;;
+        glasswork_core) pname=glasswork_core ;;
+        glasswork_ui) pname=glasswork_ui ;;
         hwmedia) pname=hwmedia ;;
         sharebench) pname=sharebench ;;
         lumina-video-core) pname=lumina-video-core ;;
@@ -41,20 +41,20 @@ make_tree() {
 
 write_pins() {
     local dir=$1 gbrev=$2 lumrev=$3 extra=${4:-}
-    local gb="$dir/remotes/glass_bench" lum="$dir/remotes/lumina-video" hw="$dir/remotes/hwmedia"
+    local gb="$dir/remotes/glasswork" lum="$dir/remotes/lumina-video" hw="$dir/remotes/hwmedia"
     cat > "$dir/Cargo.toml" <<EOF
 [workspace]
 members = ["crates/tv-app"]
 
 [workspace.dependencies]
-glass_bench_core = { git = "file://$gb", rev = "$gbrev" }
+glasswork_core = { git = "file://$gb", rev = "$gbrev" }
 lumina_video_core = { git = "file://$lum", rev = "$lumrev" }
 hwmedia = { git = "file://$hw" }
 sharebench = { git = "file://$dir/remotes/sharebench", rev = "$(git -C "$dir/remotes/sharebench" rev-parse HEAD)" }
 $extra
 EOF
     local extra_dep=""
-    [ -n "$extra" ] && extra_dep="glass_bench_ui = { workspace = true }"
+    [ -n "$extra" ] && extra_dep="glasswork_ui = { workspace = true }"
     cat > "$dir/crates/tv-app/Cargo.toml" <<EOF
 [package]
 name = "tv-app"
@@ -62,7 +62,7 @@ version = "0.0.0"
 edition = "2021"
 
 [dependencies]
-glass_bench_core = { workspace = true }
+glasswork_core = { workspace = true }
 lumina_video_core = { workspace = true }
 hwmedia = { workspace = true }
 sharebench = { workspace = true }
@@ -82,10 +82,10 @@ bad() { echo "not ok - $1"; fail=$((fail + 1)); }
 
 d="$fixture/ok"
 make_tree "$d/tree"
-fake_dep "$d/tree/remotes/glass_bench" glass_bench_core glass-one
+fake_dep "$d/tree/remotes/glasswork" glasswork_core glass-one
 fake_dep "$d/tree/remotes/lumina-video" lumina_video_core lumina-one
 fake_dep "$d/tree/remotes/hwmedia" hwmedia hw-one
-gbrev=$(git -C "$d/tree/remotes/glass_bench" rev-parse HEAD)
+gbrev=$(git -C "$d/tree/remotes/glasswork" rev-parse HEAD)
 lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
 write_pins "$d/tree" "$gbrev" "$lumrev"
 out=$(run_check "$d/tree"); rc=$?
@@ -93,19 +93,19 @@ if [ $rc -eq 0 ]; then ok "one rev per owned dependency at the remote heads pass
 
 d="$fixture/two-revs"
 make_tree "$d/tree"
-fake_dep "$d/tree/remotes/glass_bench" glass_bench_core glass-one
+fake_dep "$d/tree/remotes/glasswork" glasswork_core glass-one
 fake_dep "$d/tree/remotes/lumina-video" lumina_video_core lumina-one
 fake_dep "$d/tree/remotes/hwmedia" hwmedia hw-one
-fake_dep "$d/gb2" glass_bench_core glass-one
-gbrev=$(git -C "$d/tree/remotes/glass_bench" rev-parse HEAD)
+fake_dep "$d/gb2" glasswork_core glass-one
+gbrev=$(git -C "$d/tree/remotes/glasswork" rev-parse HEAD)
 lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
-write_pins "$d/tree" "$gbrev" "$lumrev" "glass_bench_ui = { git = \"file://$d/gb2\" }"
+write_pins "$d/tree" "$gbrev" "$lumrev" "glasswork_ui = { git = \"file://$d/gb2\" }"
 out=$(run_check "$d/tree"); rc=$?
 if [ $rc -ne 0 ] && echo "$out" | grep -qi "revs\|more than one\|second"; then ok "two revs for one repo fail"; else bad "two revs for one repo fail (rc=$rc): $out"; fi
 
 d="$fixture/branch"
 make_tree "$d/tree"
-fake_dep "$d/tree/remotes/glass_bench" glass_bench_core glass-one
+fake_dep "$d/tree/remotes/glasswork" glasswork_core glass-one
 fake_dep "$d/tree/remotes/lumina-video" lumina_video_core lumina-one
 fake_dep "$d/tree/remotes/hwmedia" hwmedia hw-one
 lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
@@ -116,11 +116,11 @@ if [ $rc -ne 0 ] && echo "$out" | grep -qi "branch"; then ok "a branch pin fails
 
 d="$fixture/stale"
 make_tree "$d/tree"
-fake_dep "$d/tree/remotes/glass_bench" glass_bench_core glass-first
+fake_dep "$d/tree/remotes/glasswork" glasswork_core glass-first
 fake_dep "$d/tree/remotes/lumina-video" lumina_video_core lumina-one
 fake_dep "$d/tree/remotes/hwmedia" hwmedia hw-one
-git -C "$d/tree/remotes/glass_bench" commit -q --allow-empty -m "Add svg slot"
-gbrev=$(git -C "$d/tree/remotes/glass_bench" log --format=%H | sed -n 2p)
+git -C "$d/tree/remotes/glasswork" commit -q --allow-empty -m "Add svg slot"
+gbrev=$(git -C "$d/tree/remotes/glasswork" log --format=%H | sed -n 2p)
 lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
 write_pins "$d/tree" "$gbrev" "$lumrev"
 out=$(run_check "$d/tree"); rc=$?
@@ -128,16 +128,16 @@ if [ $rc -ne 0 ] && echo "$out" | grep -q "behind" && echo "$out" | grep -q "Add
 
 d="$fixture/expired"
 make_tree "$d/tree"
-fake_dep "$d/tree/remotes/glass_bench" glass_bench_core glass-first
+fake_dep "$d/tree/remotes/glasswork" glasswork_core glass-first
 fake_dep "$d/tree/remotes/lumina-video" lumina_video_core lumina-one
 fake_dep "$d/tree/remotes/hwmedia" hwmedia hw-one
-git -C "$d/tree/remotes/glass_bench" commit -q --allow-empty -m "later change"
-gbrev=$(git -C "$d/tree/remotes/glass_bench" log --format=%H | sed -n 2p)
+git -C "$d/tree/remotes/glasswork" commit -q --allow-empty -m "later change"
+gbrev=$(git -C "$d/tree/remotes/glasswork" log --format=%H | sed -n 2p)
 lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
 write_pins "$d/tree" "$gbrev" "$lumrev"
 cat > "$d/tree/scripts/pins-allowed.toml" <<EOF
 [[allow]]
-repo = "glass_bench"
+repo = "glasswork"
 rev = "$gbrev"
 reason = "waiting on the svg example merge"
 expires = "2020-01-01"
@@ -147,16 +147,16 @@ if [ $rc -ne 0 ] && echo "$out" | grep -qi "expired"; then ok "an allowlist entr
 
 d="$fixture/valid"
 make_tree "$d/tree"
-fake_dep "$d/tree/remotes/glass_bench" glass_bench_core glass-first
+fake_dep "$d/tree/remotes/glasswork" glasswork_core glass-first
 fake_dep "$d/tree/remotes/lumina-video" lumina_video_core lumina-one
 fake_dep "$d/tree/remotes/hwmedia" hwmedia hw-one
-git -C "$d/tree/remotes/glass_bench" commit -q --allow-empty -m "later change"
-gbrev=$(git -C "$d/tree/remotes/glass_bench" log --format=%H | sed -n 2p)
+git -C "$d/tree/remotes/glasswork" commit -q --allow-empty -m "later change"
+gbrev=$(git -C "$d/tree/remotes/glasswork" log --format=%H | sed -n 2p)
 lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
 write_pins "$d/tree" "$gbrev" "$lumrev"
 cat > "$d/tree/scripts/pins-allowed.toml" <<EOF
 [[allow]]
-repo = "glass_bench"
+repo = "glasswork"
 rev = "$gbrev"
 reason = "waiting on the svg example merge"
 expires = "2099-01-01"
@@ -167,14 +167,14 @@ if [ $rc -eq 0 ]; then ok "an allowlist entry with a reason and a future expiry 
 chain_tree() {
     local d=$1
     make_tree "$d/tree"
-    fake_dep "$d/tree/remotes/glass_bench" glass_bench_core glass-one
+    fake_dep "$d/tree/remotes/glasswork" glasswork_core glass-one
     fake_dep "$d/tree/remotes/hwmedia" hwmedia hw-one
     git -C "$d/tree/remotes/hwmedia" commit -q --allow-empty -m "Windows sink fixtures"
     hwold=$(git -C "$d/tree/remotes/hwmedia" log --format=%H | sed -n 2p)
     fake_dep "$d/tree/remotes/lumina-video" lumina_video_core lumina-one
     printf '\n[package.metadata.pins]\nhwmedia = { git = "x", rev = "%s" }\n' "$hwold" >> "$d/tree/remotes/lumina-video/Cargo.toml"
     git -C "$d/tree/remotes/lumina-video" commit -qam "Pin hwmedia"
-    gbrev=$(git -C "$d/tree/remotes/glass_bench" rev-parse HEAD)
+    gbrev=$(git -C "$d/tree/remotes/glasswork" rev-parse HEAD)
     lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
     write_pins "$d/tree" "$gbrev" "$lumrev"
 }
@@ -193,8 +193,8 @@ out=$(run_check "$d/tree"); rc=$?
 if [ $rc -ne 0 ] && echo "$out" | grep -q "differs from the rev lumina-video pins"; then ok "hwmedia ahead of the rev lumina pins fails"; else bad "hwmedia ahead of the rev lumina pins fails (rc=$rc): $out"; fi
 
 bump_tree() {
-    local d=$1 tree=$d/tree gb=$d/remotes/glass_bench lum=$d/remotes/lumina-video
-    fake_dep "$gb" glass_bench_core glass-one
+    local d=$1 tree=$d/tree gb=$d/remotes/glasswork lum=$d/remotes/lumina-video
+    fake_dep "$gb" glasswork_core glass-one
     git -C "$gb" commit -q --allow-empty -m glass-two
     local gbold
     gbold=$(git -C "$gb" rev-parse HEAD~1)
@@ -207,11 +207,11 @@ bump_tree() {
         echo "" > "$tree/crates/$crate/src/lib.rs"
         printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\n' "$crate" > "$tree/crates/$crate/Cargo.toml"
         if [ "$crate" = tv-core ]; then
-            printf 'glass_bench_core = { workspace = true }\n' >> "$tree/crates/$crate/Cargo.toml"
+            printf 'glasswork_core = { workspace = true }\n' >> "$tree/crates/$crate/Cargo.toml"
         fi
         printf 'lumina-video-core = { default-features = false, git = "file://%s", rev = "%s" }\n' "$lum" "$lumold" >> "$tree/crates/$crate/Cargo.toml"
     done
-    printf '[workspace]\nmembers = ["crates/tv-core", "crates/tv-app", "crates/tv-android"]\n\n[workspace.dependencies]\nglass_bench_core = { git = "file://%s", rev = "%s" }\nlumina-video-core = { git = "file://%s", rev = "%s" }\n' "$gb" "$gbold" "$lum" "$lumold" > "$tree/Cargo.toml"
+    printf '[workspace]\nmembers = ["crates/tv-core", "crates/tv-app", "crates/tv-android"]\n\n[workspace.dependencies]\nglasswork_core = { git = "file://%s", rev = "%s" }\nlumina-video-core = { git = "file://%s", rev = "%s" }\n' "$gb" "$gbold" "$lum" "$lumold" > "$tree/Cargo.toml"
     cp "$repo/scripts/check-pins.sh" "$tree/scripts/check-pins.sh"
     cp "$repo/scripts/bump-pins.sh" "$tree/scripts/bump-pins.sh"
     chmod +x "$tree/scripts/check-pins.sh" "$tree/scripts/bump-pins.sh"
@@ -242,9 +242,9 @@ if [ $rc -eq 0 ] && [ $okpins -eq 1 ] && [ $diffok -eq 1 ]; then ok "bump-pins m
 
 d="$fixture/bump_glass"
 bump_tree "$d"
-gbnew=$(git -C "$d/remotes/glass_bench" rev-parse HEAD)
-out=$(run_bump "$d" glass_bench); rc=$?
-if [ $rc -eq 0 ] && grep -q "glass_bench_core = .*rev = \"$gbnew\"" "$d/tree/Cargo.toml"; then ok "bump-pins moves the glass_bench rev to the remote head"; else bad "bump-pins moves the glass_bench rev (rc=$rc): $out"; fi
+gbnew=$(git -C "$d/remotes/glasswork" rev-parse HEAD)
+out=$(run_bump "$d" glasswork); rc=$?
+if [ $rc -eq 0 ] && grep -q "glasswork_core = .*rev = \"$gbnew\"" "$d/tree/Cargo.toml"; then ok "bump-pins moves the glasswork rev to the remote head"; else bad "bump-pins moves the glasswork rev (rc=$rc): $out"; fi
 
 d="$fixture/bump_sed_fail"
 bump_tree "$d"

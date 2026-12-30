@@ -2,12 +2,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use glass_bench::winit_keys::{key_name_physical, mods_of};
-use glass_bench::winit_run::{WindowSafeArea, safe_dp};
-use glass_bench_core::input::{Button, Event, Ime, Point, TouchPhase};
-use glass_bench_core::text_field::TextState;
-use glass_bench_core::text_focus::KeyboardHint;
-use glass_bench_render::Gpu;
+use glasswork::winit_keys::{key_name_physical, mods_of};
+use glasswork::winit_run::{WindowSafeArea, safe_dp};
+use glasswork_core::input::{Button, Event, Ime, Point, TouchPhase};
+use glasswork_core::text_field::TextState;
+use glasswork_core::text_focus::KeyboardHint;
+use glasswork_render::Gpu;
 use tv_app::app::App;
 use tv_app::cursor_policy::{CursorDriver, CursorEvent, CursorSink};
 use tv_app::device_input::InputRouter;
@@ -111,7 +111,7 @@ struct Live {
     transparent_cursor: Option<CustomCursor>,
     ime_on: bool,
     #[cfg(target_os = "android")]
-    soft_input: Option<glass_bench::android_input::AndroidInput>,
+    soft_input: Option<glasswork::android_input::AndroidInput>,
     hdr_active: bool,
     sdr_format: wgpu::TextureFormat,
     pq_formats: Vec<wgpu::TextureFormat>,
@@ -221,7 +221,7 @@ impl Shell {
             let (adapter, device, queue) =
                 lumina_video_core::capabilities::open_gpu(&instance, Some(&surface), &selection)
                     .map_err(anyhow::Error::msg)?;
-            Arc::new(glass_bench_render::Gpu {
+            Arc::new(glasswork_render::Gpu {
                 instance,
                 adapter,
                 device,
@@ -359,7 +359,7 @@ impl Shell {
         #[cfg(target_os = "android")]
         let soft_input = {
             use winit::platform::android::ActiveEventLoopExtAndroid;
-            let soft = glass_bench::android_input::AndroidInput::attach(event_loop.android_app());
+            let soft = glasswork::android_input::AndroidInput::attach(event_loop.android_app());
             log::info!(
                 "soft keyboard bridge {}",
                 if soft.is_some() {

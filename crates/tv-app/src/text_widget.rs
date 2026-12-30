@@ -1,12 +1,12 @@
-use glass_bench_core::geom::Rect;
-use glass_bench_core::text_field::TextField;
-use glass_bench_render::Painter;
-use glass_bench_ui::{
+use glasswork_core::geom::Rect;
+use glasswork_core::text_field::TextField;
+use glasswork_render::Painter;
+use glasswork_ui::{
     TextInputOptions, TextInputState, text_input_geometry, text_input_layout, text_input_with,
 };
 
 use crate::stage::Stage;
-use glass_bench_core::router::FieldGeom;
+use glasswork_core::router::FieldGeom;
 
 const CARET_W: f32 = 3.0;
 pub const BLINK_RATE: f32 = 1.6;
@@ -66,7 +66,7 @@ pub fn paint(
         .boundaries()
         .into_iter()
         .map(|b| {
-            let w = glass_bench_ui::TextMeasure::width(
+            let w = glasswork_ui::TextMeasure::width(
                 &mut st.r,
                 &d.text[..b],
                 look.size,

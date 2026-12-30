@@ -2,9 +2,9 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 
-use glass_bench_core::focus::Key;
-use glass_bench_core::router::Hits;
-use glass_bench_render::Painter;
+use glasswork_core::focus::Key;
+use glasswork_core::router::Hits;
+use glasswork_render::Painter;
 use sharebench::discovery::{self, Found};
 use tv_core::sources::Book;
 
