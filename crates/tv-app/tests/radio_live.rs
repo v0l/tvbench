@@ -323,7 +323,7 @@ fn radio_services_play_with_a_radio_screen_zap_between_radio_only_and_go_back() 
 }
 
 #[test]
-fn the_video_path_never_starts_an_audio_only_service() {
+fn the_video_path_plays_an_audio_only_service() {
     let Ok(gpu) = Gpu::headless().map(Arc::new) else {
         eprintln!("skipped: no gpu");
         return;
@@ -333,21 +333,19 @@ fn the_video_path_never_starts_an_audio_only_service() {
     let mut player = LuminaPlayer::new(gpu, glasswork_render::SCENE_FORMAT);
     player.start(&format!("{base}/rte"), 0).unwrap();
     let t = Instant::now();
-    let mut positions = 0;
-    let mut failed = None;
-    while t.elapsed() < Duration::from_secs(10) {
+    let mut position = 0.0;
+    while position <= 0.5 && t.elapsed() < Duration::from_secs(10) {
         for e in player.poll() {
             match e {
-                PlayerEvent::Position(_) => positions += 1,
-                PlayerEvent::Failed(m) => failed = Some(m),
+                PlayerEvent::Position(p) => position = p,
+                PlayerEvent::Failed(m) => panic!("{m}"),
                 _ => {}
             }
         }
         std::thread::sleep(Duration::from_millis(20));
     }
     player.stop();
-    assert_eq!(positions, 0, "the video path played an audio only stream");
-    println!("RED video path on audio only TS: positions {positions}, failed {failed:?}");
+    assert!(position > 0.5, "the position stayed at {position}");
 }
 
 #[test]
