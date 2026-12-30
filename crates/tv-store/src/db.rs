@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, TryLockError};
+use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
@@ -34,8 +34,18 @@ pub(crate) fn err(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
+struct Kept {
+    born: Option<SystemTime>,
+    conn: Connection,
+}
+
+fn born(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|m| m.created()).ok()
+}
+
 #[derive(Clone)]
 pub(crate) struct Db {
+    kept: Arc<Mutex<Option<Kept>>>,
     path: PathBuf,
     full_sync: bool,
     migrations: &'static [&'static str],
@@ -53,6 +63,7 @@ impl Db {
         }
         create_private(path)?;
         let db = Db {
+            kept: Arc::default(),
             path: path.to_path_buf(),
             full_sync,
             migrations,
@@ -60,7 +71,11 @@ impl Db {
         let conn = db.raw()?;
         db.migrate(&conn, upto.min(migrations.len()))
             .inspect_err(|e| log::error!("{}: {e}", file_label(path)))?;
-        log::info!("opened {} at schema {}", file_label(path), version_of(&conn).unwrap_or(0));
+        log::info!(
+            "opened {} at schema {}",
+            file_label(path),
+            version_of(&conn).unwrap_or(0)
+        );
         Ok(db)
     }
 
@@ -86,7 +101,8 @@ impl Db {
             if self.full_sync { "FULL" } else { "NORMAL" },
         )
         .map_err(err)?;
-        conn.pragma_update(None, "foreign_keys", "ON").map_err(err)?;
+        conn.pragma_update(None, "foreign_keys", "ON")
+            .map_err(err)?;
         Ok(conn)
     }
 
@@ -132,7 +148,11 @@ impl Db {
         log::info!(
             "migrated {} from schema {have} to {upto}{}",
             file_label(&self.path),
-            if have > 0 { ", previous copy kept as .pre-migration" } else { "" }
+            if have > 0 {
+                ", previous copy kept as .pre-migration"
+            } else {
+                ""
+            }
         );
         Ok(())
     }
@@ -172,17 +192,37 @@ impl Db {
         let partial = PathBuf::from(partial);
         let _ = fs::remove_file(&partial);
         conn.execute("VACUUM INTO ?1", [partial.to_string_lossy().as_ref()])
-            .map_err(|e| format!("Cannot back up {} before migrating: {e}", self.path.display()))?;
-        fs::rename(&partial, &target)
-            .map_err(|e| format!("Cannot keep {}: {e}", target.display()))
+            .map_err(|e| {
+                format!(
+                    "Cannot back up {} before migrating: {e}",
+                    self.path.display()
+                )
+            })?;
+        fs::rename(&partial, &target).map_err(|e| format!("Cannot keep {}: {e}", target.display()))
     }
 
-    pub(crate) fn read<T>(
-        &self,
-        f: impl FnOnce(&Connection) -> rusqlite::Result<T>,
-    ) -> Result<T> {
-        let conn = self.raw()?;
-        f(&conn).map_err(err)
+    pub(crate) fn read<T>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T> {
+        self.connected(|conn| f(conn).map_err(err))
+    }
+
+    fn connected<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let mut slot = match self.kept.try_lock() {
+            Ok(slot) => slot,
+            Err(TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(TryLockError::WouldBlock) => return f(&self.raw()?),
+        };
+        let on_disk = born(&self.path);
+        let kept = match slot.take() {
+            Some(kept) if on_disk.is_some() && on_disk == kept.born => kept,
+            _ => {
+                let conn = self.raw()?;
+                Kept {
+                    born: born(&self.path),
+                    conn,
+                }
+            }
+        };
+        f(&slot.insert(kept).conn)
     }
 
     pub(crate) fn write<T>(
@@ -191,15 +231,17 @@ impl Db {
     ) -> Result<T> {
         let started = Instant::now();
         let _guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let conn = self.raw()?;
-        let tx = Transaction::new_unchecked(&conn, TransactionBehavior::Immediate).map_err(err)?;
-        let waited = started.elapsed().as_nanos() as u64;
-        BUSY_NANOS.fetch_add(waited, Ordering::Relaxed);
-        WORST_NANOS.fetch_max(waited, Ordering::Relaxed);
-        WRITES.fetch_add(1, Ordering::Relaxed);
-        let out = f(&tx).map_err(err)?;
-        tx.commit().map_err(err)?;
-        Ok(out)
+        self.connected(|conn| {
+            let tx =
+                Transaction::new_unchecked(conn, TransactionBehavior::Immediate).map_err(err)?;
+            let waited = started.elapsed().as_nanos() as u64;
+            BUSY_NANOS.fetch_add(waited, Ordering::Relaxed);
+            WORST_NANOS.fetch_max(waited, Ordering::Relaxed);
+            WRITES.fetch_add(1, Ordering::Relaxed);
+            let out = f(&tx).map_err(err)?;
+            tx.commit().map_err(err)?;
+            Ok(out)
+        })
     }
 
     pub(crate) fn version(&self) -> Result<usize> {
@@ -311,6 +353,39 @@ mod tests {
         .unwrap()
     }
 
+    fn mark(c: &Connection) -> rusqlite::Result<()> {
+        c.execute_batch("CREATE TEMP TABLE kept (x)")
+    }
+
+    fn marked(c: &Connection) -> rusqlite::Result<i64> {
+        c.query_row(
+            "SELECT COUNT(*) FROM temp.sqlite_master WHERE name = 'kept'",
+            [],
+            |r| r.get(0),
+        )
+    }
+
+    #[test]
+    fn reads_and_writes_reuse_one_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("t.db"), true, STEPS, STEPS.len()).unwrap();
+        db.read(mark).unwrap();
+        assert_eq!(db.clone().read(marked).unwrap(), 1);
+        assert_eq!(db.write(|t| marked(t)).unwrap(), 1);
+        assert_eq!(db.read(|_| Ok(db.read(marked))).unwrap().unwrap(), 0);
+    }
+
+    #[test]
+    fn a_removed_file_is_not_served_from_a_kept_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        let db = Db::open(&path, true, STEPS, STEPS.len()).unwrap();
+        db.read(mark).unwrap();
+        if fs::remove_file(&path).is_ok() {
+            assert_eq!(db.read(marked).unwrap(), 0);
+        }
+    }
+
     #[test]
     fn every_older_version_migrates_to_the_latest_and_keeps_its_rows() {
         for start in 0..=STEPS.len() {
@@ -357,14 +432,33 @@ mod tests {
         let first = Db::open(&copy, true, STEPS, 1).unwrap();
         assert_eq!(first.version().unwrap(), 1);
         assert_eq!(columns(&first, "a"), vec!["x"]);
+        drop(first);
         Db::open(&path, true, STEPS, 3).unwrap();
         let second = Db::open(&copy, true, STEPS, 2).unwrap();
         assert_eq!(second.version().unwrap(), 2);
         let copies = fs::read_dir(dir.path())
             .unwrap()
-            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains("pre-migration"))
-            .filter(|e| !e.as_ref().unwrap().file_name().to_string_lossy().contains("-wal"))
-            .filter(|e| !e.as_ref().unwrap().file_name().to_string_lossy().contains("-shm"))
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .contains("pre-migration")
+            })
+            .filter(|e| {
+                !e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .contains("-wal")
+            })
+            .filter(|e| {
+                !e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .contains("-shm")
+            })
             .count();
         assert_eq!(copies, 1);
     }
@@ -389,6 +483,7 @@ mod tests {
         Db::open(&path, true, BAD, 1).unwrap();
         assert!(Db::open(&path, true, BAD, 2).is_err());
         let db = Db {
+            kept: Arc::default(),
             path,
             full_sync: true,
             migrations: BAD,
