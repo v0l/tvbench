@@ -456,10 +456,38 @@ fn scan_screen_still_when_asked() {
     }
 }
 
+#[derive(Default)]
+struct HeldSky {
+    tables: std::sync::atomic::AtomicUsize,
+    released: std::sync::atomic::AtomicBool,
+}
+
+impl TunerBackend for HeldSky {
+    fn kind(&self) -> &'static str {
+        SlowSky.kind()
+    }
+    fn describe(&self) -> Result<FrontendCaps, TunerError> {
+        SlowSky.describe()
+    }
+    fn open(&self, tune: &Tune, pids: &[u16]) -> Result<Box<dyn TsStream>, TunerError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if pids.contains(&PID_SDT) && self.tables.fetch_add(1, SeqCst) >= 3 {
+            tv_wait::until("the held scan to be released", || {
+                self.released.load(SeqCst)
+            });
+        }
+        SlowSky.open(tune, pids)
+    }
+    fn stream_url(&self, tune: &Tune, pids: &[u16]) -> String {
+        SlowSky.stream_url(tune, pids)
+    }
+}
+
 #[test]
 fn journey_move_to_the_services_select_one_and_back_keeps_them() {
     let mut a = app_with("services", Arc::new(SlowSky));
-    a.open_scan_with(job(Arc::new(SlowSky)));
+    let sky = Arc::new(HeldSky::default());
+    a.open_scan_with(job(sky.clone()));
     a.press(Key::Select);
     wait_until(&mut a, "services", || scan_view().board.found.len() >= 3);
     a.press(Key::Right);
@@ -481,8 +509,11 @@ fn journey_move_to_the_services_select_one_and_back_keeps_them() {
         "no detail line: {:?}",
         boxes.iter().map(|b| b.0.clone()).collect::<Vec<_>>()
     );
+    assert!(scan_view().running);
     a.press(Key::Back);
     assert!(a.panel_open());
+    sky.released
+        .store(true, std::sync::atomic::Ordering::SeqCst);
     wait_until(&mut a, "the scan to stop", || !scan_view().running);
     let stored = ChannelBook::load(&book::path_for("sat"));
     assert!(stored.services.len() >= 3, "{}", stored.services.len());

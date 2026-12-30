@@ -467,34 +467,52 @@ fn walk_list(list: &List, w: f32, h: f32, noise: bool, failures: &mut Vec<String
     }
 }
 
-fn conforms_at(w: f32, h: f32) {
+fn conforms_at(w: f32, h: f32, noise: bool) {
     let mut failures = Vec::new();
-    for noise in [false, true] {
-        for list in lists() {
-            walk_list(&list, w, h, noise, &mut failures);
-        }
+    for list in lists() {
+        walk_list(&list, w, h, noise, &mut failures);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
 fn every_list_screen_holds_the_anchor_line_at_720p() {
-    conforms_at(1280.0, 720.0);
+    conforms_at(1280.0, 720.0, false);
+}
+
+#[test]
+fn every_list_screen_holds_the_anchor_line_at_720p_with_input_noise() {
+    conforms_at(1280.0, 720.0, true);
 }
 
 #[test]
 fn every_list_screen_holds_the_anchor_line_at_1080p() {
-    conforms_at(1920.0, 1080.0);
+    conforms_at(1920.0, 1080.0, false);
+}
+
+#[test]
+fn every_list_screen_holds_the_anchor_line_at_1080p_with_input_noise() {
+    conforms_at(1920.0, 1080.0, true);
 }
 
 #[test]
 fn every_list_screen_holds_the_anchor_line_at_4k() {
-    conforms_at(3840.0, 2160.0);
+    conforms_at(3840.0, 2160.0, false);
+}
+
+#[test]
+fn every_list_screen_holds_the_anchor_line_at_4k_with_input_noise() {
+    conforms_at(3840.0, 2160.0, true);
 }
 
 #[test]
 fn every_list_screen_holds_the_anchor_line_at_phone_width() {
-    conforms_at(390.0, 844.0);
+    conforms_at(390.0, 844.0, false);
+}
+
+#[test]
+fn every_list_screen_holds_the_anchor_line_at_phone_width_with_input_noise() {
+    conforms_at(390.0, 844.0, true);
 }
 
 #[test]
