@@ -8,7 +8,22 @@ fn git(args: &[&str]) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+fn windows_main_thread_stack_like_unix() {
+    const UNIX_MAIN_THREAD_STACK: usize = 8 * 1024 * 1024;
+    let var = |name| std::env::var(name).unwrap_or_default();
+    if var("CARGO_CFG_TARGET_OS") != "windows" {
+        return;
+    }
+    let flag = if var("CARGO_CFG_TARGET_ENV") == "msvc" {
+        "/STACK:"
+    } else {
+        "-Wl,--stack,"
+    };
+    println!("cargo:rustc-link-arg-bins={flag}{UNIX_MAIN_THREAD_STACK}");
+}
+
 fn main() {
+    windows_main_thread_stack_like_unix();
     println!("cargo:rerun-if-env-changed=TVBENCH_GIT_SHA");
     let sha = std::env::var("TVBENCH_GIT_SHA")
         .ok()
