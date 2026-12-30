@@ -214,33 +214,48 @@ fn every_hovered_control_is_visible_on_each_kind_of_page() {
 }
 
 #[test]
-fn every_settings_row_and_the_control_inside_it_is_visible_when_focused() {
+fn every_settings_row_is_visible_when_focused_on_a_tv() {
+    walk_settings(SIZES[0], false);
+}
+
+#[test]
+fn every_settings_row_is_visible_when_focused_on_a_tv_in_high_contrast() {
+    walk_settings(SIZES[0], true);
+}
+
+#[test]
+fn every_settings_row_is_visible_when_focused_on_a_phone() {
+    walk_settings(SIZES[1], false);
+}
+
+#[test]
+fn every_settings_row_is_visible_when_focused_on_a_phone_in_high_contrast() {
+    walk_settings(SIZES[1], true);
+}
+
+fn walk_settings(size: (f32, f32), high: bool) {
     let mut kinds = BTreeSet::new();
-    for size in SIZES {
-        let mut w = Walk::new(size);
-        for high in [false, true] {
-            let mut app = App::stress();
-            tv_app::stills::freeze(&mut app);
-            app.wait_loaded();
-            app.env.settings.high_contrast = high;
-            app.open_tab(Destination::Settings.index());
-            app.settle(0.3);
-            w.cells("sources", &mut app);
-            let ctx = app.settings_view().unwrap().context();
-            for id in visible_categories(&ctx) {
-                for pref in visible_rows(id, &ctx) {
-                    if kind_of(pref) == Some(Kind::Info) {
-                        continue;
-                    }
-                    app.go_to_settings_row(pref);
-                    assert_eq!(app.settings_view().unwrap().focused_pref(), Some(pref));
-                    kinds.insert(format!("{:?}", kind_of(pref).unwrap()));
-                    w.judge(&format!("{} high={high}", pref.label()), &mut app, None);
-                }
+    let mut w = Walk::new(size);
+    let mut app = App::stress();
+    tv_app::stills::freeze(&mut app);
+    app.wait_loaded();
+    app.env.settings.high_contrast = high;
+    app.open_tab(Destination::Settings.index());
+    app.settle(0.3);
+    w.cells("sources", &mut app);
+    let ctx = app.settings_view().unwrap().context();
+    for id in visible_categories(&ctx) {
+        for pref in visible_rows(id, &ctx) {
+            if kind_of(pref) == Some(Kind::Info) {
+                continue;
             }
+            app.go_to_settings_row(pref);
+            assert_eq!(app.settings_view().unwrap().focused_pref(), Some(pref));
+            kinds.insert(format!("{:?}", kind_of(pref).unwrap()));
+            w.judge(&format!("{} high={high}", pref.label()), &mut app, None);
         }
-        w.finish("settings");
     }
+    w.finish("settings");
     for k in [
         Kind::Toggle,
         Kind::Choice,

@@ -257,8 +257,19 @@ fn settled(app: &mut App, st: &mut Stage, w: f32, h: f32) -> (Boxes, Vec<Rect>) 
     (st.r.measured_text_boxes(&p), p.panel_rects())
 }
 
+const SIZE_PARTS: usize = 2;
+
 #[test]
-fn the_updates_row_fits_at_every_window_size_in_every_state() {
+fn the_updates_row_fits_at_every_window_size_in_every_state_a() {
+    updates_row_fits(0);
+}
+
+#[test]
+fn the_updates_row_fits_at_every_window_size_in_every_state_b() {
+    updates_row_fits(1);
+}
+
+fn updates_row_fits(part: usize) {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let scene = scenes()
         .into_iter()
@@ -273,7 +284,7 @@ fn the_updates_row_fits_at_every_window_size_in_every_state() {
         Status::UpToDate,
         Status::Checking,
     ];
-    for (w, h) in SIZES {
+    for &(w, h) in SIZES.iter().skip(part).step_by(SIZE_PARTS) {
         for status in &states {
             let mut app = App::stress();
             app.wait_loaded();
