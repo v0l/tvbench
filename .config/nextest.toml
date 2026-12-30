@@ -23,6 +23,10 @@ setup = "test-env"
 filter = "binary_id(tv-app::desktop) or binary_id(tv-app::radio_live) or (package(tv-app) and kind(lib) and test(/^(audio_sink|audio_probe|decoder_probe|platform|colour_probe|scan_probe|radio_player)::/))"
 test-group = "media"
 
+[[profile.default.overrides]]
+filter = "test(ten_thousand_queued_rows_keep_the_frame_inside_the_refresh_interval)"
+threads-required = "num-test-threads"
+
 [profile.default.junit]
 path = "junit.xml"
 
