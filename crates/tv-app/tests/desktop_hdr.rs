@@ -4,7 +4,9 @@ use tv_app::app::App;
 use tv_app::controls::HdrEnv;
 use tv_app::overlay::{Focus, Menu};
 use tv_core::colour::{ColourInfo, VideoRange};
-use tv_core::hdr::{DisplayHdr, DisplayKind, HdrDecision, HdrLink, SdrReason};
+use tv_core::hdr::{DisplayHdr, DisplayKind, HdrLink};
+#[cfg(target_os = "linux")]
+use tv_core::hdr::{HdrDecision, SdrReason};
 use tv_core::media::MediaId;
 
 const PQ: DisplayHdr = DisplayHdr {

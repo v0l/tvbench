@@ -56,7 +56,7 @@ grep -q '^Before=sysinit.target$' "$splash" && grep -q '^Conflicts=.*splash' "$l
 if command -v cargo > /dev/null 2>&1; then
     (cd "$repo" && cargo check --quiet -p tv-app --no-default-features --features os --bin tvbench-splash) || bad "the os-only splash does not build without the desktop stack"
     tree=$(cd "$repo" && cargo tree -p tv-app --no-default-features --features os -e normal --prefix none 2> /dev/null) || bad "cargo tree failed for the os-only splash"
-    echo "$tree" | grep -qiE '(^|/)(ffmpeg|libav)' && bad "the os-only splash pulls in ffmpeg"
+    echo "$tree" | grep -qiE '(^|/)(ffmpeg|libav|alsa|pipewire|libspa)' && bad "the os-only splash pulls in the media stack"
 else
     bad "cargo is missing: the os-only splash build was not checked"
 fi

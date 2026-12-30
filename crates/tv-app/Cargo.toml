@@ -121,7 +121,7 @@ required-features = ["webos"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:winit", "dep:arboard", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "wgpu/vulkan"]
+desktop = ["dep:winit", "dep:arboard", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "dep:lumina-video-passthrough", "wgpu/vulkan"]
 os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
 direct-drm = ["desktop", "os", "wgpu/drm"]
 ios = ["dep:winit"]
@@ -151,7 +151,7 @@ glasswork_soft = { workspace = true }
 glasswork_uefi = { workspace = true }
 glasswork_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
 glasswork = { workspace = true, features = ["winit"] }
-lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "b107c7a181780ec8d4fc652759fde2abd49c9d59" }
+lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "55d107a4a3eeadab3a9a4804c9bbc04458c166db" }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "fc5b1b67f80f1207b5eb5ae63bf6682c3c68f4f9", default-features = false, features = ["webos"] }
 sharebench = { git = "https://github.com/v0l/sharebench", rev = "5b463be71761af1395b94b9b5bcb9e23932a7fda" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
@@ -170,7 +170,7 @@ fs4 = "1"
 cpu-time = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-lumina-video-passthrough = { git = "https://github.com/v0l/lumina-video.git", rev = "b107c7a181780ec8d4fc652759fde2abd49c9d59" }
+lumina-video-passthrough = { git = "https://github.com/v0l/lumina-video.git", rev = "55d107a4a3eeadab3a9a4804c9bbc04458c166db", optional = true }
 ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format"], optional = true }
 libloading = "0.8"
 drm = { version = "0.15", optional = true }

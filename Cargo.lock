@@ -4046,8 +4046,8 @@ dependencies = [
 
 [[package]]
 name = "lumina-video-core"
-version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=b107c7a181780ec8d4fc652759fde2abd49c9d59#b107c7a181780ec8d4fc652759fde2abd49c9d59"
+version = "0.3.0"
+source = "git+https://github.com/v0l/lumina-video.git?rev=55d107a4a3eeadab3a9a4804c9bbc04458c166db#55d107a4a3eeadab3a9a4804c9bbc04458c166db"
 dependencies = [
  "aes",
  "ash",
@@ -4107,8 +4107,8 @@ dependencies = [
 
 [[package]]
 name = "lumina-video-passthrough"
-version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=b107c7a181780ec8d4fc652759fde2abd49c9d59#b107c7a181780ec8d4fc652759fde2abd49c9d59"
+version = "0.3.0"
+source = "git+https://github.com/v0l/lumina-video.git?rev=55d107a4a3eeadab3a9a4804c9bbc04458c166db#55d107a4a3eeadab3a9a4804c9bbc04458c166db"
 dependencies = [
  "alsa",
  "futures",
