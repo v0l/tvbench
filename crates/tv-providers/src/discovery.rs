@@ -60,13 +60,18 @@ pub fn discover_with(
             found.push(server);
         }
     }
+    found.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     log::info!(
         "discovery to {target} over {} routes: {reply_count} replies, {}",
         socket_routes.len(),
         tv_core::count::counted(found.len(), "server")
     );
     for s in &found {
-        log::debug!("discovered {} at {}", s.name, tv_core::redact::host_only(&s.address));
+        log::debug!(
+            "discovered {} at {}",
+            s.name,
+            tv_core::redact::host_only(&s.address)
+        );
     }
     Ok(found)
 }
@@ -111,6 +116,18 @@ mod tests {
         let names: Vec<_> = found.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["Den", "Garage"]);
         assert_eq!(found[0].address, "http://10.0.0.5:8096");
+    }
+
+    #[test]
+    fn servers_are_listed_by_name_whatever_order_they_answer_in() {
+        let (addr, handle) = responder(vec![
+            reply("b", "Garage", "http://10.0.0.6:8096"),
+            reply("a", "Den", "http://10.0.0.5:8096"),
+        ]);
+        let found = discover(addr, Duration::from_millis(400)).unwrap();
+        handle.join().unwrap();
+        let names: Vec<_> = found.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["Den", "Garage"]);
     }
 
     #[test]
