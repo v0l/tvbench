@@ -3296,8 +3296,8 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 
 [[package]]
 name = "hwmedia"
-version = "0.2.0"
-source = "git+https://github.com/v0l/hwmedia?rev=fc5b1b67f80f1207b5eb5ae63bf6682c3c68f4f9#fc5b1b67f80f1207b5eb5ae63bf6682c3c68f4f9"
+version = "0.3.0"
+source = "git+https://github.com/v0l/hwmedia?rev=430678431685bad52844d5b50d6e52109a065426#430678431685bad52844d5b50d6e52109a065426"
 dependencies = [
  "ash",
  "cudarc",
@@ -4047,7 +4047,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.3.0"
-source = "git+https://github.com/v0l/lumina-video.git?rev=af2bb45730c13789057684ef8cf7bc7dc18048fe#af2bb45730c13789057684ef8cf7bc7dc18048fe"
+source = "git+https://github.com/v0l/lumina-video.git?rev=6ecdae287d231f3c2e226d2834d5f5de636778e6#6ecdae287d231f3c2e226d2834d5f5de636778e6"
 dependencies = [
  "aes",
  "ash",
@@ -4108,7 +4108,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-passthrough"
 version = "0.3.0"
-source = "git+https://github.com/v0l/lumina-video.git?rev=af2bb45730c13789057684ef8cf7bc7dc18048fe#af2bb45730c13789057684ef8cf7bc7dc18048fe"
+source = "git+https://github.com/v0l/lumina-video.git?rev=6ecdae287d231f3c2e226d2834d5f5de636778e6#6ecdae287d231f3c2e226d2834d5f5de636778e6"
 dependencies = [
  "alsa",
  "futures",
