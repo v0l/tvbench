@@ -8,6 +8,7 @@ if [ "${1:-}" = "--help" ]; then
 usage: scripts/bump-pins.sh [dependency...]
 
 With names (glasswork, lumina-video, hwmedia, sharebench) only those are bumped.
+hwmedia follows the rev lumina-video pins, and a lumina-video bump moves it too.
 
 Bumps every owned dependency to its remote head in chain order: hwmedia
 first, then lumina-video, then glasswork. Refuses a dirty tree and a
@@ -107,8 +108,24 @@ bump_sharebench() {
     done
 }
 
+sync_hwmedia() {
+    local rev=$1 files file
+    files=$(manifests_with '^hwmedia = .*rev = "[0-9a-f]{7,40}"')
+    for file in $files; do
+        grep -E '^hwmedia = .*rev = "' "$file" | grep -qv "rev = \"$rev\"" || continue
+        bump_manifest "$file" "/^hwmedia = /s/rev = \"[0-9a-f]{7,40}\"/rev = \"$rev\"/" || return 1
+    done
+}
+
 checked=()
+follow_hwmedia=""
 for dep in ${@:-hwmedia lumina-video glasswork sharebench}; do
+    if [ "$dep" = lumina-video ] || [ "$dep" = hwmedia ]; then
+        follow_hwmedia=1
+    fi
+    if [ "$dep" = hwmedia ] && [ -n "$(scripts/check-pins.sh --chain-rev 2>/dev/null || true)" ]; then
+        continue
+    fi
     head=$(remote_head "$dep") || head=""
     if [ -z "$head" ]; then
         echo "bump-pins: could not read the remote head of $dep (no network?)" >&2
@@ -131,6 +148,15 @@ for dep in ${@:-hwmedia lumina-video glasswork sharebench}; do
             ;;
     esac
 done
+
+if [ -n "$follow_hwmedia" ]; then
+    chain=$(scripts/check-pins.sh --chain-rev 2>/dev/null || true)
+    if [ -n "$chain" ]; then
+        echo "== hwmedia: the rev lumina-video pins is ${chain:0:7}"
+        sync_hwmedia "$chain" || { echo "bump-pins: hwmedia bump failed" >&2; exit 1; }
+        checked+=("hwmedia:$chain")
+    fi
+fi
 
 echo "== re-resolving with cargo metadata"
 cargo metadata --format-version 1 > /dev/null || { echo "bump-pins: cargo metadata failed" >&2; exit 1; }

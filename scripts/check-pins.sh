@@ -26,6 +26,12 @@ if [ "${1:-}" = "--rev" ]; then
     rev_dep=${2:-}
     shift 2
 fi
+chain_only=""
+if [ "${1:-}" = "--chain-rev" ]; then
+    chain_only=1
+    rev_dep=lumina-video
+    shift
+fi
 if [ $# -gt 0 ]; then
     target_dir=$1
 fi
@@ -123,7 +129,7 @@ EOF
         fail=1
         continue
     fi
-    [ -n "${quiet:-}" ] && { rev_of[$dep]=$(echo "$rows" | awk -F'\t' '$1 != "-" {print $1; exit}'); continue; }
+    [ -n "${quiet:-}" ] && { rev_of[$dep]=$(echo "$rows" | awk -F'\t' '$1 != "-" {print $1; exit}'); manifest_of[$dep]=$(echo "$rows" | awk -F'\t' '$1 != "-" {print $4; exit}'); continue; }
     nrev=$(echo "$rows" | awk -F'\t' '$1 != "-" {print $1}' | sort -u | wc -l)
     if echo "$rows" | awk -F'\t' '$2 != "-" {f=1} END {exit !f}'; then
         echo "  $dep: pinned by branch ($(echo "$rows" | awk -F'\t' '$2 != "-" {print $2}' | sort -u | tr '\n' ' ')): pins must be revs"
@@ -183,6 +189,11 @@ for block in re.split(r"\n(?=\[\[allow\]\])", text):
 print("MISS")
 EOF
 }
+
+if [ -n "$chain_only" ]; then
+    lumina_hwmedia_rev
+    exit 0
+fi
 
 for dep in "${deps[@]}"; do
     rev=${rev_of[$dep]:-}

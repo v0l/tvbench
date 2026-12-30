@@ -246,6 +246,55 @@ gbnew=$(git -C "$d/remotes/glasswork" rev-parse HEAD)
 out=$(run_bump "$d" glasswork); rc=$?
 if [ $rc -eq 0 ] && grep -q "glasswork_core = .*rev = \"$gbnew\"" "$d/tree/Cargo.toml"; then ok "bump-pins moves the glasswork rev to the remote head"; else bad "bump-pins moves the glasswork rev (rc=$rc): $out"; fi
 
+bump_hwmedia_tree() {
+    local d=$1 tree=$d/tree lum=$d/remotes/lumina-video hw=$d/remotes/hwmedia crate
+    bump_tree "$d"
+    fake_dep "$hw" hwmedia hw-one
+    hwold=$(git -C "$hw" rev-parse HEAD)
+    git -C "$hw" commit -q --allow-empty -m hw-two
+    hwpin=$(git -C "$hw" rev-parse HEAD)
+    git -C "$hw" commit -q --allow-empty -m hw-three
+    printf '\n[package.metadata.pins]\nhwmedia = { git = "x", rev = "%s" }\n' "$hwold" >> "$lum/Cargo.toml"
+    git -C "$lum" commit -qam pin-old
+    local lumold
+    lumold=$(git -C "$lum" rev-parse HEAD)
+    sed -i "s|$hwold|$hwpin|" "$lum/Cargo.toml"
+    git -C "$lum" commit -qam pin-new
+    sed -i -E "/^lumina-video-core = /s/rev = \"[0-9a-f]+\"/rev = \"$lumold\"/" "$tree/Cargo.toml" "$tree"/crates/*/Cargo.toml
+    for crate in tv-app tv-android; do
+        printf 'hwmedia = { git = "file://%s", rev = "%s" }\n' "$hw" "$hwold" >> "$tree/crates/$crate/Cargo.toml"
+    done
+    git -C "$tree" commit -qam hwmedia
+}
+
+hwmedia_lines_at() {
+    local tree=$1 rev=$2 crate
+    for crate in tv-app tv-android; do
+        grep -q "^hwmedia = .*rev = \"$rev\"" "$tree/crates/$crate/Cargo.toml" || return 1
+    done
+}
+
+d="$fixture/bump_chain"
+bump_hwmedia_tree "$d"
+out=$(run_bump "$d" lumina-video); rc=$?
+if [ $rc -eq 0 ] && hwmedia_lines_at "$d/tree" "$hwpin"; then ok "a lumina-video bump moves every hwmedia line to the rev lumina pins"; else bad "a lumina-video bump moves every hwmedia line (rc=$rc): $out"; fi
+
+d="$fixture/bump_hwmedia"
+bump_hwmedia_tree "$d"
+lumnew=$(git -C "$d/remotes/lumina-video" rev-parse HEAD)
+sed -i -E "/^lumina-video-core = /s/rev = \"[0-9a-f]+\"/rev = \"$lumnew\"/" "$d/tree/Cargo.toml" "$d/tree"/crates/*/Cargo.toml
+git -C "$d/tree" commit -qam lumina-bumped
+out=$(run_bump "$d" hwmedia); rc=$?
+if [ $rc -eq 0 ] && hwmedia_lines_at "$d/tree" "$hwpin"; then ok "bump-pins hwmedia moves every stale hwmedia line to the rev lumina pins"; else bad "bump-pins hwmedia moves every stale hwmedia line (rc=$rc): $out"; fi
+
+d="$fixture/bump_all"
+bump_hwmedia_tree "$d"
+fake_dep "$d/remotes/sharebench" sharebench share-one
+printf 'sharebench = { git = "file://%s", rev = "%s" }\n' "$d/remotes/sharebench" "$(git -C "$d/remotes/sharebench" rev-parse HEAD)" >> "$d/tree/crates/tv-app/Cargo.toml"
+git -C "$d/tree" commit -qam sharebench
+out=$(run_bump "$d"); rc=$?
+if [ $rc -eq 0 ] && hwmedia_lines_at "$d/tree" "$hwpin"; then ok "a full bump moves hwmedia with lumina-video"; else bad "a full bump moves hwmedia with lumina-video (rc=$rc): $out"; fi
+
 d="$fixture/bump_sed_fail"
 bump_tree "$d"
 printf '#!/bin/sh\nexit 1\n' > "$d/sed"
