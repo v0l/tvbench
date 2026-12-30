@@ -62,7 +62,10 @@ fn fit_id(base: &Path, prefix: &str, id: &str) -> String {
         return digest[..room.min(digest.len())].to_string();
     }
     let keep = room - digest.len() - 1;
-    format!("{}-{digest}", full[..keep.min(full.len())].trim_end_matches('_'))
+    format!(
+        "{}-{digest}",
+        full[..keep.min(full.len())].trim_end_matches('_')
+    )
 }
 
 fn choose_work_dir(long: &Path, short: &Path, id: &str) -> PathBuf {
@@ -83,36 +86,6 @@ fn choose_work_dir(long: &Path, short: &Path, id: &str) -> PathBuf {
 fn work_dir(id: &str) -> PathBuf {
     choose_work_dir(&std::env::temp_dir(), Path::new("/tmp"), id)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_long_temp_dir_falls_back_to_a_short_base() {
-        let long = Path::new("/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-        let dir = choose_work_dir(long, Path::new("/tmp"), "demo");
-        assert_eq!(dir.parent(), Some(Path::new("/tmp")));
-        assert!(socket_fits(&dir), "{}", dir.display());
-    }
-
-    #[test]
-    fn a_short_temp_dir_is_used_as_is() {
-        let short = Path::new("/tmp/x");
-        let dir = choose_work_dir(short, Path::new("/other"), "demo");
-        assert_eq!(dir.parent(), Some(short));
-    }
-
-    #[test]
-    fn a_long_temp_dir_and_id_still_fit_the_socket_path() {
-        let id = "a-very-long-provider-identifier-for-the-socket-path-check-1234567890";
-        let long = Path::new("/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-        let dir = choose_work_dir(long, Path::new("/tmp"), id);
-        assert_eq!(dir.parent(), Some(Path::new("/tmp")));
-        assert!(socket_fits(&dir), "{}", dir.display());
-    }
-}
-
 
 pub fn stderr_tail(id: &str, lines: usize) -> Vec<String> {
     let text = std::fs::read_to_string(work_dir(id).join("stderr.log")).unwrap_or_default();
@@ -710,4 +683,37 @@ impl RemoteProvider {
 
 pub fn kind_label(k: &MediaKind) -> String {
     format!("{k:?}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_temp_dir_falls_back_to_a_short_base() {
+        let long = Path::new(
+            "/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        );
+        let dir = choose_work_dir(long, Path::new("/tmp"), "demo");
+        assert_eq!(dir.parent(), Some(Path::new("/tmp")));
+        assert!(socket_fits(&dir), "{}", dir.display());
+    }
+
+    #[test]
+    fn a_short_temp_dir_is_used_as_is() {
+        let short = Path::new("/tmp/x");
+        let dir = choose_work_dir(short, Path::new("/other"), "demo");
+        assert_eq!(dir.parent(), Some(short));
+    }
+
+    #[test]
+    fn a_long_temp_dir_and_id_still_fit_the_socket_path() {
+        let id = "a-very-long-provider-identifier-for-the-socket-path-check-1234567890";
+        let long = Path::new(
+            "/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        );
+        let dir = choose_work_dir(long, Path::new("/tmp"), id);
+        assert_eq!(dir.parent(), Some(Path::new("/tmp")));
+        assert!(socket_fits(&dir), "{}", dir.display());
+    }
 }

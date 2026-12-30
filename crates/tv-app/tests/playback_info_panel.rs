@@ -265,6 +265,7 @@ fn the_debug_osd_stills_show_the_shown_rows_without_feed_rows() {
                 unexpected_held: 0,
                 source_fps: Some(25.0),
                 refresh_hz: Some(120.0),
+                ..Default::default()
             }),
             ..Default::default()
         };
