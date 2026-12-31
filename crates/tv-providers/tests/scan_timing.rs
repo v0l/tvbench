@@ -178,9 +178,7 @@ impl TsStream for Stream {
     }
 
     fn signal(&self) -> Option<Reading> {
-        let locked = self
-            .locked_at()
-            .is_some_and(|t| self.w.clock.ms() >= t);
+        let locked = self.locked_at().is_some_and(|t| self.w.clock.ms() >= t);
         Some(Reading {
             locked,
             strength: if locked { 80 } else { 5 },
@@ -192,11 +190,7 @@ impl TsStream for Stream {
         if !self.w.add_pids_works {
             return false;
         }
-        self.w
-            .log
-            .lock()
-            .unwrap()
-            .push((self.freq, pids.to_vec()));
+        self.w.log.lock().unwrap().push((self.freq, pids.to_vec()));
         self.pids.extend(pids.iter().copied());
         true
     }
@@ -244,10 +238,21 @@ fn world(busy: &[u32], extra_announced: &[u32]) -> Arc<World> {
         let services = (0..n)
             .map(|k| {
                 let sid = id * 10 + k;
-                (sid, k == 3, format!("Svc {sid}"), if k == 2 { 0x02 } else { 0x19 })
+                (
+                    sid,
+                    k == 3,
+                    format!("Svc {sid}"),
+                    if k == 2 { 0x02 } else { 0x19 },
+                )
             })
             .collect();
-        tps.insert(*f, Tp { ts_id: id, services });
+        tps.insert(
+            *f,
+            Tp {
+                ts_id: id,
+                services,
+            },
+        );
         network.push((*f, id));
     }
     Arc::new(World {
@@ -288,12 +293,7 @@ struct Run {
     pmts_seen: usize,
 }
 
-fn legacy_collect(
-    b: &Backend,
-    tune: &Tune,
-    clock: &VClock,
-    timing: &Collect,
-) -> Outcome {
+fn legacy_collect(b: &Backend, tune: &Tune, clock: &VClock, timing: &Collect) -> Outcome {
     use tv_providers::tuner::mpegts::{parse_nit, parse_pat, parse_sdt, table_id};
     let mut first = b.open(tune, &[0, 16, 17]).unwrap();
     let deadline = clock.ms() + (timing.lock_wait + timing.table_wait).as_millis() as u64;
@@ -301,7 +301,9 @@ fn legacy_collect(
     let (mut pat, mut sdt, mut nit) = (None, None, None);
     while clock.ms() < deadline && !(pat.is_some() && sdt.is_some() && nit.is_some()) {
         let left = Duration::from_millis(deadline - clock.ms()).min(Duration::from_millis(500));
-        let Ok(chunk) = first.read(left) else { continue };
+        let Ok(chunk) = first.read(left) else {
+            continue;
+        };
         for p in chunk.chunks(PACKET) {
             for (_, s) in reader.push(p) {
                 match table_id(&s) {
@@ -326,7 +328,9 @@ fn legacy_collect(
     let mut reader = SectionReader::new();
     while clock.ms() < end && pmts.len() < want.len() {
         let left = Duration::from_millis(end - clock.ms()).min(Duration::from_millis(500));
-        let Ok(chunk) = second.read(left) else { continue };
+        let Ok(chunk) = second.read(left) else {
+            continue;
+        };
         for p in chunk.chunks(PACKET) {
             for (_, s) in reader.push(p) {
                 if let Some(m) = parse_pmt(&s) {
@@ -383,7 +387,15 @@ fn total(r: &Run) -> u64 {
 fn an_empty_transponder_costs_about_the_lock_deadline_not_sixteen_seconds() {
     let w = world(&[], &[]);
     let b = Backend(w.clone());
-    let o = collect_with(&b, &tp(12_000_000), &timing(), &w.clock, &HashSet::new(), &mut Quiet).unwrap();
+    let o = collect_with(
+        &b,
+        &tp(12_000_000),
+        &timing(),
+        &w.clock,
+        &HashSet::new(),
+        &mut Quiet,
+    )
+    .unwrap();
     assert_eq!(o, Outcome::NoLock);
     let ms = w.clock.ms();
     let lock = timing().lock_wait.as_millis() as u64;
@@ -413,7 +425,11 @@ fn the_first_transponder_waits_for_the_nit_and_the_rest_skip_it() {
         .map(|p| p.1)
         .collect();
     assert!(busy[0] > SDT_EVERY_MS + LOCK_MS, "first {}", busy[0]);
-    assert!(busy[0] <= LOCK_MS + NIT_EVERY_MS + 1_500, "first {}", busy[0]);
+    assert!(
+        busy[0] <= LOCK_MS + NIT_EVERY_MS + 1_500,
+        "first {}",
+        busy[0]
+    );
     for ms in &busy[1..] {
         assert!(*ms <= LOCK_MS + SDT_EVERY_MS + 1_500, "later {ms}");
     }
@@ -451,10 +467,7 @@ fn a_transponder_is_never_tuned_twice_and_the_pmts_ride_the_same_stream() {
     assert!(log.iter().any(|(_, pids)| pids.contains(&356)));
     assert_eq!(
         log.iter().filter(|(_, p)| p == &vec![0, 16, 17]).count(),
-        log.iter()
-            .map(|(f, _)| *f)
-            .collect::<HashSet<_>>()
-            .len()
+        log.iter().map(|(f, _)| *f).collect::<HashSet<_>>().len()
     );
 }
 
@@ -537,8 +550,16 @@ fn the_second_scan_of_a_complete_plan_is_quick_and_a_fresh_one_is_full() {
     assert!(w.clock.ms() - before < 60_000);
     let quick_book = ChannelBook::load(&book::path_for("q"));
     assert_eq!(
-        quick_book.services.iter().map(|s| &s.key).collect::<BTreeSet<_>>(),
-        full_book.services.iter().map(|s| &s.key).collect::<BTreeSet<_>>()
+        quick_book
+            .services
+            .iter()
+            .map(|s| &s.key)
+            .collect::<BTreeSet<_>>(),
+        full_book
+            .services
+            .iter()
+            .map(|s| &s.key)
+            .collect::<BTreeSet<_>>()
     );
     assert!(quick_book.progress.complete);
     let third = scan_virtual("q", &b, plan.clone(), plan.len(), true).unwrap();
@@ -563,7 +584,11 @@ fn a_scan_cut_short_of_its_plan_is_never_complete_and_says_how_many_were_tuned()
     let b = Backend(world(&all, &[]));
     let msg = scan_virtual("whole", &b, whole, 10, true).unwrap();
     assert!(!msg.contains("transponders tuned"), "{msg}");
-    assert!(ChannelBook::load(&book::path_for("whole")).progress.complete);
+    assert!(
+        ChannelBook::load(&book::path_for("whole"))
+            .progress
+            .complete
+    );
 }
 
 #[test]

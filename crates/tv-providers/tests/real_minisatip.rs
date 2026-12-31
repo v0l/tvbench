@@ -417,7 +417,14 @@ fn real_minisatip_signal_frontends_and_guide() {
     };
     let _ = rows;
     println!("guide listening");
-    tv_providers::tuner::guide::listen(&satip, &t, Duration::from_secs(30), &mut builder, &tv_providers::tuner::scan::WallClock::new()).unwrap();
+    tv_providers::tuner::guide::listen(
+        &satip,
+        &t,
+        Duration::from_secs(30),
+        &mut builder,
+        &tv_providers::tuner::scan::WallClock::new(),
+    )
+    .unwrap();
     let now = builder.utc_now;
     let entries = builder.finish();
     println!("utc_now {now:?}, {} events", entries.len());
@@ -446,7 +453,13 @@ fn real_minisatip_guide_listen_time_per_transponder() {
     for t in transponders("astra-28.2e").unwrap().into_iter().take(limit) {
         let mut builder = GuideBuilder::new(&["eng"]);
         let started = Instant::now();
-        let outcome = tv_providers::tuner::guide::listen(&satip, &t, allowance, &mut builder, &tv_providers::tuner::scan::WallClock::new());
+        let outcome = tv_providers::tuner::guide::listen(
+            &satip,
+            &t,
+            allowance,
+            &mut builder,
+            &tv_providers::tuner::scan::WallClock::new(),
+        );
         let took = started.elapsed();
         total += took;
         tried += 1;

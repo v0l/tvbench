@@ -193,7 +193,11 @@ fn scan_body(
     };
     let mut quick = false;
     let mut scan = resumed.unwrap_or_else(|| {
-        let quick_table = if fresh { None } else { quick_table(&book, plan_key) };
+        let quick_table = if fresh {
+            None
+        } else {
+            quick_table(&book, plan_key)
+        };
         if let Some(known) = quick_table {
             quick = true;
             cut = 0;
@@ -233,9 +237,17 @@ fn scan_body(
     log::info!(
         "scan start on {id}, plan {plan_key}, {}, {}",
         tv_core::count::counted(scan.remaining(), "transponder"),
-        if quick { "quick" } else if fresh { "fresh" } else { "resuming" }
+        if quick {
+            "quick"
+        } else if fresh {
+            "fresh"
+        } else {
+            "resuming"
+        }
     );
-    scan_loop(&mut scan, backend, timing, ctl, &mut book, &path, clock, &claim)?;
+    scan_loop(
+        &mut scan, backend, timing, ctl, &mut book, &path, clock, &claim,
+    )?;
     let cancelled = ctl.cancel.load(Ordering::SeqCst);
     if cancelled {
         book.progress = scan.cancel();
@@ -251,7 +263,11 @@ fn scan_body(
         tv_core::count::counted(n, "channel"),
         scan.tuned(),
         scan.never_tuned(),
-        if cancelled { ", stopped by the user" } else { "" }
+        if cancelled {
+            ", stopped by the user"
+        } else {
+            ""
+        }
     );
     let kind = if quick { "Quick scan" } else { "Full scan" };
     Ok(if cancelled {
@@ -380,15 +396,19 @@ pub fn run_guide(
     }
     let mut builder = GuideBuilder::new(&["eng"]);
     for t in &seen {
-        listen(backend, t, wait, &mut builder, &super::scan::WallClock::new())?;
+        listen(
+            backend,
+            t,
+            wait,
+            &mut builder,
+            &super::scan::WallClock::new(),
+        )?;
     }
     let n = builder.len();
     let now = builder.utc_now.unwrap_or(0);
     let mut cache = GuideCache::load(&guide_path_for(id));
     cache.merge(builder.finish(), now);
-    cache
-        .save(&guide_path_for(id))
-        .map_err(TunerError::Store)?;
+    cache.save(&guide_path_for(id)).map_err(TunerError::Store)?;
     Ok(format!(
         "{} read from the air",
         tv_core::count::counted(n, "programme")
