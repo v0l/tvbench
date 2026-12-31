@@ -1,7 +1,8 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::book::GuideEntry;
 use super::mpegts::{self, SectionReader, parse_eit, parse_tdt, parse_tot};
+use super::scan::Clock;
 use super::{Tune, TunerBackend, TunerError};
 
 #[derive(Default)]
@@ -98,8 +99,9 @@ pub fn listen(
     tune: &Tune,
     wait: Duration,
     builder: &mut GuideBuilder,
+    clock: &dyn Clock,
 ) -> Result<(), TunerError> {
-    listen_until(backend, tune, wait, builder, &|| false)
+    listen_until(backend, tune, wait, builder, clock, &|| false)
 }
 
 pub const READ_SLICE_MS: u64 = 16;
@@ -151,6 +153,7 @@ pub fn listen_until(
     tune: &Tune,
     wait: Duration,
     builder: &mut GuideBuilder,
+    clock: &dyn Clock,
     stop: &dyn Fn() -> bool,
 ) -> Result<(), TunerError> {
     let mut stream = backend.open(tune, &[mpegts::PID_EIT, mpegts::PID_TDT])?;
@@ -158,13 +161,13 @@ pub fn listen_until(
     let mut carousel = Carousel::default();
     let lock_wait = super::scan::Collect::default().lock_wait;
     let mut locked = false;
-    let started = Instant::now();
-    let deadline = started + wait;
-    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+    let started = clock.now();
+    let elapsed = || clock.now().saturating_sub(started);
+    while let Some(left) = wait.checked_sub(elapsed()).filter(|left| !left.is_zero()) {
         if stop() {
             break;
         }
-        if !locked && started.elapsed() >= lock_wait {
+        if !locked && elapsed() >= lock_wait {
             log::debug!(
                 "guide: {} kHz sent nothing in {} ms, the wait for a lock",
                 tune.freq_khz,
@@ -172,11 +175,11 @@ pub fn listen_until(
             );
             break;
         }
-        if carousel.came_round(started.elapsed()) {
+        if carousel.came_round(elapsed()) {
             log::debug!(
                 "guide: {} kHz came round after {} ms of {} ms, {} sections",
                 tune.freq_khz,
-                started.elapsed().as_millis(),
+                elapsed().as_millis(),
                 wait.as_millis(),
                 carousel.sections()
             );
@@ -190,7 +193,7 @@ pub fn listen_until(
         locked |= !chunk.is_empty();
         for p in chunk.chunks(mpegts::PACKET) {
             for (_, s) in reader.push(p) {
-                carousel.push(&s, started.elapsed());
+                carousel.push(&s, elapsed());
                 builder.push_section(&s);
             }
         }

@@ -380,7 +380,7 @@ pub fn run_guide(
     }
     let mut builder = GuideBuilder::new(&["eng"]);
     for t in &seen {
-        listen(backend, t, wait, &mut builder)?;
+        listen(backend, t, wait, &mut builder, &super::scan::WallClock::new())?;
     }
     let n = builder.len();
     let now = builder.utc_now.unwrap_or(0);

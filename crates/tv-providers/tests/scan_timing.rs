@@ -1,15 +1,17 @@
 #![cfg(feature = "tuner")]
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+mod common;
+use common::vclock::VClock;
 
 use tv_providers::tuner::mpegts::build::*;
 use tv_providers::tuner::mpegts::{
     PACKET, PID_NIT, PID_PAT, PID_SDT, Pmt, Polarisation, SectionReader, parse_pmt,
 };
-use tv_providers::tuner::scan::{Clock, Collect, Outcome, Quiet, Scan, collect_with};
+use tv_providers::tuner::scan::{Collect, Outcome, Quiet, Scan, collect_with};
 use tv_providers::tuner::{
     FrontendCaps, Reading, System, TsStream, Tune, TunerBackend, TunerError,
 };
@@ -19,24 +21,6 @@ const PMT_EVERY_MS: u64 = 100;
 const SDT_EVERY_MS: u64 = 2_000;
 const NIT_EVERY_MS: u64 = 10_000;
 const LOCK_MS: u64 = 1_500;
-
-#[derive(Clone, Default)]
-struct VClock(Arc<AtomicU64>);
-
-impl VClock {
-    fn ms(&self) -> u64 {
-        self.0.load(Ordering::SeqCst)
-    }
-    fn set(&self, ms: u64) {
-        self.0.store(ms, Ordering::SeqCst);
-    }
-}
-
-impl Clock for VClock {
-    fn now(&self) -> Duration {
-        Duration::from_millis(self.ms())
-    }
-}
 
 #[derive(Clone)]
 struct Tp {

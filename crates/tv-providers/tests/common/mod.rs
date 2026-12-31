@@ -1,5 +1,8 @@
 #![allow(dead_code)]
 
+#[cfg(feature = "tuner")]
+pub mod vclock;
+
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;

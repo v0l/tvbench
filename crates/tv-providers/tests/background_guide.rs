@@ -4,13 +4,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+mod common;
+use common::vclock::VClock;
+
 use tv_core::media::MediaId;
 use tv_core::provider::{Ctx, Provider};
 use tv_providers::tuner::background::{GuideState, state_path_for};
 use tv_providers::tuner::book::{self, ChannelBook, GuideCache, Kind, Service};
-use tv_providers::tuner::guide::GuideBuilder;
+use tv_providers::tuner::guide::{GuideBuilder, READ_SLICE_MS};
 use tv_providers::tuner::mpegts::{PACKET, Polarisation, SectionReader};
 use tv_providers::tuner::provider::Tuner;
+use tv_providers::tuner::scan::Clock;
 use tv_providers::tuner::{
     FrontendCaps, Reading, System, TsStream, Tune, TunerBackend, TunerError,
 };
@@ -21,6 +25,9 @@ const CAPTURE: &[u8] = include_bytes!("fixtures/satip/astra_10847_v_tables.ts");
 struct Log {
     tunes: Mutex<Vec<u32>>,
     open: AtomicUsize,
+    reads: AtomicUsize,
+    longest_wait: Mutex<Duration>,
+    on_read: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 struct Air(Arc<Log>);
@@ -39,6 +46,13 @@ impl Drop for Feed {
 
 impl TsStream for Feed {
     fn read(&mut self, wait: Duration) -> Result<Vec<u8>, TunerError> {
+        self.log.reads.fetch_add(1, Ordering::SeqCst);
+        let mut longest = self.log.longest_wait.lock().unwrap();
+        *longest = longest.max(wait);
+        drop(longest);
+        if let Some(f) = self.log.on_read.lock().unwrap().as_ref() {
+            f();
+        }
         if self.at >= self.data.len() {
             std::thread::sleep(wait.min(Duration::from_millis(5)));
             return Err(TunerError::Timeout);
@@ -184,22 +198,25 @@ struct Looping {
     lap: Vec<u8>,
     lap_time: Duration,
     fresh_each_lap: bool,
+    clock: VClock,
 }
 
 struct LoopFeed {
     lap: Vec<u8>,
     lap_time: Duration,
     fresh_each_lap: bool,
-    started: std::time::Instant,
+    clock: VClock,
+    started: u64,
     sent_laps: u32,
 }
 
 impl TsStream for LoopFeed {
     fn read(&mut self, wait: Duration) -> Result<Vec<u8>, TunerError> {
-        let due =
-            (self.started.elapsed().as_millis() / self.lap_time.as_millis().max(1)) as u32 + 1;
-        if self.sent_laps >= due {
-            std::thread::sleep(wait.min(Duration::from_millis(2)));
+        let lap_ms = self.lap_time.as_millis().max(1) as u64;
+        let due = ((self.clock.ms() - self.started) / lap_ms) as u32 + 1;
+        let silent = self.lap.is_empty() && !self.fresh_each_lap;
+        if silent || self.sent_laps >= due {
+            self.clock.advance(wait);
             return Err(TunerError::Timeout);
         }
         self.sent_laps += 1;
@@ -236,7 +253,8 @@ impl TunerBackend for Looping {
             lap: self.lap.clone(),
             lap_time: self.lap_time,
             fresh_each_lap: self.fresh_each_lap,
-            started: std::time::Instant::now(),
+            clock: self.clock.clone(),
+            started: self.clock.ms(),
             sent_laps: 0,
         }))
     }
@@ -257,10 +275,12 @@ fn a_transponder_is_left_once_its_guide_has_come_round_not_after_the_whole_allow
     let allowance = Duration::from_millis(1500);
     let lap_time = Duration::from_millis(60);
 
+    let clock = VClock::default();
     let looping = Looping {
         lap: CAPTURE.to_vec(),
         lap_time,
         fresh_each_lap: false,
+        clock: clock.clone(),
     };
     let mut whole = GuideBuilder::new(&["eng"]);
     let mut reader = SectionReader::new();
@@ -270,9 +290,8 @@ fn a_transponder_is_left_once_its_guide_has_come_round_not_after_the_whole_allow
         }
     }
     let mut early = GuideBuilder::new(&["eng"]);
-    let started = std::time::Instant::now();
-    listen(&looping, &astra(), allowance, &mut early).unwrap();
-    let took = started.elapsed();
+    listen(&looping, &astra(), allowance, &mut early, &clock).unwrap();
+    let took = clock.now();
     assert!(
         took < allowance / 3,
         "a {} ms carousel was listened to for {} ms of a {} ms allowance",
@@ -287,27 +306,33 @@ fn a_transponder_is_left_once_its_guide_has_come_round_not_after_the_whole_allow
         lap: Vec::new(),
         lap_time,
         fresh_each_lap: true,
+        clock: clock.clone(),
     };
     let mut long = GuideBuilder::new(&["eng"]);
-    let started = std::time::Instant::now();
+    let started = clock.now();
     let short_allowance = Duration::from_millis(400);
-    listen(&growing, &astra(), short_allowance, &mut long).unwrap();
+    listen(&growing, &astra(), short_allowance, &mut long, &clock).unwrap();
     assert!(
-        started.elapsed() >= short_allowance,
+        clock.now() - started >= short_allowance,
         "a guide that is still bringing new programmes is read for the whole allowance"
     );
     assert!(long.len() >= 4, "{} programmes", long.len());
 
-    let silent = Air(Arc::new(Log::default()));
+    let silent = Looping {
+        lap: Vec::new(),
+        lap_time,
+        fresh_each_lap: false,
+        clock: clock.clone(),
+    };
     let mut nothing = GuideBuilder::new(&["eng"]);
     let lock_wait = tv_providers::tuner::scan::Collect::default().lock_wait;
-    let started = std::time::Instant::now();
+    let started = clock.now();
     let mut dark = astra();
     dark.freq_khz = 11_000_000;
-    listen(&silent, &dark, lock_wait * 3, &mut nothing).unwrap();
-    let took = started.elapsed();
+    listen(&silent, &dark, lock_wait * 3, &mut nothing, &clock).unwrap();
+    let took = clock.now() - started;
     assert!(
-        took >= lock_wait && took < lock_wait * 2,
+        took >= lock_wait && took <= lock_wait + Duration::from_millis(READ_SLICE_MS),
         "a transponder that sends nothing is left after the {} ms lock wait, not {} ms",
         lock_wait.as_millis(),
         took.as_millis()
@@ -355,26 +380,22 @@ const DWELL: Duration = Duration::from_secs(3600);
 fn a_cancelled_step_stops_reading_within_one_frame_and_does_not_mark_the_transponder_done() {
     let log = Arc::new(Log::default());
     let (d, t, _) = setup("cancel", log.clone());
-    let t = Arc::new(t);
     let ctx = Ctx::new(7);
     let cancel = ctx.cancel.clone();
-    let t2 = t.clone();
-    let slow = Tuner::new("bg", "Air", Arc::new(Air(log.clone())))
-        .with_paths(book::path_for("bg"), book::guide_path_for("bg"))
-        .with_dwells(DWELL, DWELL);
-    drop(t2);
-    let slow = Arc::new(slow);
-    let s2 = slow.clone();
-    let worker = std::thread::spawn(move || {
-        pollster::block_on(s2.live().unwrap().background_guide_step(&ctx, &[]))
-    });
-    tv_wait::until("the guide step to open the tuner", || {
-        log.open.load(Ordering::SeqCst) != 0
-    });
-    assert_eq!(log.open.load(Ordering::SeqCst), 1);
-    cancel.cancel();
-    let r = worker.join().unwrap();
+    *log.on_read.lock().unwrap() = Some(Box::new(move || cancel.cancel()));
+    let slow = t.with_dwells(DWELL, DWELL);
+    let r = pollster::block_on(slow.live().unwrap().background_guide_step(&ctx, &[]));
     assert_eq!(r, Err(tv_core::provider::ProviderError::Cancelled));
+    assert_eq!(*log.tunes.lock().unwrap(), vec![10_847_000]);
+    assert_eq!(
+        log.reads.load(Ordering::SeqCst),
+        1,
+        "nothing is read after the cancel"
+    );
+    assert!(
+        *log.longest_wait.lock().unwrap() <= Duration::from_millis(READ_SLICE_MS),
+        "one read never blocks for more than a frame"
+    );
     assert_eq!(log.open.load(Ordering::SeqCst), 0, "the tuner is released");
     let state = GuideState::load(&state_path_for(&book::guide_path_for("bg")));
     assert!(state.visited.is_empty(), "{state:?}");

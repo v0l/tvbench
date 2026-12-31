@@ -492,6 +492,7 @@ impl Live for Tuner {
                 t,
                 self.guide_wait,
                 &mut builder,
+                &super::scan::WallClock::new(),
                 &move || cancel.is_cancelled() || claim.yield_requested(),
             ) {
                 Ok(()) => {}
@@ -615,6 +616,7 @@ impl Live for Tuner {
             &next.tune,
             self.background_dwell,
             &mut builder,
+            &super::scan::WallClock::new(),
             &move || cancel.is_cancelled() || claim.yield_requested(),
         ) {
             Ok(()) => {}
@@ -667,6 +669,7 @@ impl Live for Tuner {
             t,
             self.now_next_dwell,
             &mut builder,
+            &super::scan::WallClock::new(),
             &move || cancel.is_cancelled() || claim.yield_requested(),
         )
         .map_err(ProviderError::from)?;
