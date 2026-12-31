@@ -7,15 +7,15 @@ members = ["tools/xtask", "crates/tv-core", "crates/tv-app", "crates/tv-android"
 rev = "2790a1172811667928ac0f21d6be95c781e50bce"
 
 [workspace.dependencies]
-glasswork_core = { git = "https://github.com/v0l/glasswork", rev = "392c9857df6109d92b4e354e98632da0c395ba3e" }
-glasswork_soft = { git = "https://github.com/v0l/glasswork", rev = "392c9857df6109d92b4e354e98632da0c395ba3e" }
-glasswork_uefi = { git = "https://github.com/v0l/glasswork", rev = "392c9857df6109d92b4e354e98632da0c395ba3e" }
-glasswork = { git = "https://github.com/v0l/glasswork", rev = "392c9857df6109d92b4e354e98632da0c395ba3e" }
-glasswork_render = { git = "https://github.com/v0l/glasswork", rev = "392c9857df6109d92b4e354e98632da0c395ba3e" }
-glasswork_paint = { git = "https://github.com/v0l/glasswork", rev = "392c9857df6109d92b4e354e98632da0c395ba3e" }
-glasswork_ui = { git = "https://github.com/v0l/glasswork", rev = "392c9857df6109d92b4e354e98632da0c395ba3e" }
-glasswork_check = { git = "https://github.com/v0l/glasswork", rev = "392c9857df6109d92b4e354e98632da0c395ba3e" }
-glasswork_widgets = { git = "https://github.com/v0l/glasswork", rev = "392c9857df6109d92b4e354e98632da0c395ba3e" }
+glasswork_core = { git = "https://github.com/v0l/glasswork", rev = "c87807b710a69c4ee23405fa2e02008f65f3994d" }
+glasswork_soft = { git = "https://github.com/v0l/glasswork", rev = "c87807b710a69c4ee23405fa2e02008f65f3994d" }
+glasswork_uefi = { git = "https://github.com/v0l/glasswork", rev = "c87807b710a69c4ee23405fa2e02008f65f3994d" }
+glasswork = { git = "https://github.com/v0l/glasswork", rev = "c87807b710a69c4ee23405fa2e02008f65f3994d" }
+glasswork_render = { git = "https://github.com/v0l/glasswork", rev = "c87807b710a69c4ee23405fa2e02008f65f3994d" }
+glasswork_paint = { git = "https://github.com/v0l/glasswork", rev = "c87807b710a69c4ee23405fa2e02008f65f3994d" }
+glasswork_ui = { git = "https://github.com/v0l/glasswork", rev = "c87807b710a69c4ee23405fa2e02008f65f3994d" }
+glasswork_check = { git = "https://github.com/v0l/glasswork", rev = "c87807b710a69c4ee23405fa2e02008f65f3994d" }
+glasswork_widgets = { git = "https://github.com/v0l/glasswork", rev = "c87807b710a69c4ee23405fa2e02008f65f3994d" }
 
 [workspace.package]
 edition = "2024"

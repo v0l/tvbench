@@ -16,6 +16,12 @@ fn one_real_listen() {
     println!("tune {}", t.describe());
     let backend = build_backend("satip", &addr, &Default::default()).unwrap();
     let mut b = GuideBuilder::new(&["eng"]);
-    let r = listen(&*backend, &t, Duration::from_secs(40), &mut b);
+    let r = listen(
+        &*backend,
+        &t,
+        Duration::from_secs(40),
+        &mut b,
+        &tv_providers::tuner::scan::WallClock::new(),
+    );
     println!("result {r:?}, entries {}, utc {:?}", b.len(), b.utc_now);
 }
