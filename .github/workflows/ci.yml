@@ -137,6 +137,14 @@ jobs:
           cargo build -p tv-app --features os --bin tvbench --target-dir target/os
           scripts/check-os-binary.sh target/os/debug/tvbench os
 
+  linux-arm64-cross:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/linux-build
+        with:
+          target: linux-aarch64
+
   ios-compile:
     runs-on: macos-15
     steps:

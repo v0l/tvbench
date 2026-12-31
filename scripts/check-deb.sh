@@ -56,4 +56,16 @@ for deb in "$plain" "$os"; do
     fi
 done
 
+for side in plain os; do
+    deb=${!side}
+    depends=" $(dpkg-deb --field "$deb" Depends | tr -d ',') "
+    for bin in "$work/$side"/usr/bin/* "$work/$side"/usr/libexec/*; do
+        [ -f "$bin" ] || continue
+        for lib in $(readelf -d "$bin" 2> /dev/null | sed -n 's/.*(NEEDED).*\[\(lib\(av\|sw\)[a-z]*\.so\.[0-9]*\)\]/\1/p'); do
+            pkg=${lib/.so./}
+            [[ $depends == *" $pkg "* ]] || bad "$(basename "$deb"): $(basename "$bin") needs $lib but Depends lacks $pkg"
+        done
+    done
+done
+
 exit "$fail"

@@ -21,8 +21,8 @@ maintainer=${TVBENCH_MAINTAINER:-tvbench <tvbench@example.com>}
 units="tvbench tvbench-cec tvbench-net tvbench-power tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed tvbench-ssh-switch"
 helpers="tvbench-start tvbench-core tvbench-display-check tvbench-hdmi-link tvbench-launcher-crash tvbench-wifi tvbench-boot-record tvbench-boot-diag tvbench-timeline tvbench-ssh-switch"
 
-depends_plain="libc6, libgcc-s1, libglib2.0-0t64, libavformat61, libavcodec61, libswresample5, libswscale8, libavutil59, libasound2t64, libpipewire-0.3-0t64, libvulkan1, mesa-vulkan-drivers, libudev1, xkb-data"
-depends_app="libc6, libgcc-s1, libglib2.0-0t64, libavformat61, libavcodec61, libswresample5, libswscale8, libavutil59, libasound2t64, libpipewire-0.3-0t64, seatd, libseat1, libvulkan1, mesa-vulkan-drivers, v4l-utils, network-manager, libdrm2, libudev1, xkb-data, adduser"
+depends_plain="libc6, libgcc-s1, libglib2.0-0t64, libavformat61, libavcodec61, libavfilter10, libswresample5, libswscale8, libavutil59, libasound2t64, libpipewire-0.3-0t64, libvulkan1, mesa-vulkan-drivers, libudev1, xkb-data"
+depends_app="libc6, libgcc-s1, libglib2.0-0t64, libavformat61, libavcodec61, libavfilter10, libswresample5, libswscale8, libavutil59, libasound2t64, libpipewire-0.3-0t64, seatd, libseat1, libvulkan1, mesa-vulkan-drivers, v4l-utils, network-manager, libdrm2, libudev1, xkb-data, adduser"
 depends_os="$depends_app, openssh-server, unattended-upgrades, fdisk, e2fsprogs, util-linux, fonts-dejavu-core, htop, nano"
 die() { echo "build-deb: $*" >&2; exit 1; }
 

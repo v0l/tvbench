@@ -876,6 +876,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn no_sysroot_carries_a_library_its_target_builds_itself() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let script = fs::read_to_string(repo.join("scripts/make-sysroot.sh")).unwrap();
+        let targets = load_targets(&repo).unwrap();
+        let both: Vec<_> = targets
+            .values()
+            .filter(|t| t.ffmpeg.is_some())
+            .filter_map(|t| t.sysroot.as_deref())
+            .collect();
+        assert!(!both.is_empty());
+        for arch in both {
+            let arm = script.split(&format!("    {arch})\n")).nth(1).unwrap();
+            let packages = arm.split("packages=(").nth(1).unwrap();
+            let packages = packages.split(')').next().unwrap();
+            let ffmpeg: Vec<_> = packages
+                .split_whitespace()
+                .filter(|p| {
+                    ["libav", "libsw", "libpostproc"]
+                        .iter()
+                        .any(|l| p.starts_with(l))
+                })
+                .collect();
+            assert!(
+                ffmpeg.is_empty(),
+                "{arch}: the linker reads the sysroot before FFMPEG_DIR, so these win over the FFmpeg the target builds: {ffmpeg:?}"
+            );
+        }
+    }
+
+    #[test]
     fn the_debian_multiarch_name_follows_the_rust_triple() {
         assert_eq!(multiarch("aarch64-unknown-linux-gnu"), "aarch64-linux-gnu");
         assert_eq!(

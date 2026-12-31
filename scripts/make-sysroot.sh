@@ -9,8 +9,7 @@ mirror=${TVBENCH_DEBIAN_MIRROR:-http://deb.debian.org/debian}
 case "$arch" in
     arm64)
         multi=aarch64-linux-gnu
-        packages=(libasound2-dev libpipewire-0.3-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev
-            libavdevice-dev libavfilter-dev libudev-dev libdrm-dev libvulkan-dev libglib2.0-dev libc6-dev
+        packages=(libasound2-dev libpipewire-0.3-dev libudev-dev libdrm-dev libvulkan-dev libglib2.0-dev libc6-dev
             libgcc-s1 libstdc++-14-dev libseat-dev libxkbcommon-dev libwayland-dev
             libdav1d-dev libxml2-dev libgnutls28-dev)
         ;;
@@ -52,19 +51,4 @@ done < <(find "$dir" -type l -print0)
 
 [ -e "$dir/lib" ] || ln -s usr/lib "$dir/lib"
 
-if [ "$arch" = armel ]; then
-    echo "sysroot: $dir"
-    exit 0
-fi
-
-ff=$dir/usr/include/ffmpeg-$arch
-for d in libavcodec libavformat libavutil libswscale libswresample libavdevice libavfilter; do
-    mkdir -p "$ff/$d"
-    for f in "$dir/usr/include/$d/"* "$dir/usr/include/$multi/$d/"*; do
-        [ -e "$f" ] && ln -sf "$f" "$ff/$d/$(basename "$f")"
-    done
-done
-for pc in "$dir/usr/lib/$multi/pkgconfig"/lib{avcodec,avformat,avutil,swscale,swresample,avdevice,avfilter}.pc; do
-    sed -i "s#^Cflags:.*#Cflags: -I/usr/include/ffmpeg-$arch#" "$pc"
-done
 echo "sysroot: $dir"
