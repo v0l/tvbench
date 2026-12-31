@@ -280,6 +280,18 @@ fn a_dts_hd_track_sent_as_its_core_is_never_called_dts_hd_passthrough() {
     );
 }
 
+fn video_drivers_loaded() -> usize {
+    std::fs::read_to_string("/proc/self/maps")
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| {
+            ["libcuda", "libnvcuvid", "libva.so", "_drv_video"]
+                .iter()
+                .any(|name| line.contains(name))
+        })
+        .count()
+}
+
 #[test]
 fn the_audio_reader_follows_the_bitstream_output_it_is_given() {
     const LPCM: [u8; 3] = [0x0f, 0x7f, 0x07];
@@ -313,9 +325,15 @@ fn the_audio_reader_follows_the_bitstream_output_it_is_given() {
     assert_eq!(outlook.track, 0);
     assert_eq!(outlook.out.codec, "TrueHD");
     let reader = tv_app::audio_outlook::reader_for(None, None);
+    let drivers = video_drivers_loaded();
     assert!(
         reader(None).is_ok(),
         "the machine's own output is still read"
+    );
+    assert_eq!(
+        video_drivers_loaded(),
+        drivers,
+        "reading the sound output opened a video driver"
     );
 }
 
