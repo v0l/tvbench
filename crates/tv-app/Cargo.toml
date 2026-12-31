@@ -151,7 +151,7 @@ glasswork_soft = { workspace = true }
 glasswork_uefi = { workspace = true }
 glasswork_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
 glasswork = { workspace = true, features = ["winit"] }
-lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "da33a8cdac85d029df13c76e135f20b7fc0f46b1" }
+lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "f81ea27b927071418f785053e8e462524771b90a" }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "3498038335525997b552721c8d6a1c3446bb10c0", default-features = false, features = ["webos"] }
 sharebench = { git = "https://github.com/v0l/sharebench", rev = "5b463be71761af1395b94b9b5bcb9e23932a7fda" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
@@ -170,7 +170,7 @@ fs4 = "1"
 cpu-time = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-lumina-video-passthrough = { git = "https://github.com/v0l/lumina-video.git", rev = "da33a8cdac85d029df13c76e135f20b7fc0f46b1", optional = true }
+lumina-video-passthrough = { git = "https://github.com/v0l/lumina-video.git", rev = "f81ea27b927071418f785053e8e462524771b90a", optional = true }
 ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format"], optional = true }
 libloading = "0.8"
 drm = { version = "0.15", optional = true }

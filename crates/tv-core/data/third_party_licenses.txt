@@ -174,6 +174,7 @@ ghash 0.5.1 Apache-2.0 OR MIT
 glasswork 0.4.0 MIT
 glasswork_core 0.4.0 MIT
 glasswork_fonts 0.4.0 OFL-1.1
+glasswork_gpu 0.4.0 MIT
 glasswork_paint 0.4.0 MIT
 glasswork_render 0.4.0 MIT
 glasswork_soft 0.4.0 MIT
