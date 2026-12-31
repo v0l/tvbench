@@ -2905,7 +2905,7 @@ dependencies = [
 [[package]]
 name = "glasswork"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 dependencies = [
  "anyhow",
  "arboard",
@@ -2923,7 +2923,7 @@ dependencies = [
 [[package]]
 name = "glasswork_check"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 dependencies = [
  "glasswork_core",
  "glasswork_paint",
@@ -2933,7 +2933,7 @@ dependencies = [
 [[package]]
 name = "glasswork_core"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 dependencies = [
  "libm",
  "serde",
@@ -2944,12 +2944,12 @@ dependencies = [
 [[package]]
 name = "glasswork_fonts"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 
 [[package]]
 name = "glasswork_gpu"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 dependencies = [
  "bytemuck",
  "log",
@@ -2959,7 +2959,7 @@ dependencies = [
 [[package]]
 name = "glasswork_paint"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 dependencies = [
  "bytemuck",
  "glasswork_core",
@@ -2968,7 +2968,7 @@ dependencies = [
 [[package]]
 name = "glasswork_render"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2989,7 +2989,7 @@ dependencies = [
 [[package]]
 name = "glasswork_soft"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 dependencies = [
  "ab_glyph",
  "glasswork_core",
@@ -3001,7 +3001,7 @@ dependencies = [
 [[package]]
 name = "glasswork_uefi"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 dependencies = [
  "glasswork_core",
  "glasswork_fonts",
@@ -3013,7 +3013,7 @@ dependencies = [
 [[package]]
 name = "glasswork_ui"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 dependencies = [
  "glasswork_core",
  "glasswork_paint",
@@ -3024,7 +3024,7 @@ dependencies = [
 [[package]]
 name = "glasswork_widgets"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=4da295142e556104f0a247beca4c95c9ae8f71f1#4da295142e556104f0a247beca4c95c9ae8f71f1"
+source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
 dependencies = [
  "glasswork_core",
  "glasswork_paint",
@@ -4067,7 +4067,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.3.0"
-source = "git+https://github.com/v0l/lumina-video.git?rev=da33a8cdac85d029df13c76e135f20b7fc0f46b1#da33a8cdac85d029df13c76e135f20b7fc0f46b1"
+source = "git+https://github.com/v0l/lumina-video.git?rev=f81ea27b927071418f785053e8e462524771b90a#f81ea27b927071418f785053e8e462524771b90a"
 dependencies = [
  "aes",
  "ash",
@@ -4128,7 +4128,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-passthrough"
 version = "0.3.0"
-source = "git+https://github.com/v0l/lumina-video.git?rev=da33a8cdac85d029df13c76e135f20b7fc0f46b1#da33a8cdac85d029df13c76e135f20b7fc0f46b1"
+source = "git+https://github.com/v0l/lumina-video.git?rev=f81ea27b927071418f785053e8e462524771b90a#f81ea27b927071418f785053e8e462524771b90a"
 dependencies = [
  "alsa",
  "futures",
