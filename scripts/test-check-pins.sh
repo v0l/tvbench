@@ -72,7 +72,8 @@ EOF
 
 run_check() {
     local dir=$1
-    (cd "$dir" && FAKE_REMOTE_DIR="$dir/remotes" scripts/check-pins.sh "$dir" 2>&1)
+    shift
+    (cd "$dir" && GITHUB_ACTIONS= FAKE_REMOTE_DIR="$dir/remotes" scripts/check-pins.sh "$@" "$dir" 2>&1)
 }
 
 pass=0
@@ -96,12 +97,16 @@ make_tree "$d/tree"
 fake_dep "$d/tree/remotes/glasswork" glasswork_core glass-one
 fake_dep "$d/tree/remotes/lumina-video" lumina_video_core lumina-one
 fake_dep "$d/tree/remotes/hwmedia" hwmedia hw-one
-fake_dep "$d/gb2" glasswork_core glass-one
 gbrev=$(git -C "$d/tree/remotes/glasswork" rev-parse HEAD)
 lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
-write_pins "$d/tree" "$gbrev" "$lumrev" "glasswork_ui = { git = \"file://$d/gb2\" }"
+sed -i 's/glasswork_core/glasswork_ui/' "$d/tree/remotes/glasswork/Cargo.toml"
+git -C "$d/tree/remotes/glasswork" commit -qam glass-two
+gb2rev=$(git -C "$d/tree/remotes/glasswork" rev-parse HEAD)
+write_pins "$d/tree" "$gbrev" "$lumrev" "glasswork_ui = { git = \"file://$d/tree/remotes/glasswork\", rev = \"$gb2rev\" }"
 out=$(run_check "$d/tree"); rc=$?
-if [ $rc -ne 0 ] && echo "$out" | grep -qi "revs\|more than one\|second"; then ok "two revs for one repo fail"; else bad "two revs for one repo fail (rc=$rc): $out"; fi
+if [ $rc -ne 0 ] && echo "$out" | grep -q "2 revs"; then ok "two revs for one repo fail"; else bad "two revs for one repo fail (rc=$rc): $out"; fi
+out=$(run_check "$d/tree" --require-latest); rc=$?
+if [ $rc -ne 0 ] && echo "$out" | grep -q "2 revs"; then ok "two revs for one repo fail with --require-latest"; else bad "two revs fail with --require-latest (rc=$rc): $out"; fi
 
 d="$fixture/branch"
 make_tree "$d/tree"
@@ -113,6 +118,23 @@ write_pins "$d/tree" x "$lumrev"
 sed -i "s|rev = \"x\"|branch = \"main\"|" "$d/tree/Cargo.toml"
 out=$(run_check "$d/tree"); rc=$?
 if [ $rc -ne 0 ] && echo "$out" | grep -qi "branch"; then ok "a branch pin fails"; else bad "a branch pin fails (rc=$rc): $out"; fi
+out=$(run_check "$d/tree" --require-latest); rc=$?
+if [ $rc -ne 0 ] && echo "$out" | grep -q "pinned by branch"; then ok "a branch pin fails with --require-latest"; else bad "a branch pin fails with --require-latest (rc=$rc): $out"; fi
+
+d="$fixture/path"
+make_tree "$d/tree"
+fake_dep "$d/tree/remotes/glasswork" glasswork_core glass-one
+fake_dep "$d/tree/remotes/lumina-video" lumina_video_core lumina-one
+fake_dep "$d/tree/remotes/hwmedia" hwmedia hw-one
+fake_dep "$d/tree/local/glasswork" glasswork_core glass-local
+gbrev=$(git -C "$d/tree/remotes/glasswork" rev-parse HEAD)
+lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
+write_pins "$d/tree" "$gbrev" "$lumrev"
+printf '\n[patch."file://%s"] # v0l\nglasswork_core = { path = "local/glasswork" }\n' "$d/tree/remotes/glasswork" >> "$d/tree/Cargo.toml"
+for flag in "" --require-latest; do
+    out=$(run_check "$d/tree" $flag); rc=$?
+    if [ $rc -ne 0 ] && echo "$out" | grep -q "override is not allowed"; then ok "a path override fails $flag"; else bad "a path override fails $flag (rc=$rc): $out"; fi
+done
 
 d="$fixture/stale"
 make_tree "$d/tree"
@@ -124,7 +146,19 @@ gbrev=$(git -C "$d/tree/remotes/glasswork" log --format=%H | sed -n 2p)
 lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
 write_pins "$d/tree" "$gbrev" "$lumrev"
 out=$(run_check "$d/tree"); rc=$?
-if [ $rc -ne 0 ] && echo "$out" | grep -q "behind" && echo "$out" | grep -q "Add svg slot"; then ok "a stale pin fails with the commit count and subjects"; else bad "a stale pin fails with the commit count and subjects (rc=$rc): $out"; fi
+if [ $rc -eq 0 ] && echo "$out" | grep -q "WARNING glasswork pin .* 1 commit(s) behind" && echo "$out" | grep -q "Add svg slot"; then ok "a stale pin warns with the commit count and subjects"; else bad "a stale pin warns with the commit count and subjects (rc=$rc): $out"; fi
+out=$(run_check "$d/tree" --require-latest); rc=$?
+if [ $rc -ne 0 ] && echo "$out" | grep -q "1 commit(s) behind" && echo "$out" | grep -q "Add svg slot"; then ok "a stale pin fails with --require-latest"; else bad "a stale pin fails with --require-latest (rc=$rc): $out"; fi
+out=$(cd "$d/tree" && GITHUB_ACTIONS=true FAKE_REMOTE_DIR="$d/tree/remotes" scripts/check-pins.sh "$d/tree" 2>&1)
+if echo "$out" | grep -q "^::warning::check-pins: glasswork"; then ok "a stale pin is annotated in CI"; else bad "a stale pin is annotated in CI: $out"; fi
+for i in $(seq 50); do git -C "$d/tree/remotes/glasswork" commit -q --allow-empty -m "more $i"; done
+out=$(run_check "$d/tree" --require-latest); rc=$?
+if [ $rc -ne 0 ] && echo "$out" | grep -q "behind"; then ok "a pin older than the fetched history fails with --require-latest"; else bad "a pin older than the fetched history fails with --require-latest (rc=$rc): $out"; fi
+rm -rf "$d/tree/remotes/glasswork"
+out=$(run_check "$d/tree"); rc=$?
+if [ $rc -eq 0 ] && echo "$out" | grep -q "WARNING no network"; then ok "unreadable remote heads only warn"; else bad "unreadable remote heads only warn (rc=$rc): $out"; fi
+out=$(run_check "$d/tree" --require-latest); rc=$?
+if [ $rc -ne 0 ] && echo "$out" | grep -q "cannot be verified"; then ok "--require-latest fails when the remote heads cannot be read"; else bad "--require-latest fails when the remote heads cannot be read (rc=$rc): $out"; fi
 
 d="$fixture/expired"
 make_tree "$d/tree"
@@ -143,7 +177,9 @@ reason = "waiting on the svg example merge"
 expires = "2020-01-01"
 EOF
 out=$(run_check "$d/tree"); rc=$?
-if [ $rc -ne 0 ] && echo "$out" | grep -qi "expired"; then ok "an allowlist entry past its expiry fails"; else bad "an allowlist entry past its expiry fails (rc=$rc): $out"; fi
+if [ $rc -eq 0 ] && echo "$out" | grep -q "WARNING .*expired"; then ok "an allowlist entry past its expiry warns"; else bad "an allowlist entry past its expiry warns (rc=$rc): $out"; fi
+out=$(run_check "$d/tree" --require-latest); rc=$?
+if [ $rc -ne 0 ] && echo "$out" | grep -qi "expired"; then ok "an allowlist entry past its expiry fails with --require-latest"; else bad "an allowlist entry past its expiry fails with --require-latest (rc=$rc): $out"; fi
 
 d="$fixture/valid"
 make_tree "$d/tree"
@@ -161,7 +197,7 @@ rev = "$gbrev"
 reason = "waiting on the svg example merge"
 expires = "2099-01-01"
 EOF
-out=$(run_check "$d/tree"); rc=$?
+out=$(run_check "$d/tree" --require-latest); rc=$?
 if [ $rc -eq 0 ]; then ok "an allowlist entry with a reason and a future expiry passes while valid"; else bad "an allowlist entry with a reason and a future expiry passes while valid: $out"; fi
 
 chain_tree() {
@@ -314,6 +350,8 @@ if [ $rc -ne 0 ] && echo "$out" | grep -q "remote head"; then ok "bump-pins fail
 
 direct=$(grep -rn --include='*.sh' -E 'sed -i' "$repo/scripts" | grep -v '/test-' | grep -E 'Cargo\.toml|Cargo\.lock|pins-allowed' || true)
 if [ -z "$direct" ]; then ok "no script edits a manifest or pin file with a bare sed -i"; else bad "no script edits a manifest or pin file with a bare sed -i: $direct"; fi
+
+if grep -q 'check-pins.sh --require-latest' "$repo/.github/workflows/release.yml" && ! grep -q -- '--require-latest' "$repo/.github/workflows/ci.yml" "$repo/scripts/ci-local"; then ok "only the release workflow requires the latest pins"; else bad "only the release workflow requires the latest pins"; fi
 
 echo "test-check-pins: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

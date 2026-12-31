@@ -5,11 +5,12 @@ cd "$repo"
 
 if [ "${1:-}" = "--help" ]; then
     cat <<'HELP'
-usage: scripts/check-pins.sh [--rev <dep>] [dir]
+usage: scripts/check-pins.sh [--require-latest] [--rev <dep>] [dir]
 
 Checks that each owned dependency (glasswork, lumina-video, hwmedia, sharebench) has
-exactly one rev in the tree, no branch, tag, path or patch override, and is
-never behind its remote main. --rev <dep> prints only the one resolved rev
+exactly one rev in the tree and no branch, tag, path or patch override. A pin
+behind its remote main is a warning; with --require-latest (the release
+workflow) it fails, and so do remote heads that cannot be read. --rev <dep> prints only the one resolved rev
 of <dep> and exits. dir checks another tree. Chain order to bump:
 hwmedia, lumina-video, glasswork. A deliberately older pin needs an entry
 in scripts/pins-allowed.toml with a reason and an expiry date.
@@ -22,6 +23,11 @@ fi
 deps=(glasswork lumina-video hwmedia sharebench)
 target_dir=$repo
 rev_dep=""
+require_latest=""
+if [ "${1:-}" = "--require-latest" ]; then
+    require_latest=1
+    shift
+fi
 if [ "${1:-}" = "--rev" ]; then
     rev_dep=${2:-}
     shift 2
@@ -195,6 +201,19 @@ if [ -n "$chain_only" ]; then
     exit 0
 fi
 
+nstale=0
+stale() {
+    nstale=$((nstale + 1))
+    if [ -n "$require_latest" ]; then
+        echo "check-pins: $1"
+        fail=1
+    elif [ -n "${GITHUB_ACTIONS:-}" ]; then
+        echo "::warning::check-pins: $1"
+    else
+        echo "check-pins: WARNING $1"
+    fi
+}
+
 for dep in "${deps[@]}"; do
     rev=${rev_of[$dep]:-}
     [ -n "$rev" ] || continue
@@ -224,8 +243,7 @@ for dep in "${deps[@]}"; do
     fi
     ar=$(allow_check "$dep" "$rev"); ar_rc=$?
     if [ $ar_rc -ne 0 ]; then
-        echo "check-pins: $ar"
-        fail=1
+        stale "$ar"
         continue
     fi
     if [ "${ar%% *}" = "ALLOW" ]; then
@@ -236,16 +254,20 @@ for dep in "${deps[@]}"; do
     tmp=$(mktemp -d)
     if git init -q "$tmp" && git -C "$tmp" fetch -q --depth=50 "$u" main 2>/dev/null; then
         behind=$(git -C "$tmp" rev-list --count "$rev..FETCH_HEAD" 2>/dev/null || echo "")
-        if [ -n "$behind" ] && [ "$behind" != "0" ]; then
-            echo "check-pins: $dep pin $rev is $behind commit(s) behind main (${remote:0:7}); bump chain order hwmedia, lumina-video, glasswork:"
+        if [ "$behind" != "0" ]; then
+            stale "$dep pin $rev is ${behind:-an unknown number of} commit(s) behind main (${remote:0:7}); bump chain order hwmedia, lumina-video, glasswork:"
             git -C "$tmp" log --format='    %h %s' "$rev..FETCH_HEAD" 2>/dev/null | head -20
-            fail=1
         fi
+    else
+        stale "$dep pin $rev is behind main (${remote:0:7}), its history could not be fetched"
     fi
     rm -rf "$tmp"
 done
 
-if [ $network -eq 0 ]; then
+if [ $network -eq 0 ] && [ -n "$require_latest" ]; then
+    echo "check-pins: a remote head could not be read, so the latest pins cannot be verified"
+    fail=1
+elif [ $network -eq 0 ]; then
     echo "check-pins: WARNING no network: freshness against the remote heads was skipped, this run proved nothing about staleness"
 fi
 
@@ -253,4 +275,8 @@ if [ "$fail" -ne 0 ]; then
     echo "check-pins: FAIL"
     exit 1
 fi
-echo "check-pins: ok, one rev per owned dependency, none behind"
+if [ "$nstale" -eq 0 ] && [ $network -eq 1 ]; then
+    echo "check-pins: ok, one rev per owned dependency, none behind"
+else
+    echo "check-pins: ok, one rev per owned dependency"
+fi
