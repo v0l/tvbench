@@ -203,29 +203,45 @@ fn the_panic_line_is_never_lost_in_fifty_crashes_under_cpu_load() {
         })
         .collect();
     let started = std::time::Instant::now();
-    let runs: Vec<_> = (0..50)
-        .map(|i| {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let running = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let most = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let next = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let runs: Vec<_> = (0..cores)
+        .map(|_| {
+            let (next, running, most) = (next.clone(), running.clone(), most.clone());
             std::thread::spawn(move || {
-                let dir = scratch(&format!("panic-loop-{i}"));
-                std::process::Command::new(std::env::current_exe().unwrap())
-                    .args([
-                        "--exact",
-                        "logging_child",
-                        "--nocapture",
-                        "--test-threads=1",
-                    ])
-                    .env(CHILD, &dir)
-                    .env("TVBENCH_CONFIG_DIR", &dir)
-                    .env_remove("RUST_LOG")
-                    .env_remove("TVBENCH_LOG")
-                    .env_remove("TVBENCH_TRACE")
-                    .output()
-                    .unwrap();
-                logging::read_all(&dir)
+                std::iter::from_fn(|| {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    (i < 50).then_some(i)
+                })
+                .map(|i| {
+                    let now = running.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                    most.fetch_max(now, std::sync::atomic::Ordering::SeqCst);
+                    let dir = scratch(&format!("panic-loop-{i}"));
+                    std::process::Command::new(std::env::current_exe().unwrap())
+                        .args([
+                            "--exact",
+                            "logging_child",
+                            "--nocapture",
+                            "--test-threads=1",
+                        ])
+                        .env(CHILD, &dir)
+                        .env("TVBENCH_CONFIG_DIR", &dir)
+                        .env_remove("RUST_LOG")
+                        .env_remove("TVBENCH_LOG")
+                        .env_remove("TVBENCH_TRACE")
+                        .output()
+                        .unwrap();
+                    running.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                    logging::read_all(&dir)
+                })
+                .collect::<Vec<String>>()
             })
         })
         .collect();
-    let logs: Vec<String> = runs.into_iter().map(|h| h.join().unwrap()).collect();
+    let logs: Vec<String> = runs.into_iter().flat_map(|h| h.join().unwrap()).collect();
+    assert_eq!(logs.len(), 50);
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     for b in burners {
         b.join().unwrap();
@@ -236,6 +252,11 @@ fn the_panic_line_is_never_lost_in_fifty_crashes_under_cpu_load() {
         .filter(|t| !t.contains("tuner lock lost in child"))
         .count();
     assert_eq!(missed, 0, "{missed} of 50 crashes lost the panic line");
+    let most = most.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        most <= cores,
+        "{most} crashes at once on {cores} cores: each loads the debug info for its backtrace"
+    );
 }
 
 #[test]
