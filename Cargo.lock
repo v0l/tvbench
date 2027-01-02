@@ -89,7 +89,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3019c0b8d883a8a17df3129e417ef463c087807d245e8881a31d583dee1c0519"
 dependencies = [
  "cfg-if",
- "getrandom 0.3.4",
  "getrandom 0.4.3",
  "once_cell",
  "serde",
@@ -198,7 +197,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot 0.12.5",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -1741,7 +1740,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2207,6 +2206,40 @@ checksum = "f0d8a4362ccb29cb0b265253fb0a2728f592895ee6854fd9bc13f2ffda266ff1"
 dependencies = [
  "opaque-debug",
  "polyval",
+]
+
+[[package]]
+name = "gilrs"
+version = "0.11.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "902fb00d3f6398e635be22e5c837b303c501835cca7ac11a47bba138f7aafdd8"
+dependencies = [
+ "fnv",
+ "gilrs-core",
+ "log",
+ "uuid",
+ "vec_map",
+]
+
+[[package]]
+name = "gilrs-core"
+version = "0.6.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc7f0ce6237abcc0523f2a5502b1e3fe5802daaae47ac14e166fe49551301ea9"
+dependencies = [
+ "inotify",
+ "js-sys",
+ "libc",
+ "libudev-sys",
+ "log",
+ "nix 0.31.4",
+ "objc2-core-foundation",
+ "objc2-io-kit",
+ "uuid",
+ "vec_map",
+ "wasm-bindgen",
+ "web-sys",
+ "windows 0.58.0",
 ]
 
 [[package]]
@@ -2903,18 +2936,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "glam"
+version = "0.33.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
+
+[[package]]
 name = "glasswork"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
 dependencies = [
  "anyhow",
  "arboard",
  "glasswork_core",
+ "glasswork_game",
  "glasswork_render",
  "glasswork_ui",
  "glasswork_widgets",
  "jni 0.22.4",
  "log",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-game-controller",
  "smithay-clipboard",
  "wgpu",
  "winit",
@@ -2923,7 +2966,7 @@ dependencies = [
 [[package]]
 name = "glasswork_check"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
 dependencies = [
  "glasswork_core",
  "glasswork_paint",
@@ -2933,7 +2976,7 @@ dependencies = [
 [[package]]
 name = "glasswork_core"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
 dependencies = [
  "libm",
  "serde",
@@ -2944,12 +2987,24 @@ dependencies = [
 [[package]]
 name = "glasswork_fonts"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
+
+[[package]]
+name = "glasswork_game"
+version = "0.4.0"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
+dependencies = [
+ "gilrs",
+ "glam",
+ "glasswork_core",
+ "rand_chacha 0.9.0",
+ "rand_core 0.9.5",
+]
 
 [[package]]
 name = "glasswork_gpu"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
 dependencies = [
  "bytemuck",
  "log",
@@ -2959,7 +3014,7 @@ dependencies = [
 [[package]]
 name = "glasswork_paint"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
 dependencies = [
  "bytemuck",
  "glasswork_core",
@@ -2968,7 +3023,7 @@ dependencies = [
 [[package]]
 name = "glasswork_render"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2989,7 +3044,7 @@ dependencies = [
 [[package]]
 name = "glasswork_soft"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
 dependencies = [
  "ab_glyph",
  "glasswork_core",
@@ -3001,7 +3056,7 @@ dependencies = [
 [[package]]
 name = "glasswork_uefi"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
 dependencies = [
  "glasswork_core",
  "glasswork_fonts",
@@ -3013,7 +3068,7 @@ dependencies = [
 [[package]]
 name = "glasswork_ui"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
 dependencies = [
  "glasswork_core",
  "glasswork_paint",
@@ -3024,7 +3079,7 @@ dependencies = [
 [[package]]
 name = "glasswork_widgets"
 version = "0.4.0"
-source = "git+https://github.com/v0l/glasswork?rev=35f54869cf006116b2687f9288736d0b05308ebc#35f54869cf006116b2687f9288736d0b05308ebc"
+source = "git+https://github.com/v0l/glasswork?rev=a0d9c098381c625e593811a5ad405fae462822bd#a0d9c098381c625e593811a5ad405fae462822bd"
 dependencies = [
  "glasswork_core",
  "glasswork_paint",
@@ -3585,6 +3640,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "inotify"
+version = "0.11.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4cc00ea907cab49550b7da656f80ebb97be1b997d931fbcd28d39734e17ce592"
+dependencies = [
+ "bitflags 2.13.2",
+ "inotify-sys",
+ "libc",
+]
+
+[[package]]
+name = "inotify-sys"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56d682c9eee8029e158d2940f6f62d5c44c2c17ad15cc30cf5072d1c5371e79f"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "inout"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3990,6 +4065,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "libudev-sys"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c8469b4a23b962c1396b9b451dda50ef5b283e8dd309d69033475fa9b334324"
+dependencies = [
+ "libc",
+ "pkg-config",
+]
+
+[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4067,7 +4152,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.3.0"
-source = "git+https://github.com/v0l/lumina-video.git?rev=f81ea27b927071418f785053e8e462524771b90a#f81ea27b927071418f785053e8e462524771b90a"
+source = "git+https://github.com/v0l/lumina-video.git?rev=d603e3bfdf6c9a53e6dd63420d8aac7b2470168e#d603e3bfdf6c9a53e6dd63420d8aac7b2470168e"
 dependencies = [
  "aes",
  "ash",
@@ -4108,6 +4193,7 @@ dependencies = [
  "poll-promise",
  "pollster 0.4.0",
  "profiling",
+ "pulseaudio",
  "rustls",
  "serde",
  "serde_json",
@@ -4128,7 +4214,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-passthrough"
 version = "0.3.0"
-source = "git+https://github.com/v0l/lumina-video.git?rev=f81ea27b927071418f785053e8e462524771b90a#f81ea27b927071418f785053e8e462524771b90a"
+source = "git+https://github.com/v0l/lumina-video.git?rev=d603e3bfdf6c9a53e6dd63420d8aac7b2470168e#d603e3bfdf6c9a53e6dd63420d8aac7b2470168e"
 dependencies = [
  "alsa",
  "futures",
@@ -4333,6 +4419,18 @@ name = "nix"
 version = "0.30.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "74523f3a35e05aba87a1d978330aef40f67b0304ac79c1c00b294c9830543db6"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
+
+[[package]]
+name = "nix"
+version = "0.31.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
 dependencies = [
  "bitflags 2.13.2",
  "cfg-if",
@@ -4778,6 +4876,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-game-controller"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1962c1882c5abcedb18e5f01acffeaad7b3cbd0a9d4cd8f5ca259ba8a64cb9a3"
+dependencies = [
+ "bitflags 2.13.2",
+ "block2 0.6.2",
+ "dispatch2",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
 name = "objc2-image-io"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4794,6 +4907,7 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33fafba39597d6dc1fb709123dfa8289d39406734be322956a69f0931c73bb15"
 dependencies = [
+ "bitflags 2.13.2",
  "libc",
  "objc2-core-foundation",
 ]
@@ -5059,7 +5173,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.45.0",
 ]
 
 [[package]]
@@ -5487,7 +5601,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c"
 dependencies = [
  "libc",
- "rand_chacha",
+ "rand_chacha 0.3.1",
  "rand_core 0.6.4",
 ]
 
@@ -5513,12 +5627,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "rand_chacha"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb"
+dependencies = [
+ "ppv-lite86",
+ "rand_core 0.9.5",
+]
+
+[[package]]
 name = "rand_core"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
 dependencies = [
  "getrandom 0.2.17",
+]
+
+[[package]]
+name = "rand_core"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c"
+dependencies = [
+ "getrandom 0.3.4",
 ]
 
 [[package]]
@@ -5783,7 +5916,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6510,10 +6643,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7055,7 +7188,7 @@ name = "tvbench-flash"
 version = "0.2.0"
 dependencies = [
  "libc",
- "nix",
+ "nix 0.30.1",
  "serde",
  "serde_json",
  "sha2",
@@ -7274,6 +7407,12 @@ name = "vcpkg"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
+
+[[package]]
+name = "vec_map"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1bddf1187be692e79c5ffeab891132dfb0f236ed36a43c7ed39f1165ee20191"
 
 [[package]]
 name = "vello_common"
@@ -7806,7 +7945,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8409,9 +8548,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "6.11.1"
+version = "6.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f5d46d7b6e3404f3c333cd18f628991141ba5eb5af92f66fd4f358f2135ffca"
+checksum = "fd203c4e2f4b1ab4d0f23aa334d6efccbddb6d2b749602c57cf8a851a8fdc28f"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",
@@ -8438,9 +8577,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "6.11.1"
+version = "6.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "681247bdd0bae41f81cf1de7e53b4560b9d561fc9e40864ddab890b4f2cf1ba4"
+checksum = "bb4adef236520c0d218d9fa3bb383b48298a1b7e4985adca4c1645abf30065c5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -8450,9 +8589,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_utils"
-version = "6.2.2"
+version = "6.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c5b2310dfa134c532b09cb7449ff9ffa9eae99b4bbfb405dc65d8a9e1dce0e9b"
+checksum = "3cdf7a966acbc1cdf6692f6c11bab4d3a014a0048f5c7bdd35cfe31a2be7c7b4"
 dependencies = [
  "proc-macro2",
  "quote",

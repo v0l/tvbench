@@ -24,6 +24,7 @@ Changes since 0.1.3.
 - Every quality step opens a transcode, and a failed quality switch says why.
 - Text subtitles are fetched from Jellyfin and Emby even when the stream drops them. Picture subtitles that cannot be shown are marked unavailable.
 - The network speed in the playback info no longer reads eight times too high.
+- Playing sound no longer leaves PulseAudio server connections open on Linux.
 
 ### Other
 
